@@ -5,12 +5,12 @@ import { activarAudio, ponerVolumen, presionar as sonarTecla, soltar as callarTe
 import { CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
 import { $, h, opciones } from './dom';
 import {
-  PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
+  PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
   mejor, mejorLeccion, minutosHoy, pasoRuta, quitar, rachaDias,
 } from './guardado';
 import * as microfono from './microfono';
 import { conectarMidi, hayMidi } from './midi';
-import { ESCUCHA, ESPERA, RITMO, cerrarPractica, cuadro, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
+import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
 import { COLOR, ajustarLienzo, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
 import { dibujarPortada } from './vista';
 
@@ -220,7 +220,12 @@ function tarjeta(pieza: Pieza, abrir: Abrir, d: Datos, borrable = false) {
 
 async function canciones(error = '') {
   const mias = (await importadas().catch(() => [])).map((c, i) => ({
-    p: { id: c.id, nombre: c.nombre, autor: 'En este dispositivo', tono: (i * 67 + 200) % 360 }, abrir: () => Motor.desde_midi(c.bytes, 0),
+    p: { id: c.id, nombre: c.nombre, autor: 'En este dispositivo', tono: (i * 67 + 200) % 360, propia: true },
+    abrir: () => {
+      const m = Motor.desde_midi(c.bytes, 0);
+      for (const n of manosCorregidas(c.id)) m.cambiar_mano(n);
+      return m;
+    },
   }));
   const propias = (await Promise.all(mias.map(async x => ({ ...x, d: await analizar(x.p.id, x.abrir) }))))
     .sort((a, b) => a.d.nivel - b.d.nivel).map(x => tarjeta(x.p, x.abrir, x.d, true));
@@ -358,6 +363,7 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
   const volver = () => { cerrarPractica(); void ir('canciones'); };
   void empezarSesion({
     ...plan, titulo: paso ? `${pieza.nombre}: ${paso.texto}` : pieza.nombre, motor,
+    alCorregir: pieza.propia ? i => { corregirMano(pieza.id, i); analizadas.delete(pieza.id); } : undefined,
     alSalir: () => { void ir('canciones').then(() => hojaCancion(pieza, abrir, plan, !paso)); },
     alTerminar(r) {
       if (plan.modo === ESCUCHA) { volver(); return void hojaCancion(pieza, abrir, { ...plan, modo: ESPERA }, true); }
@@ -533,7 +539,15 @@ const conectar = () => conectarMidi({
 
 const dedosEnPantalla = new Map<number, number>();
 const lienzo = $('lienzo');
+let arrastre: { x: number; total: number } | undefined;
+lienzo.onpointermove = e => {
+  if (!arrastre) return;
+  const d = e.clientX - arrastre.x;
+  arrastre = { x: e.clientX, total: arrastre.total + Math.abs(d) };
+  moverPartitura(d);
+};
 lienzo.onpointerdown = e => {
+  if (corrigiendo()) { arrastre = { x: e.clientX, total: 0 }; lienzo.setPointerCapture(e.pointerId); return; }
   const t = teclaEn(e.clientX, e.clientY);
   if (t === undefined) return;
   lienzo.setPointerCapture(e.pointerId);
@@ -541,6 +555,11 @@ lienzo.onpointerdown = e => {
   presionar(t, 0.7, true);
 };
 lienzo.onpointerup = lienzo.onpointercancel = e => {
+  if (arrastre) {
+    if (arrastre.total < 8 && e.type === 'pointerup') corregirEn(e.clientX, e.clientY);
+    arrastre = undefined;
+    return;
+  }
   const t = dedosEnPantalla.get(e.pointerId);
   if (t !== undefined) soltar(t);
   dedosEnPantalla.delete(e.pointerId);

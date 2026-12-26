@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f3eff9">
 <link rel="icon" href="./icono.svg">
 <link rel="apple-touch-icon" href="./icono-180.png">
@@ -20,6 +21,7 @@
 </div>
 
 <main id="practica" hidden>
+  <button id="pausa-flotante" class="redondo" aria-label="Pausa"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></button>
   <header>
     <button id="volver" class="redondo" aria-label="Volver">‹</button>
     <div id="titulos"><b id="titulo"></b><small id="subtitulo"></small></div>
@@ -27,12 +29,13 @@
     <div class="segmentos" role="group" aria-label="Velocidad">
       <button id="lento" aria-label="Más lento">−</button><output id="velocidad"></output><button id="rapido" aria-label="Más rápido">+</button>
     </div>
+    <button id="corregir" aria-pressed="false" hidden>Corregir manos</button>
     <button id="metronomo" aria-pressed="false">Metrónomo</button>
     <button id="reiniciar" class="redondo" aria-label="Desde el principio">↺</button>
     <button id="tocar" class="principal">Empezar</button>
   </header>
   <div id="avance"><i></i></div>
-  <div id="escena"><canvas id="lienzo"></canvas><div id="marcador"><span id="racha"></span><span id="cuenta"></span></div></div>
+  <div id="escena"><canvas id="lienzo"></canvas><p id="ayuda-corregir" hidden>Toca una nota para pasarla a la otra mano. Arrastra para avanzar.</p><div id="marcador"><span id="racha"></span><span id="cuenta"></span></div></div>
 </main>
 <dialog id="hoja"></dialog>
 <script type="module" src="/src/main.ts"></script>

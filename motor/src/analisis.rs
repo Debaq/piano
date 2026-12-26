@@ -158,7 +158,7 @@ pub fn dificultad(c: &Cancion, manos: u8) -> f64 {
         + 0.7 * anchos / movimientos
         + 2.0 * negras
         + 0.045 * teclas
-        + if ambas { 0.9 } else { 0.0 };
+        + if ambas { 0.35 } else { 0.0 };
     // Escala suave: los valores altos se comprimen hacia 10.
     (1.0 + 9.0 * (1.0 - (-(x - 0.7).max(0.0) / 5.2).exp())).min(10.0)
 }

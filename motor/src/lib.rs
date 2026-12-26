@@ -245,6 +245,15 @@ impl Motor {
         self.bucle = false;
     }
 
+    /// Pasa una nota a la otra mano.
+    pub fn cambiar_mano(&mut self, i: usize) {
+        if let Some(n) = self.cancion.notas.get_mut(i) {
+            n.mano = 3 - n.mano;
+            n.dedo = 0;
+            self.estados[i] = PENDIENTE;
+        }
+    }
+
     /// Dificultad de 1 a 10 con esas manos.
     pub fn dificultad(&self, manos: u8) -> f64 {
         analisis::dificultad(&self.cancion, manos)
@@ -552,6 +561,16 @@ mod tests {
         assert_eq!(m.tocar(60), 2);
         correr(&mut m, 1.15); // llega 0,25 s tarde, pero 0,1 es del micrófono
         assert_eq!(m.tocar(62), 1);
+    }
+
+    #[test]
+    fn corrige_la_mano() {
+        let mut m = Motor::desde_texto(SIMPLE).unwrap();
+        m.cambiar_mano(2); // el Do4 pasa a la izquierda
+        m.configurar(ESPERA, 1);
+        assert_eq!(m.esperadas(), vec![62]);
+        m.configurar(ESPERA, 2);
+        assert_eq!(m.esperadas(), vec![48, 52, 60]);
     }
 
     #[test]

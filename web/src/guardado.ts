@@ -12,7 +12,7 @@ const leer = <T>(clave: string, base: T): T => {
 export const ajustes = {
   grave: 36, agudo: 96, pianoElegido: false, pianoCompleto: false,
   eco: false, nombres: true, dedos: true, metronomo: false,
-  entrada: 'midi' as 'midi' | 'microfono', perfil: [] as number[],
+  entrada: ('requestMIDIAccess' in navigator ? 'midi' : 'microfono') as 'midi' | 'microfono', perfil: [] as number[],
   volumen: 0.8, vista: 'partitura' as 'partitura' | 'cascada', meta: 10,
   ...leer('ajustes', {}),
 };
@@ -32,6 +32,13 @@ export const pasoRuta = (id: string, paso: string) => leer<Record<string, number
 export function anotarPaso(id: string, paso: string, p: number) {
   const r = leer<Record<string, number>>(`ruta:${id}`, {});
   if (p > (r[paso] ?? -1)) localStorage.setItem(`ruta:${id}`, JSON.stringify({ ...r, [paso]: p }));
+}
+
+/** Notas que el alumno pasó a la otra mano, por su posición en el archivo. */
+export const manosCorregidas = (id: string) => leer<number[]>(`manos:${id}`, []);
+export function corregirMano(id: string, i: number) {
+  const m = manosCorregidas(id);
+  localStorage.setItem(`manos:${id}`, JSON.stringify(m.includes(i) ? m.filter(x => x !== i) : [...m, i]));
 }
 
 // ---------- Tiempo de práctica ----------
@@ -77,5 +84,6 @@ export const importar = (c: Importada) => pedir('readwrite', s => s.put(c));
 export async function quitar(id: string) {
   await pedir('readwrite', s => s.delete(id));
   localStorage.removeItem(`ruta:${id}`);
+  localStorage.removeItem(`manos:${id}`);
   for (const m of [1, 2, 3]) localStorage.removeItem(`mejor:${id}:${m}`);
 }

@@ -98,6 +98,16 @@ export class Vista {
     }
   }
 
+  /** Al corregir manos: desplazamiento de la vista en segundos, o undefined si no se corrige. */
+  corrigiendo?: number;
+  mover(px: number) {
+    if (this.corrigiendo !== undefined) this.corrigiendo -= px / this.partitura.pxPorSegundo;
+  }
+  notaEn(clientX: number, clientY: number) {
+    const r = this.lienzo.getBoundingClientRect();
+    return clientY - r.top < this.base ? this.partitura.notaEn(clientX - r.left, clientY - r.top) : -1;
+  }
+
   teclaEn(clientX: number, clientY: number): number | undefined {
     const r = this.lienzo.getBoundingClientRect();
     const [x, y] = [clientX - r.left, clientY - r.top - this.base];
@@ -117,17 +127,22 @@ export class Vista {
     [this.ancho, this.alto] = [this.lienzo.clientWidth, this.lienzo.clientHeight];
     const { teclas, blanca } = medirTeclas(this.min, this.max, this.ancho);
     this.teclas = teclas;
-    this.base = this.alto - Math.min(this.alto * (ajustes.vista === 'partitura' ? 0.32 : 0.36), Math.max(blanca * 4.6, 90), 220);
+    this.base = this.alto - Math.min(this.alto * (ajustes.vista === 'partitura' ? 0.32 : 0.36), Math.max(blanca * 4.6, 84), 220);
   }
 
   dibujar(m: Motor, o: { guiar: boolean; manos: number; modo: number; dt: number }) {
     if (!this.c || !this.ancho) return;
     const { c, ancho, alto, base } = this;
-    const pos = m.posicion();
-    const estados = m.estados();
-    const esperadas = new Set(o.guiar ? m.esperadas() : []);
+    const corrige = this.corrigiendo !== undefined;
+    if (corrige) {
+      const fin = this.compases[this.compases.length - 1];
+      this.corrigiendo = Math.min(fin, Math.max(0, m.posicion() + this.corrigiendo!)) - m.posicion();
+    }
+    const pos = m.posicion() + (this.corrigiendo ?? 0);
+    const estados = corrige ? new Uint8Array(m.estados().length) : m.estados();
+    const esperadas = new Set(o.guiar && !corrige ? m.esperadas() : []);
     const mias = (mano: number, tono: number) =>
-      o.modo === 2 || ((mano & o.manos) !== 0 && tono >= ajustes.grave && tono <= ajustes.agudo);
+      o.modo === 2 || corrige || ((mano & o.manos) !== 0 && tono >= ajustes.grave && tono <= ajustes.agudo);
 
     // Teclas que hay que tocar o que suenan solas
     const marcas = new Map<number, Marca>();
@@ -147,7 +162,7 @@ export class Vista {
       else marcas.set(t, { color: d.bien ? BIEN : MAL });
     }
 
-    if (ajustes.vista === 'partitura') {
+    if (ajustes.vista === 'partitura' || corrige) {
       c.save();
       c.beginPath();
       c.rect(0, 0, ancho, base);

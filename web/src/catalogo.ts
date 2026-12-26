@@ -4,8 +4,8 @@ const textos = import.meta.glob<string>(['./canciones/*.txt', './lecciones/*.txt
 const midis = import.meta.glob<string>('./canciones/*.mid', { query: '?url', import: 'default', eager: true });
 
 export type Abrir = () => Motor | Promise<Motor>;
-export interface Pieza { id: string; nombre: string; autor: string; tono: number }
-export const NIVELES: [string, number][] = [['Fáciles', 4.5], ['Intermedias', 6.6], ['Difíciles', 8], ['Muy difíciles', 11]];
+export interface Pieza { id: string; nombre: string; autor: string; tono: number; propia?: boolean }
+export const NIVELES: [string, number][] = [['Fáciles', 4.9], ['Intermedias', 6.6], ['Difíciles', 7.95], ['Muy difíciles', 11]];
 
 export async function abrirIncluida(id: string): Promise<Motor> {
   const texto = textos[`./lecciones/${id}.txt`] ?? textos[`./canciones/${id}.txt`];
@@ -40,6 +40,32 @@ export const CATALOGO: Pieza[] = [
   p('claro', 'Claro de luna', 'Debussy', 218),
   p('montana', 'En la gruta del rey de la montaña', 'Grieg', 280),
   p('entertainer', 'The Entertainer', 'Joplin', 40),
+  p('patitos', 'Los patitos', 'Tradicional alemana', 48),
+  p('puente', 'El puente de Londres', 'Tradicional inglesa', 204),
+  p('santos', 'When the Saints', 'Tradicional', 22),
+  p('cumple', 'Cumpleaños feliz', 'Hermanas Hill', 338),
+  p('noche', 'Noche de paz', 'Gruber', 226),
+  p('gracia', 'Sublime gracia', 'Tradicional', 172),
+  p('greensleeves', 'Greensleeves', 'Tradicional inglesa', 142),
+  p('susana', 'Oh, Susana', 'Foster', 4),
+  p('cuna', 'Canción de cuna', 'Brahms', 256),
+  p('nuevo-mundo', 'Largo del Nuevo Mundo', 'Dvořák', 192),
+  p('czerny1', 'Estudio melódico n.º 1', 'Czerny', 92),
+  p('czerny2', 'Estudio melódico n.º 2', 'Czerny', 112),
+  p('czerny3', 'Estudio melódico n.º 3', 'Czerny', 132),
+  p('minueto-re', 'Minueto en Fa', 'Cuaderno de Anna Magdalena Bach', 160),
+  p('minueto-sol2', 'Minueto en Sol n.º 2', 'Cuaderno de Anna Magdalena Bach', 184),
+  p('tierras', 'De tierras y gentes lejanas', 'Schumann', 290),
+  p('ensueno', 'Ensueño', 'Schumann', 240),
+  p('chopin4', 'Preludio n.º 4', 'Chopin', 214),
+  p('chopin7', 'Preludio n.º 7', 'Chopin', 316),
+  p('chopin20', 'Preludio n.º 20', 'Chopin', 350),
+  p('gota', 'Preludio «Gota de lluvia»', 'Chopin', 196),
+  p('minuto', 'Vals del minuto', 'Chopin', 36),
+  p('maple', 'Maple Leaf Rag', 'Joplin', 16),
+  p('arabesque', 'Arabesque n.º 1', 'Debussy', 176),
+  p('gimnopedia3', 'Gymnopédie n.º 3', 'Satie', 270),
+  p('gondola', 'Barcarola veneciana', 'Mendelssohn', 208),
   p('vals-brahms', 'Vals n.º 15', 'Brahms', 300),
 ];
 

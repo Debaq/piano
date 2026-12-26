@@ -24,6 +24,18 @@ export class Partitura {
   private pxNegra = 100;
   private segNegra = 1;
   private bemoles = false;
+  private cabezas: { i: number; x: number; y: number }[] = [];
+  pxPorSegundo = 100;
+
+  /** Nota dibujada más cercana a un punto. */
+  notaEn(x: number, y: number) {
+    let [mejor, cerca] = [-1, 26];
+    for (const c of this.cabezas) {
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d < cerca) [mejor, cerca] = [c.i, d];
+    }
+    return mejor;
+  }
 
   cargar(m: Motor) {
     const [datos, dedos, negras, pulsos] = [m.notas(), m.dedos(), m.negras(), m.pulsos()];
@@ -85,13 +97,14 @@ export class Partitura {
   dibujar(c: CanvasRenderingContext2D, ancho: number, alto: number, pos: number, estados: Uint8Array,
     esperadas: Set<number>, mias: (mano: number, tono: number) => boolean, nombres: boolean, dedos: boolean) {
     const doble = this.pentas.length > 1;
-    const e = Math.min(alto / (doble ? 25 : 15), 16); // espacio entre líneas
+    const e = Math.min(alto / (alto < 300 ? (doble ? 22 : 13) : doble ? 25 : 15), 16); // espacio entre líneas
     const alturaTotal = doble ? 15 * e : 4 * e;
     const y0 = (alto - alturaTotal) / 2;
     // y de la línea inferior de cada pentagrama
     const linea = (p: number) => y0 + 4 * e + (doble && p === FA ? 11 * e : 0);
-    const cabeza = Math.max(150, ancho * 0.22);
-    const pxSeg = this.pxNegra / this.segNegra;
+    const cabeza = Math.max(Math.min(150, 11 * e), ancho * 0.22);
+    const pxSeg = (this.pxPorSegundo = this.pxNegra / this.segNegra);
+    this.cabezas = [];
     const x = (t: number) => cabeza + (t - pos) * pxSeg;
     const y = (n: Nota, p: number) => linea(p) - ((n.paso - BASE[p]) * e) / 2;
     const signo = (s: string, px: number, py: number) => { c.font = `${4 * e}px ${SIGNOS}`; c.fillText(s, px, py); };
@@ -185,6 +198,7 @@ export class Partitura {
         c.fillStyle = colorDe(n);
         // Segunda dentro de un acorde: la cabeza va al otro lado de la plica
         const corrida = k > 0 && n.paso - g.notas[k - 1].paso === 1 ? 1.1 * e : 0;
+        this.cabezas.push({ i: n.i, x: gx + corrida, y: ys[k] });
         signo(g.figura >= 4 ? REDONDA : g.figura >= 2 ? BLANCA : NEGRA, gx + corrida, ys[k]);
         if (esNegra(n.tono)) signo(this.bemoles ? BEMOL : SOSTENIDO, gx - 1.35 * e, ys[k]);
         if (puntillo) {
@@ -226,6 +240,6 @@ export class Partitura {
 
   /** Dónde estallan las chispas de un acierto. */
   foco(ancho: number, alto: number) {
-    return { x: Math.max(150, ancho * 0.22), y: alto / 2 };
+    return { x: Math.max(110, ancho * 0.22), y: alto / 2 };
   }
 }

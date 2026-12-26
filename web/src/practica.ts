@@ -15,6 +15,8 @@ export interface Sesion {
   bucle?: boolean;
   /** La app toca lo que no practicas. */
   acompana: boolean;
+  /** Si existe, se puede corregir qué mano toca cada nota. */
+  alCorregir?(i: number): void;
   alTerminar(r: Resultado): void;
   alSalir(): void;
 }
@@ -60,6 +62,8 @@ export function practicar(nueva: Sesion) {
   ];
   $('titulo').textContent = s.titulo;
   $('subtitulo').textContent = partes.filter(Boolean).join(' · ');
+  corregir(false);
+  $('corregir').hidden = !s.alCorregir;
   $('app').hidden = true;
   $('practica').hidden = false;
   racha = perdidasAntes = 0;
@@ -78,6 +82,7 @@ function mostrarVelocidad() {
 
 export function pausar() {
   andando = false;
+  $('practica').classList.remove('tocando');
   $('tocar').textContent = 'Seguir';
   void vigilia?.release();
   vigilia = undefined;
@@ -85,9 +90,31 @@ export function pausar() {
   sinGuardar = 0;
 }
 
+function corregir(si: boolean) {
+  vista.corrigiendo = si ? 0 : undefined;
+  $('corregir').setAttribute('aria-pressed', String(si));
+  $('ayuda-corregir').hidden = !si;
+}
+$('corregir').onclick = () => {
+  const si = vista.corrigiendo === undefined;
+  if (si) pausar();
+  corregir(si);
+};
+export const corrigiendo = () => vista.corrigiendo !== undefined;
+export const moverPartitura = (px: number) => vista.mover(px);
+export function corregirEn(x: number, y: number) {
+  const i = vista.notaEn(x, y);
+  if (i < 0 || !s) return;
+  s.motor.cambiar_mano(i);
+  s.alCorregir?.(i);
+  vista.cargar(s.motor);
+}
+
 async function empezar() {
+  corregir(false);
   activarAudio();
   andando = true;
+  $('practica').classList.add('tocando');
   $('tocar').textContent = 'Pausa';
   vigilia = await navigator.wakeLock?.request('screen').catch(() => undefined);
   if (!andando) void vigilia?.release();
@@ -108,6 +135,7 @@ $('rapido').onclick = () => cambiarVelocidad(0.1);
 $('metronomo').onclick = () => { ajustes.metronomo = !ajustes.metronomo; guardarAjustes(); mostrarVelocidad(); };
 $('volver').onclick = () => { const salir = s!.alSalir; cerrarPractica(); salir(); };
 $('reiniciar').onclick = () => { s!.motor.reiniciar(); racha = 0; posAntes = s!.motor.posicion(); void empezar(); };
+$('pausa-flotante').onclick = pausar;
 $('tocar').onclick = () => (andando ? pausar() : void empezar());
 document.addEventListener('visibilitychange', () => { if (document.hidden && s) pausar(); });
 

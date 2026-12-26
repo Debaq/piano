@@ -102,7 +102,7 @@ button:focus-visible, select:focus-visible, .boton:focus-within { outline: 3px s
 #titulos * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #titulo { font-size: 1.15rem; font-weight: 750; } #subtitulo { color: var(--suave); font-size: .9rem; }
 #velocidad { min-width: 50px; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
-#metronomo[aria-pressed=true] { border-color: var(--tinta); background: var(--tinta); color: #fff; }
+#metronomo[aria-pressed=true], #corregir[aria-pressed=true] { border-color: var(--tinta); background: var(--tinta); color: #fff; }
 #tocar { min-width: 116px; }
 #avance { height: 8px; background: #e7dff2; }
 #avance i { display: block; height: 100%; background: var(--oro); transform-origin: left; transform: scaleX(0); }
@@ -110,7 +110,7 @@ button:focus-visible, select:focus-visible, .boton:focus-within { outline: 3px s
 #lienzo { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #marcador { position: absolute; top: 8px; right: 12px; padding: 2px 8px; border-radius: 10px; background: #ffffffe6; text-align: right; pointer-events: none; color: var(--suave); font-variant-numeric: tabular-nums; }
 #racha { display: block; color: #a52e10; font-size: 1.5rem; font-weight: 800; line-height: 1.1; }
-@media (max-width: 1050px) { #practica header { gap: 7px; } #practica header .segmentos button { padding: 0 10px; } #metronomo { padding: 0 12px; } #tocar { min-width: 100px; } }
+@media (max-width: 1050px) { #practica header { gap: 7px; } #practica header .segmentos button { padding: 0 10px; } #metronomo, #corregir { padding: 0 12px; } #tocar { min-width: 100px; } }
 
 /* Hojas */
 dialog { margin: auto; padding: 28px 32px; border: 0; border-radius: 30px; color: var(--tinta); background: var(--papel); width: min(720px, 94vw); max-height: 94dvh; overflow-y: auto; }
@@ -144,3 +144,40 @@ dialog h3 { font-size: 1rem; font-weight: 700; margin: 18px 0 8px; }
 .nivel-mic { height: 12px; border-radius: 12px; background: #e7dff2; overflow: hidden; margin-top: 16px; }
 .nivel-mic i { display: block; height: 100%; background: var(--bien); transform-origin: left; transform: scaleX(0); }
 .pide { font-size: 2.6rem; font-weight: 800; line-height: 1.1; margin: 10px 0 14px; }
+#ayuda-corregir { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: var(--tinta); color: #fff; font-weight: 600; padding: 8px 18px; border-radius: 99px; pointer-events: none; white-space: nowrap; }
+
+/* Teléfonos: la barra aparece solo en pausa */
+#escena { margin-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+#pausa-flotante { display: none; }
+@media (max-height: 500px), (max-width: 700px) {
+  #practica { position: relative; }
+  #practica header { gap: 6px; overflow-x: auto;
+    padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); }
+  #practica header > * { flex: none; }
+  #practica header button { min-height: 40px; min-width: 40px; border-radius: 12px; font-size: .9rem; }
+  #practica header .segmentos button { min-height: 34px; padding: 0 9px; }
+  #practica header #titulos { flex: 1 0 70px; }
+  #practica header #tocar { min-width: 84px; order: -1; }
+  #subtitulo { display: none; } #titulo { font-size: .95rem; }
+  #velocidad { min-width: 42px; font-size: .9rem; }
+  #metronomo, #corregir { padding: 0 10px; }
+  #practica.tocando header { display: none; }
+  #practica.tocando #pausa-flotante { display: grid; place-items: center; position: absolute; z-index: 2; top: 12px; right: max(10px, env(safe-area-inset-right)); min-height: 44px; min-width: 44px; background: #fffffff0; }
+  #avance { height: 5px; }
+  #marcador { top: 6px; right: 62px; } #racha { font-size: 1.1rem; }
+  #ayuda-corregir { top: 4px; font-size: .85rem; padding: 4px 14px; }
+  .acciones { margin-top: 14px; } dialog { padding: 18px 20px; border-radius: 22px; }
+  .final .premio { font-size: 2.2rem; } .final .puntaje { font-size: 2.8rem; }
+  .pide { font-size: 1.8rem; margin: 4px 0; }
+}
+@media (max-height: 500px) {
+  #menu { padding-top: 8px; gap: 4px; } #menu img { display: none; } #menu button { height: 72px; }
+  #app { grid-template-columns: calc(92px + env(safe-area-inset-left)) 1fr; } #menu button { width: 80px; }
+  #seccion { padding: 14px max(18px, env(safe-area-inset-right)) 28px 18px; }
+  h1 { font-size: 1.6rem; } .cabecera { margin-bottom: 12px; }
+  .continuar { padding: 14px 20px; flex-direction: row; align-items: center; } .continuar h2 { font-size: 1.4rem; }
+  .unidad { grid-template-columns: 150px 1fr; padding: 14px 16px; }
+  .lista-ruta { max-height: 48dvh; } .trozo { grid-template-columns: 1fr repeat(3, 84px); } .trozo button { min-height: 42px; }
+  .tarjetas { grid-auto-flow: column; } .tarjetas button { padding: 8px 10px; } dialog h3 { margin: 10px 0 6px; }
+}
+@media (max-width: 700px) { .trozo { grid-template-columns: 1fr repeat(3, 68px); } .paso { width: 74px; font-size: .75rem; } .paso span { width: 52px; height: 52px; } .interruptor input[type=range] { width: 130px; } }
