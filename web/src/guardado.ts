@@ -20,7 +20,7 @@ const guardarUsuarios = () => localStorage.setItem('usuarios', JSON.stringify(us
 const mia = (clave: string, id = usuario.id) => (id ? `${id}|${clave}` : clave);
 const deOtros = /^u\w+\|/;
 /** Lo que se guarda de cada persona. El sitio comparte almacenamiento con otras páginas: lo demás no se toca. */
-export const ES_MIA = /^(ajustes|abiertas|medallas|metas|dias|diario|repaso|retos|marca:dedos:[12]|(leccion|mejor|ruta|manos):.+)$/;
+export const ES_MIA = /^(ajustes|abiertas|medallas|escenas|saltadas|compras|gramola|puesto|metas|dias|diario|repaso|retos|marca:dedos:[12]|(leccion|mejor|ruta|manos):.+)$/;
 export const clavesDe = (u: Usuario) => Object.keys(localStorage).filter(k => (u.id ? k.startsWith(`${u.id}|`) : true)).map(k => (u.id ? k.slice(u.id.length + 1) : k)).filter(k => ES_MIA.test(k));
 
 export function nombrar(u: Usuario, nombre: string) { u.nombre = nombre; guardarUsuarios(); }
@@ -66,6 +66,8 @@ export const ajustes = {
   grave: 36, agudo: 96, pianoElegido: false, pianoCompleto: false,
   eco: false, nombres: true, dedos: true, metronomo: false,
   entrada: ('requestMIDIAccess' in navigator ? 'midi' : 'microfono') as 'midi' | 'microfono', perfil: [] as number[],
+  /** Los personajes leen en voz alta lo que dicen. */
+  hablan: false,
   oido: 'clasico' as 'clasico' | 'avanzado',
   volumen: 0.8, vista: 'partitura' as 'partitura' | 'cascada', meta: 10,
   ...leer('ajustes', {}), ...soloEquipo(leerDe('equipo', leerDe('ajustes', {}))),
@@ -126,6 +128,16 @@ export function sumarPractica(segundos: number) {
   if (dias[dia()] >= ajustes.meta * 60 && !metas.includes(dia())) guardar('metas', (metas.push(dia()), metas));
 }
 const metas = leer<string[]>('metas', []);
+export const minutosTotales = () => Math.floor(Object.values(dias).reduce((a, s) => a + s, 0) / 60);
+/** Días desde la última vez que tocó, sin contar hoy; 0 si nunca lo hizo. */
+export function diasSinTocar() {
+  if (!diasPracticados()) return 0;
+  let n = 0;
+  while (n < 400 && (dias[dia(n)] ?? 0) < 60) n++;
+  return n;
+}
+/** Días con al menos un minuto de práctica. */
+export const diasPracticados = () => Object.values(dias).filter(s => s >= 60).length;
 /** Días en que cumpliste la meta. Cada uno vale una estrella. */
 export const metasCumplidas = () => metas.length;
 export const minutosHoy = () => Math.floor((dias[dia()] ?? 0) / 60);

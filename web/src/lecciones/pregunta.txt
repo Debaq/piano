@@ -1,0 +1,4 @@
+bpm=88
+pulsos=4
+posD=C4
+D: C4 E4 D4 F4 | E4 G4 D4:2 | C4 E4 D4 F4 | E4 D4 C4:2 |

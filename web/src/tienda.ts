@@ -1,0 +1,160 @@
+// Lo que se gana y se gasta: teclas blancas y negras, colecciones por piezas, tienda y Gramola.
+// Lo ganado se calcula del avance; solo se guarda lo comprado, lo sacado y lo que se lleva puesto.
+import { LECCIONES, guiaDe } from './camino';
+import { CATALOGO, type Pieza } from './catalogo';
+import type { Traje } from './coleccion';
+import { COMPOSITORES } from './compositores';
+import { ELENCO, QUIENES, type Quien } from './elenco';
+import { diasPracticados, minutosTotales, guardar, leer, leerDeUsuario, type Usuario } from './guardado';
+import { abierta, abrirCancion, cuantasMedallas, estrellasCancion, hecha, totalEstrellas, unidadesListas } from './premios';
+import { retosCompletos } from './retos';
+import { COLOR } from './teclado';
+
+export interface Avatar { id: string; nombre: string; quien?: Quien; traje?: Traje; compositor?: string }
+
+// ---------- Colecciones por piezas ----------
+
+export interface Coleccion { id: 'escala' | 'pentagrama' | 'laminas' | 'cromatica' | 'quintas'; nombre: string; como: string; piezas: string[]; van: () => number; regalo: Avatar }
+const maestro = (quien: Quien): Avatar => ({ id: `maestro-${quien}`, nombre: `${ELENCO[quien].nombre} con birrete`, quien, traje: 'birrete' });
+export const COLECCIONES: Coleccion[] = [
+  { id: 'escala', nombre: 'La escala de Do', como: 'Una tecla cada dos lecciones', piezas: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si', 'Do'], van: () => Math.floor(LECCIONES.filter(hecha).length / 2), regalo: maestro('tempo') },
+  { id: 'pentagrama', nombre: 'El pentagrama', como: 'Una nota por cada lección con Clavelina', piezas: ['Mi', 'Fa', 'Sol', 'La', 'Si', 'Do', 'Re', 'Mi', 'Fa'], van: () => LECCIONES.filter(l => guiaDe(l) === 'clavelina' && hecha(l)).length, regalo: maestro('clavelina') },
+  { id: 'laminas', nombre: 'El xilófono', como: 'Una lámina por cada día de práctica', piezas: ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], van: diasPracticados, regalo: maestro('ocho') },
+  { id: 'cromatica', nombre: 'Blancas y negras', como: 'Una tecla por cada unidad completa', piezas: ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'], van: unidadesListas, regalo: maestro('bemol') },
+  { id: 'quintas', nombre: 'El círculo de quintas', como: 'Un color por cada canción con 3 estrellas', piezas: ['Do', 'Sol', 'Re', 'La', 'Mi', 'Si', 'Fa♯', 'Re♭', 'La♭', 'Mi♭', 'Si♭', 'Fa'], van: () => CATALOGO.filter(p => estrellasCancion(p.id) >= 3).length, regalo: maestro('cola') },
+];
+export const piezasDe = (c: Coleccion) => Math.min(c.van(), c.piezas.length);
+export const completa = (c: Coleccion) => piezasDe(c) >= c.piezas.length;
+
+// ---------- Tienda ----------
+
+export type Tipo = 'avatar' | 'marco' | 'teclas' | 'confeti';
+export interface Articulo { id: string; tipo: Tipo; nombre: string; precio: number; negras?: boolean; quien?: Quien; colores?: [string, string]; signos?: string[] }
+const PRECIO: Record<Quien, number> = { tempo: 60, clavelina: 60, grave: 60, ocho: 80, coral: 80, eco: 80, trebol: 80, bemol: 100, pausa: 100, legato: 100, presta: 100, sincopa: 120, cola: 120, memo: 120, chispa: 120 };
+export const TIENDA: Articulo[] = [
+  ...QUIENES.map((q): Articulo => ({ id: `avatar-${q}`, tipo: 'avatar', nombre: ELENCO[q].nombre, precio: PRECIO[q], quien: q })),
+  { id: 'marco-liso', tipo: 'marco', nombre: 'Tinta', precio: 40 },
+  { id: 'marco-menta', tipo: 'marco', nombre: 'Menta', precio: 40 },
+  { id: 'marco-teclado', tipo: 'marco', nombre: 'Teclado', precio: 120 },
+  { id: 'marco-vinilo', tipo: 'marco', nombre: 'Vinilo', precio: 120 },
+  { id: 'marco-arcoiris', tipo: 'marco', nombre: 'Arcoíris', precio: 4, negras: true },
+  { id: 'marco-oro', tipo: 'marco', nombre: 'Oro', precio: 8, negras: true },
+  // Mano derecha y mano izquierda. Lejos del verde y del rojo de acierto y error.
+  { id: 'teclas-mar', tipo: 'teclas', nombre: 'Mar', precio: 100, colores: ['#0d86b0', '#3a3f8f'] },
+  { id: 'teclas-dulce', tipo: 'teclas', nombre: 'Algodón de azúcar', precio: 100, colores: ['#cf4fa8', '#4b83dc'] },
+  { id: 'teclas-otono', tipo: 'teclas', nombre: 'Otoño', precio: 140, colores: ['#c26a00', '#6d4030'] },
+  { id: 'teclas-uva', tipo: 'teclas', nombre: 'Uva', precio: 140, colores: ['#9440c9', '#45507a'] },
+  { id: 'teclas-tinta', tipo: 'teclas', nombre: 'Tinta y oro', precio: 5, negras: true, colores: ['#a87a00', '#2a1a3e'] },
+  { id: 'teclas-neon', tipo: 'teclas', nombre: 'Neón', precio: 6, negras: true, colores: ['#e0219a', '#0090b8'] },
+  { id: 'confeti-notas', tipo: 'confeti', nombre: 'Notas', precio: 80, signos: ['♪', '♫', '♩', '♬'] },
+  { id: 'confeti-corazones', tipo: 'confeti', nombre: 'Corazones', precio: 80, signos: ['♥'] },
+  { id: 'confeti-estrellas', tipo: 'confeti', nombre: 'Estrellas', precio: 3, negras: true, signos: ['★', '✦'] },
+];
+
+// ---------- Gramola ----------
+
+export type Rareza = 'comun' | 'rara' | 'epica' | 'legendaria';
+export const RAREZAS: Record<Rareza, { nombre: string; traje: Traje; trae: string; color: string; blanco: number; negro: number }> = {
+  comun: { nombre: 'Común', traje: 'fiesta', trae: 'Canciones y elenco de fiesta', color: '#2f9e7c', blanco: 60, negro: 0 },
+  rara: { nombre: 'Rara', traje: 'lentes', trae: 'Canciones difíciles y elenco con lentes', color: '#2f7fd6', blanco: 27, negro: 68 },
+  epica: { nombre: 'Épica', traje: 'audifonos', trae: 'Compositores y elenco con audífonos', color: '#8a4bd6', blanco: 10, negro: 25 },
+  legendaria: { nombre: 'Legendaria', traje: 'corona', trae: 'Beethoven, Mozart, Bach, Chopin y elenco con corona', color: '#d99400', blanco: 3, negro: 7 },
+};
+const APODO: Record<string, string> = { fiesta: 'de fiesta', lentes: 'con estilo', audifonos: 'con audífonos', corona: 'con corona' };
+/** Lo que cae de la Gramola: una figurita, que sirve de avatar, o una canción que estaba cerrada. */
+export interface Premio extends Avatar { rareza: Rareza; cancion?: Pieza }
+export const FIGURITAS: Premio[] = [...Object.entries(COMPOSITORES).map(([k, c]): Premio => ({ id: `compositor-${k}`, nombre: c.nombre, compositor: k, rareza: c.grande ? 'legendaria' : 'epica' })), ...(Object.keys(RAREZAS) as Rareza[]).flatMap(rareza => QUIENES.map(quien => ({
+  id: `${RAREZAS[rareza].traje}-${quien}`, nombre: `${ELENCO[quien].nombre} ${APODO[RAREZAS[rareza].traje]}`, quien, traje: RAREZAS[rareza].traje, rareza,
+})))];
+/** Las canciones cerradas: la mitad fácil del catálogo es común; la otra, rara. */
+const canciones = () => CATALOGO.flatMap((p, i): Premio[] => (abierta(p.id) ? [] : [{ id: `cancion-${p.id}`, nombre: p.nombre, cancion: p, rareza: i < CATALOGO.length / 2 ? 'comun' : 'rara' }]));
+/** Lo que queda por salir de una rareza, por familias: cada familia tiene la misma opción. */
+const quedan = (r: Rareza) => [FIGURITAS.filter(f => f.traje), FIGURITAS.filter(f => f.compositor), canciones()].map(x => x.filter(p => p.rareza === r && !sacada(p.id))).filter(x => x.length);
+export const GIRO = { blanco: 25, negro: 3 };
+/** A los diez giros sin épica o legendaria, la siguiente lo es. */
+export const SEGURO = 10;
+
+const compras = new Set(leer<string[]>('compras', []));
+const gramola = { sacadas: [] as string[], negros: 0, seguidas: 0, ...leer('gramola', {}) };
+export const sacada = (id: string) => gramola.sacadas.includes(id);
+export const paraSeguro = () => SEGURO - gramola.seguidas;
+export const quedanFiguritas = (negro: boolean) => (Object.keys(RAREZAS) as Rareza[]).some(r => (!negro || r !== 'comun') && quedan(r).length);
+
+// ---------- Teclas ----------
+
+const suma = (x: number[]) => x.reduce((a, b) => a + b, 0);
+const gastado = (negras: boolean) => suma(TIENDA.filter(a => compras.has(a.id) && !!a.negras === negras).map(a => a.precio))
+  + (negras ? GIRO.negro * gramola.negros : GIRO.blanco * (gramola.sacadas.length - gramola.negros));
+/** Los minutos también pagan: practicar vale aunque ese día no salga. */
+const ganado = () => ({ blancas: 5 * totalEstrellas() + minutosTotales(), negras: cuantasMedallas() + retosCompletos() + 3 * COLECCIONES.filter(completa).length });
+export function saldo() {
+  const g = ganado();
+  return { blancas: Math.max(0, g.blancas - gastado(false)), negras: Math.max(0, g.negras - gastado(true)) };
+}
+export const alcanza = (precio: number, negras = false) => saldo()[negras ? 'negras' : 'blancas'] >= precio;
+
+export const tiene = (a: Articulo) => compras.has(a.id);
+export function comprar(a: Articulo) {
+  if (tiene(a) || !alcanza(a.precio, a.negras)) return false;
+  compras.add(a.id);
+  guardar('compras', [...compras]);
+  return true;
+}
+
+/** Saca algo que falte. Si la rareza que tocó ya está completa, da otra: primero hacia arriba. */
+export function girar(negro: boolean, azar = Math.random): Premio | undefined {
+  if (!alcanza(GIRO[negro ? 'negro' : 'blanco'], negro) || !quedanFiguritas(negro)) return;
+  const orden = Object.keys(RAREZAS) as Rareza[];
+  let n = azar() * 100;
+  let i = orden.findIndex(r => (n -= RAREZAS[r][negro ? 'negro' : 'blanco']) < 0);
+  if (i < 0) i = 0;
+  if (gramola.seguidas >= SEGURO - 1) i = Math.max(i, 2);
+  const minimo = negro ? 1 : 0;
+  const r = [...orden.slice(i), ...orden.slice(minimo, i).reverse()].find(x => quedan(x).length)!;
+  const familias = quedan(r), familia = familias[Math.floor(azar() * familias.length)];
+  const f = familia[Math.floor(azar() * familia.length)];
+  if (f.cancion) abrirCancion(f.cancion.id);
+  gramola.sacadas.push(f.id);
+  if (negro) gramola.negros++;
+  gramola.seguidas = orden.indexOf(r) >= 2 ? 0 : gramola.seguidas + 1;
+  guardar('gramola', gramola);
+  return f;
+}
+
+// ---------- Lo ganado en una vuelta ----------
+
+let antes = { piezas: [] as number[], blancas: 0, negras: 0 };
+/** Piezas y teclas nuevas desde la última vez. */
+export function revisarTeclas() {
+  const ahora = { piezas: COLECCIONES.map(piezasDe), ...ganado() };
+  const r = {
+    piezas: COLECCIONES.flatMap((c, i) => (ahora.piezas[i] > (antes.piezas[i] ?? 0) ? [{ c, van: ahora.piezas[i] }] : [])),
+    blancas: ahora.blancas - antes.blancas, negras: ahora.negras - antes.negras,
+  };
+  antes = ahora;
+  return r;
+}
+
+// ---------- Lo puesto ----------
+
+export type Puesto = Partial<Record<Tipo, string>>;
+export const puesto: Puesto = leer('puesto', {});
+export function poner(tipo: Tipo, id?: string) {
+  if (id) puesto[tipo] = id; else delete puesto[tipo];
+  guardar('puesto', puesto);
+  pintarTeclas();
+}
+const DE_FABRICA = [COLOR[1], COLOR[2]];
+/** Colores de cada mano en la partitura, la cascada y el teclado. */
+export function pintarTeclas() {
+  [COLOR[1], COLOR[2]] = TIENDA.find(a => a.id === puesto.teclas)?.colores ?? DE_FABRICA;
+}
+export const signosConfeti = () => TIENDA.find(a => a.id === puesto.confeti)?.signos;
+
+const AVATARES: Avatar[] = [...COLECCIONES.map(c => c.regalo), ...FIGURITAS, ...TIENDA.flatMap(a => (a.quien ? [{ id: a.id, nombre: a.nombre, quien: a.quien }] : []))];
+export const misAvatares = () => AVATARES.filter(a => compras.has(a.id) || sacada(a.id) || COLECCIONES.some(c => c.regalo === a && completa(c)));
+/** Cómo se ve una persona de este aparato. */
+export function aspectoDeUsuario(u: Usuario) {
+  const p = leerDeUsuario<Puesto>(u, 'puesto', {});
+  return { avatar: AVATARES.find(a => a.id === p.avatar), marco: TIENDA.some(a => a.id === p.marco) ? p.marco : undefined };
+}

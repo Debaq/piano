@@ -1,0 +1,6 @@
+bpm=92
+pulsos=4
+posD=C4
+posI=C3
+D: C4 C4 C4 D4 | E4:2 D4:2 | C4 E4 D4 D4 | C4:4 | C4 C4 C4 D4 | E4:2 D4:2 | C4 E4 D4 D4 | C4:4 |
+I: C3:4 | C3:2 G3:2 | C3:2 G3:2 | C3:4 | C3:4 | C3:2 G3:2 | C3:2 G3:2 | C3:4 |

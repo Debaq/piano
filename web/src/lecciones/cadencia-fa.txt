@@ -1,0 +1,4 @@
+bpm=72
+pulsos=4
+D: F4+A4+C5:2 F4+Bb4+D5:2 | F4+A4+C5:2 E4+Bb4+C5:2 | F4+A4+C5:4 | F4 A4 C5 A4 | F4 Bb4 D5 Bb4 | E4 Bb4 C5 Bb4 | F4+A4+C5:4 |
+I: F3:2 Bb3:2 | F3:2 C3:2 | F3:4 | F3:4 | Bb3:4 | C3:4 | F3:4 |

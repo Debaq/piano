@@ -1,10 +1,9 @@
 // Resumen de los últimos siete días de una persona: cuánto practicó, qué logró y qué le cuesta.
-import { UNIDADES } from './catalogo';
+import { LECCIONES, siguienteDe } from './camino';
 import { estrellas, fechaHace, leerDeUsuario, type Apunte, type Usuario } from './guardado';
 import type { Dificil } from './repaso';
 import { conCifra } from './teclado';
 
-const LECCIONES = UNIDADES.flatMap(u => u.lecciones);
 
 export interface Resumen {
   dias: { letra: string; minutos: number; meta: boolean }[];
@@ -59,7 +58,7 @@ export function resumenDe(u: Usuario): Resumen {
     .map(d => ({ nombre: d.nombre, peso: Math.max(...Object.values(d.compases).map(c => c[0])), en: Object.entries(d.compases).filter(([, c]) => c[0] > 1).map(([k]) => Number(k) + 1).sort((a, b) => a - b) }))
     .filter(d => d.en.length).sort((a, b) => b.peso - a.peso).slice(0, 3)
     .map(d => `${d.nombre}: ${d.en.length === 1 ? 'compás' : 'compases'} ${algunos(d.en.map(String), 4)}`);
-  const l = LECCIONES.find(x => leer(`leccion:${x.id}`, -1) < 50);
+  const l = siguienteDe(x => leer(`leccion:${x.id}`, -1) >= 50, leer<{ nivel?: string }>('ajustes', {}).nivel);
 
   return {
     dias: fechas.map((f, i) => {

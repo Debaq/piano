@@ -1,0 +1,4 @@
+bpm=92
+pulsos=4
+D: C5:.5 Bb4:.5 G4 -:2 | C5:.5 Bb4:.5 G4 -:2 | F4:.5 Gb4:.5 G4 Bb4 G4 | F4 Eb4 C4:2 |
+I: C3+E3+Bb3:4 | F3+A3+Eb4:4 | C3+E3+Bb3:4 | C3+E3+Bb3:4 |

@@ -1,6 +1,6 @@
 // Reto del día: tres actividades cortas, iguales durante todo el día y distintas mañana.
 import type { Actividad } from './actividades';
-import { UNIDADES } from './catalogo';
+import { LECCIONES } from './camino';
 import { masDificil, type Repaso } from './repaso';
 import { ajustes, apuntar, guardar, hoy, leer, mejorLeccion } from './guardado';
 
@@ -25,7 +25,7 @@ function azarDe(texto: string) {
 
 export function retosDe(fecha: string): Reto[] {
   const azar = azarDe(fecha);
-  const pasadas = UNIDADES.flatMap(u => u.lecciones).filter(l => mejorLeccion(l.id) >= 50).length;
+  const pasadas = LECCIONES.filter(l => mejorLeccion(l.id) >= 50).length;
   const nivel = Math.max(ajustes.nivel === 'lee' ? 2 : ajustes.nivel === 'algo' ? 1 : 0, Math.min(2, Math.floor(pasadas / 18)));
   const sacar = <T>(de: T[], n: number) => { const quedan = [...de]; return Array.from({ length: n }, () => quedan.splice(azar(quedan.length), 1)[0]); };
   const hasta = <T>(grupos: T[][]) => grupos.slice(0, nivel + 1).flat();

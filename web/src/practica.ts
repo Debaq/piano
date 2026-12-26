@@ -79,7 +79,7 @@ export function practicar(nueva: Sesion) {
   $('corregir').hidden = !s.alCorregir;
   $('app').hidden = true;
   $('practica').hidden = false;
-  racha = perdidasAntes = 0;
+  racha = perdidasAntes = enredo = 0;
   posAntes = m.posicion();
   $('racha').textContent = $('cuenta').textContent = '';
   vista.aspecto = s.aspecto ?? { vista: ajustes.vista, nombres: ajustes.nombres, nombresTeclas: ajustes.nombres, dedos: ajustes.dedos };
@@ -166,6 +166,11 @@ $('pausa-flotante').onclick = pausar;
 $('tocar').onclick = () => (andando ? pausar() : void empezar());
 document.addEventListener('visibilitychange', () => { if (document.hidden && s) pausar(); });
 
+/** Avisa cuando va muy bien (cada diez seguidas) o cuando algo se enredó (cuatro errores seguidos). */
+let reaccion: ((que: 'racha' | 'enredo', n: number) => void) | undefined;
+export const siReacciona = (f: typeof reaccion) => { reaccion = f; };
+let enredo = 0;
+
 /** Nota tocada por el alumno, desde cualquier entrada. */
 export function notaTocada(tono: number) {
   vista.presionadas.add(tono);
@@ -173,7 +178,10 @@ export function notaTocada(tono: number) {
   const r = s.motor.tocar(tono);
   if (r === 3) return;
   racha = r ? racha + 1 : 0;
+  enredo = r ? 0 : enredo + 1;
+  if (enredo === 4) { enredo = 0; reaccion?.('enredo', 4); }
   if (racha && racha % 10 === 0) {
+    reaccion?.('racha', racha);
     const e = $('racha');
     e.classList.remove('salta');
     void e.offsetWidth; // reinicia la animación

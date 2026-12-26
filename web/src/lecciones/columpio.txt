@@ -1,0 +1,4 @@
+bpm=126
+pulsos=6
+D: E4:3 G4:3 | F4:3 A4:3 | G4:3 F4:3 | E4:6 |
+I: C3 G3 E3 C3 G3 E3 | C3 A3 F3 C3 A3 F3 | B2 G3 D3 B2 G3 D3 | C3 G3 E3 C3:3 |

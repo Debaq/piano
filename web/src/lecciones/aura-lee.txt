@@ -1,0 +1,4 @@
+bpm=80
+pulsos=4
+D: C4 F4 E4 F4 | G4 D4 G4:2 | F4 E4 D4 E4 | F4:4 | C4 F4 E4 F4 | G4 D4 G4:2 | F4 E4 D4 E4 | F4:4 |
+I: F3+A3:4 | G3+Bb3:4 | C3+Bb3:4 | F3+A3:4 | F3+A3:4 | G3+Bb3:4 | C3+Bb3:4 | F3+A3:4 |

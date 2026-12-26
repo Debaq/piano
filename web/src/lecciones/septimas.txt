@@ -1,0 +1,3 @@
+bpm=60
+pulsos=4
+I: C3+E3+G3+B3:4 | C3+E3+G3+Bb3:4 | C3+Eb3+G3+Bb3:4 | C3+Eb3+Gb3+Bb3:4 |

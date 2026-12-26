@@ -97,11 +97,17 @@ function juntar(clave: string, a: unknown, b: unknown): unknown {
     case 'ruta': return maximos(a, b, 100, () => true);
     case 'dias': return maximos(a, b, 86_400, k => FECHA.test(k));
     case 'metas': return union(a, b).filter(f => FECHA.test(f));
-    case 'medallas': case 'abiertas': return union(a, b);
+    case 'medallas': case 'abiertas': case 'escenas': case 'compras': case 'saltadas': return union(a, b);
     case 'manos': return a ?? lista(b).filter(n => Number.isInteger(n) && (n as number) >= 0);
     case 'diario': return diario(a, b);
     case 'repaso': return { ...dificiles(b), ...dificiles(a) };
     case 'retos': return retos(a, b);
+    case 'gramola': {
+      const [x, y] = [objeto(a), objeto(b)];
+      const sacadas = union(x.sacadas, y.sacadas);
+      return { sacadas, negros: Math.min(sacadas.length, Math.max(0, numero(x.negros, 999, 0), numero(y.negros, 999, 0))), seguidas: Math.max(0, numero(x.seguidas, 9, 0), numero(y.seguidas, 9, 0)) };
+    }
+    case 'puesto': return a ?? Object.fromEntries(Object.entries(objeto(b)).filter(([k, v]) => ['avatar', 'marco', 'teclas', 'confeti'].includes(k) && typeof v === 'string' && /^[a-z-]{3,40}$/.test(v)));
     // Lo elegido en este aparato manda; en una persona nueva, lo que traía.
     case 'ajustes': return a ?? Object.fromEntries(Object.entries(objeto(b)).filter(([k, v]) => k in ajustes && !(k in soloEquipo(ajustes)) && typeof v === typeof ajustes[k as keyof typeof ajustes]
       && (k !== 'nivel' || ['', 'cero', 'algo', 'lee'].includes(v as string)) && (k !== 'meta' || (numero(v, 1e4) >= 5 && numero(v, 1e4) <= 30)) && (k !== 'vista' || v === 'partitura' || v === 'cascada')));

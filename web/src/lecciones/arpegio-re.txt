@@ -1,0 +1,4 @@
+bpm=76
+pulsos=3
+D: D4 F#4 A4 D5 A4 F#4 | D4 F#4 A4 D5 A4 F#4 | D4:3 |
+I: D3 F#3 A3 D4 A3 F#3 | D3 F#3 A3 D4 A3 F#3 | D3:3 |
