@@ -57,7 +57,7 @@ export const leerDeUsuario = <T>(u: Usuario, clave: string, base: T): T => leerD
 export const guardarDeUsuario = (u: Usuario, clave: string, v: unknown) => localStorage.setItem(mia(clave, u.id), JSON.stringify(v));
 
 /** Del piano y del aparato: valen para todos. */
-const DE_EQUIPO = ['grave', 'agudo', 'pianoElegido', 'entrada', 'perfil', 'volumen', 'eco', 'parejo', 'avisoSilencio'];
+const DE_EQUIPO = ['grave', 'agudo', 'pianoElegido', 'entrada', 'perfil', 'oido', 'volumen', 'eco', 'parejo', 'avisoSilencio'];
 export const soloEquipo = (a: object) => Object.fromEntries(Object.entries(a).filter(([k]) => DE_EQUIPO.includes(k)));
 
 export const ajustes = {
@@ -66,6 +66,7 @@ export const ajustes = {
   grave: 36, agudo: 96, pianoElegido: false, pianoCompleto: false,
   eco: false, nombres: true, dedos: true, metronomo: false,
   entrada: ('requestMIDIAccess' in navigator ? 'midi' : 'microfono') as 'midi' | 'microfono', perfil: [] as number[],
+  oido: 'clasico' as 'clasico' | 'avanzado',
   volumen: 0.8, vista: 'partitura' as 'partitura' | 'cascada', meta: 10,
   ...leer('ajustes', {}), ...soloEquipo(leerDe('equipo', leerDe('ajustes', {}))),
 };

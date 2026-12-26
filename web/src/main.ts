@@ -13,11 +13,12 @@ import {
   borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Importada, type Usuario,
 } from './guardado';
 import * as microfono from './microfono';
+import * as avanzado from './oido-avanzado';
 import { conectarMidi, hayMidi } from './midi';
 import { MEDALLAS, PASOS_COMPLETA, abierta, costoDe, estrellasCancion, ganada, proxima, rango, revisar, totalEstrellas } from './premios';
 import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
-import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
+import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
 import { crearRespaldo, leerRespaldo, parejas, restaurar } from './respaldo';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
@@ -43,11 +44,20 @@ const oyente = {
   esperadas: () => (enActividad() ? esperadasEnActividad() : porOir()),
   nota: (t: number) => { presionar(t, 0.7, false); setTimeout(() => soltar(t), 250); },
 };
+/** Un mensaje corto que no interrumpe. */
+function avisar(texto: string) {
+  document.querySelector('.recado')?.remove();
+  const e = h('div', { class: 'recado', role: 'status' }, texto);
+  document.body.append(e);
+  setTimeout(() => e.remove(), 7000);
+}
+microfono.siVuelveAlClasico(motivo => { ajustarRetraso(); avisar(motivo); });
+
 /** Enciende el micrófono si corresponde. Devuelve false si no se pudo. */
-async function escuchar() {
+async function escuchar(clasico = false) {
   if (ajustes.entrada !== 'microfono') return true;
   try {
-    await microfono.encender(oyente);
+    await microfono.encender(oyente, clasico);
     return true;
   } catch (e) {
     console.warn(e);
@@ -876,7 +886,7 @@ function miPiano() {
     i.onchange = () => { ajustes[clave] = i.checked; guardarAjustes(); };
     return h('label', { class: 'interruptor' }, h('span', {}, texto, h('small', {}, ayuda)), i);
   };
-  const mic = ajustes.entrada === 'microfono';
+  const mic = ajustes.entrada === 'microfono', esAvanzado = ajustes.oido === 'avanzado';
   const instalada = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
   const iOS = /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const volumen = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: ajustes.volumen });
@@ -889,8 +899,16 @@ function miPiano() {
       h('p', { class: 'nota' }, mic
         ? 'Pon la tablet cerca del piano. Con audífonos para el acompañamiento escucho mejor.'
         : 'Es lo más preciso: conecta el piano a la tablet con un adaptador USB.'),
-      mic && h('button', { class: ajustes.perfil.length ? undefined : 'principal', onclick: entrenar }, ajustes.perfil.length ? 'Entrenar otra vez' : 'Entrenar con mi piano'),
-      mic && ajustes.perfil.length > 0 && h('p', { class: 'nota' }, afinacionEnPalabras(ajustes.perfil[0]))),
+      mic && h('h3', { class: 'sub' }, 'Mi Oído'),
+      mic && opciones('Mi Oído', [
+        { valor: 'clasico' as const, texto: 'Oído clásico', detalle: 'Liviano. Aprende cómo suena tu piano' },
+        { valor: 'avanzado' as const, texto: 'Oído avanzado', detalle: `En prueba. Se entrenó con horas de piano. Descarga de ${avanzado.MEGAS} MB` },
+      ], ajustes.oido, v => void elegirOido(v), 'tarjetas'),
+      mic && h('div', { class: 'acciones oido' },
+        h('button', { class: 'principal', onclick: probarOido }, 'Probar mi Oído'),
+        !esAvanzado && h('button', { onclick: entrenar }, ajustes.perfil.length ? 'Entrenar otra vez' : 'Entrenar con mi piano'),
+        esAvanzado && h('button', { onclick: quitarAvanzado }, 'Borrar la descarga')),
+      mic && !esAvanzado && ajustes.perfil.length > 0 && h('p', { class: 'nota' }, afinacionEnPalabras(ajustes.perfil[0]))),
     ...(instalada ? [] : [h('section', { class: 'panel' }, h('h2', {}, 'Instalar en este dispositivo'),
       h('p', {}, iOS ? 'En Safari, toca Compartir y luego «Agregar a inicio».'
         : instalador ? 'Queda como una app más, a pantalla completa y sin internet.'
@@ -921,9 +939,92 @@ function miPiano() {
 
 const afinacionEnPalabras = (c: number) => (Math.abs(c) < 6 ? 'Tu piano está afinado.' : `Tu piano está ${Math.abs(Math.round(c))} centésimas de semitono ${c < 0 ? 'bajo' : 'alto'}. Ya lo tengo en cuenta.`);
 
+// ---------- El Oído ----------
+
+async function quitarAvanzado() {
+  ajustes.oido = 'clasico';
+  guardarAjustes();
+  microfono.soltarAvanzado();
+  await avanzado.borrar();
+  void ir('ajustes');
+}
+
+/** Cambia de Oído. El avanzado se descarga la primera vez y se mide en este aparato antes de dejarlo puesto. */
+async function elegirOido(v: 'clasico' | 'avanzado') {
+  if (v === ajustes.oido) return;
+  const poner = () => { ajustes.oido = v; guardarAjustes(); };
+  if (v === 'clasico') { poner(); microfono.soltarAvanzado(); return void ir('ajustes'); }
+  const corte = new AbortController();
+  const barra = h('i'), estado = h('p', { class: 'texto', role: 'status' }, 'Descargando…');
+  mostrarHoja('final', h('h2', {}, 'Oído avanzado'), estado,
+    h('div', { class: 'nivel-mic', 'aria-hidden': 'true' }, barra),
+    h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cancelar')));
+  hoja.addEventListener('close', () => corte.abort(), { once: true });
+  const cerrarCon = (titulo: string, texto: string, ...botones: HTMLElement[]) => mostrarHoja('final', h('h2', {}, titulo),
+    h('p', { class: 'texto' }, texto), h('div', { class: 'acciones' }, ...botones));
+  const entendido = () => h('button', { class: 'principal', onclick: () => hoja.close() }, 'Entendido');
+  try {
+    if (!(await avanzado.descargado())) {
+      await avanzado.descargar(p => {
+        barra.style.transform = `scaleX(${p})`;
+        estado.textContent = `Descargando… ${Math.round(p * 100)} % de ${avanzado.MEGAS} MB`;
+      }, corte.signal);
+    }
+    barra.style.transform = 'scaleX(1)';
+    estado.textContent = 'Viendo si este aparato puede con él…';
+    const { uso } = await microfono.cargarAvanzado();
+    if (corte.signal.aborted) return void ir('ajustes');
+    if (uso > avanzado.USO_MAXIMO) {
+      microfono.soltarAvanzado();
+      cerrarCon('Muy pesado para este aparato', 'El Oído avanzado llegaría tarde a las notas. Sigue el clásico.', entendido());
+    } else {
+      poner();
+      cerrarCon('Oído avanzado listo', `Usa el ${Math.max(1, Math.round(uso * 100))} % de lo que puede este aparato. Queda guardado y funciona sin internet.`,
+        h('button', { onclick: () => hoja.close() }, 'Después'), h('button', { class: 'principal', onclick: probarOido }, 'Probar mi Oído'));
+    }
+  } catch (e) {
+    if (!corte.signal.aborted) {
+      console.warn(e);
+      cerrarCon('No pude activarlo', 'Revisa la conexión y prueba otra vez. Mientras, sigue el Oído clásico.', entendido());
+    }
+  }
+  void ir('ajustes');
+}
+
+/** Muestra el volumen que llega y la nota que oye. */
+async function probarOido() {
+  const pide = h('p', { class: 'pide', role: 'status' }, 'Un momento…');
+  const ayuda = h('p', { class: 'nota', style: 'margin:0 0 12px' }, 'Si la barra no se mueve al tocar, el micrófono no está oyendo.');
+  const lienzo = h('canvas', { class: 'mini', style: 'height:130px' }), nivel = h('i');
+  mostrarHoja('final', h('h2', {}, 'Probar mi Oído'), pide, lienzo, h('div', { class: 'nivel-mic', 'aria-hidden': 'true' }, nivel), ayuda,
+    h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => hoja.close() }, 'Listo')));
+  let sigue = true;
+  hoja.addEventListener('close', () => { sigue = false; microfono.apagar(); }, { once: true });
+  const pintar = (t?: number) => dibujarTeclado(ajustarLienzo(lienzo), medirTeclas(ajustes.grave, ajustes.agudo, lienzo.clientWidth).teclas, 0, lienzo.clientHeight,
+    new Map<number, Marca>(t === undefined ? [] : [[t, { color: COLOR[1] }]]), new Set(), false);
+  pintar();
+  microfono.apagar();
+  try {
+    // El clásico solo reconoce la nota que le piden.
+    await microfono.encender({
+      esperadas: () => (microfono.usaAvanzado() ? new Uint8Array() : new Uint8Array([60])),
+      nota: t => { if (sigue) { pide.textContent = `Oí ${conOctava(t)}`; pintar(t); } },
+    });
+  } catch (e) {
+    console.warn(e);
+    pide.textContent = 'No pude usar el micrófono';
+    ayuda.textContent = 'Toca el candado junto a la dirección y permite el micrófono.';
+    return;
+  }
+  if (!sigue) return microfono.apagar();
+  pide.textContent = microfono.usaAvanzado() ? 'Toca cualquier tecla' : `Toca ${conOctava(60)}`;
+  const medidor = () => { if (!sigue) return; nivel.style.transform = `scaleX(${microfono.nivel()})`; requestAnimationFrame(medidor); };
+  medidor();
+}
+
 /** Pide unas teclas repartidas por el teclado y aprende cómo suenan. */
 async function entrenar() {
-  if (!(await escuchar())) return;
+  if (!(await escuchar(true))) return;
   const teclas = microfono.teclasDeEntrenamiento();
   let sigue = true;
   const cerrar = () => { sigue = false; hoja.close(); microfono.cancelarEntrenamiento(); microfono.apagar(); void ir('ajustes'); };
@@ -931,7 +1032,7 @@ async function entrenar() {
   const ayuda = h('p', { class: 'nota', style: 'margin:0 0 12px' });
   const lienzo = h('canvas', { class: 'mini', style: 'height:130px' });
   const nivel = h('i');
-  mostrarHoja('final', h('h2', {}, 'Entrenar el oído'), pide, ayuda, lienzo, h('div', { class: 'nivel-mic', 'aria-hidden': 'true' }, nivel),
+  mostrarHoja('final', h('h2', {}, 'Entrenar mi Oído'), pide, ayuda, lienzo, h('div', { class: 'nivel-mic', 'aria-hidden': 'true' }, nivel),
     h('div', { class: 'acciones' }, h('button', { onclick: cerrar }, 'Cancelar')));
   const medidor = () => { if (!sigue) return; nivel.style.transform = `scaleX(${microfono.nivel()})`; requestAnimationFrame(medidor); };
   medidor();
@@ -1029,4 +1130,6 @@ if (usuarios.length > 1 && !sessionStorage.getItem('elegido')) hojaUsuarios();
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void conectar(); }, () => {});
 void navigator.storage?.persist?.();
 requestAnimationFrame(cuadro);
+// Lo deja cargado antes de la primera canción.
+if (ajustes.entrada === 'microfono' && ajustes.oido === 'avanzado') setTimeout(() => microfono.cargarAvanzado().catch(() => {}), 2500);
 void vigilarVersion(() => !$('practica').hidden || enActividad() || hoja.open, () => seccion);

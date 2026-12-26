@@ -7,7 +7,7 @@ PWA para aprender piano, por cable MIDI o por micrófono. Motor de práctica en 
     npm run build     # genera web/dist
     npm run preview   # sirve web/dist en http://localhost:4173
 
-Tests: `cd motor && cargo test`. Requiere Rust con `wasm32-unknown-unknown` y `wasm-bindgen` 0.2.130.
+Tests: `cd motor && cargo test` y `cd oido && cargo test --release`. Requiere Rust con `wasm32-unknown-unknown` y `wasm-bindgen` 0.2.130.
 
 ## Probar en la tablet Android por USB
 
@@ -20,6 +20,8 @@ Versión publicada: https://debaq.github.io/piano/ (se instala desde el menú de
 - `motor/src/cancion.rs`: lee la notación propia y archivos MIDI.
 - `motor/src/analisis.rs`: separa manos, mide dificultad y divide en trozos.
 - `motor/src/oido.rs`: reconoce las notas esperadas por micrófono y se entrena con cada piano.
+- `oido/`: Oído avanzado, opcional: red neuronal que transcribe piano en el mismo aparato. Se descarga al activarlo (`web/public/oido-avanzado.bin`).
+- `web/src/oido-avanzado.ts` y `.worker.ts`: su descarga y el proceso donde corre.
 - `motor/src/dedos.rs`: sugiere qué dedo usar en cada nota.
 - `motor/src/silencios.rs`: calcula los silencios de la partitura.
 - `motor/src/actividades.rs`: oye palmas y la nota que se canta.
@@ -44,4 +46,5 @@ El código es [MIT](LICENSE). La música, los sonidos y las tipografías conserv
 - Los `.mid` vienen de [Mutopia Project](https://www.mutopiaproject.org/), todos marcados como dominio público.
 - Los `.txt` son arreglos propios de obras en dominio público.
 - Sonido: [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano), de Alexander Holm, CC BY 3.0 (recortado a mono y 6 s).
+- Oído avanzado: modelo de Taegyun Kwon, Dasaem Jeong y Juhan Nam, [Polyphonic Piano Transcription Using Autoregressive Multi-State Note Model](https://arxiv.org/abs/2010.01104) (ISMIR 2020), desde [online_amt](https://github.com/jdasam/online_amt), licencia MIT ([texto](oido/LICENCIA-MODELO)). Entrenado con [MAESTRO](https://magenta.tensorflow.org/datasets/maestro), CC BY-NC-SA 4.0. Pesos pasados a 8 bits.
 - Signos musicales: subconjunto de Bravura, de Steinberg, SIL OFL 1.1 (`web/src/signos-OFL.txt`).

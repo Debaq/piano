@@ -309,3 +309,6 @@ footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--linea)
 
 /* Dictado */
 .act-teclado { width: 100%; height: 38%; max-height: 260px; min-height: 104px; touch-action: none; border-radius: 0 0 14px 14px; }
+.sub { margin: 18px 0 10px; font-size: 1.05rem; }
+.acciones.oido { justify-content: flex-start; margin-top: 16px; }
+.recado { position: fixed; z-index: 50; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: min(520px, 92vw); padding: 12px 20px; border-radius: 18px; background: #2b1d3d; color: #fff; font-weight: 600; text-align: center; box-shadow: 0 8px 24px #0004; }

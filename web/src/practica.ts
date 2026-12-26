@@ -48,6 +48,9 @@ function elegirVista() {
   }));
 }
 
+/** El Oído cambió a mitad de camino. */
+export const ajustarRetraso = () => s?.motor.poner_retraso(microfono.activo() ? microfono.retraso() : 0);
+
 export function practicar(nueva: Sesion) {
   if (s && s.motor !== nueva.motor) s.motor.free();
   s = nueva;
@@ -57,7 +60,7 @@ export function practicar(nueva: Sesion) {
   m.quitar_repeticion();
   m.configurar(s.modo, s.manos);
   m.poner_velocidad(s.velocidad);
-  m.poner_retraso(microfono.activo() ? microfono.RETRASO : 0);
+  m.poner_retraso(microfono.activo() ? microfono.retraso() : 0);
   if (s.tramo) s.bucle ? m.repetir(...s.tramo) : m.tramo(...s.tramo);
   else m.reiniciar();
   pulsos = m.pulsos();

@@ -1,9 +1,10 @@
 import { Oido } from './wasm/motor.js';
 import { contexto, sesionDeAudio, sonoHace } from './audio';
 import { ajustes, guardarAjustes } from './guardado';
+import { USO_MAXIMO, preparar, type Avanzado } from './oido-avanzado';
 
-/** Lo que tarda el oído en reconocer una nota, en segundos. */
-export const RETRASO = 0.09;
+/** Lo que tarda el Oído en reconocer una nota, en segundos. */
+export const retraso = () => (avanzado ? 0.18 : 0.09);
 
 interface Oyente {
   /** Notas que podrían sonar ahora. */
@@ -12,6 +13,28 @@ interface Oyente {
 }
 
 let oido: Oido | undefined;
+let avanzado: Avanzado | undefined;
+/** El avanzado ya cargado: tarda en partir, así que se guarda entre una canción y otra. */
+let cargado: { frecuencia: number; oido: Promise<Avanzado> } | undefined;
+let oidas: ((notas: Uint8Array) => void) | undefined;
+/** Avisa que el Oído avanzado no pudo seguir y quedó el clásico. */
+let alCambiar: ((motivo: string) => void) | undefined;
+export const siVuelveAlClasico = (f: typeof alCambiar) => { alCambiar = f; };
+
+/** Carga el Oído avanzado, que debe estar descargado. */
+export function cargarAvanzado() {
+  const frecuencia = contexto().sampleRate;
+  if (cargado?.frecuencia === frecuencia) return cargado.oido;
+  soltarAvanzado();
+  const oido = preparar(frecuencia, n => { if (avanzado && pista && !crudo) oidas?.(n); });
+  cargado = { frecuencia, oido };
+  oido.catch(() => { if (cargado?.oido === oido) cargado = undefined; });
+  return oido;
+}
+export function soltarAvanzado() {
+  cargado?.oido.then(a => a.cerrar(), () => {});
+  cargado = avanzado = undefined;
+}
 let pista: MediaStream | undefined;
 let nodos: AudioNode[] = [];
 /** Mientras hay una actividad, el audio va a ella y no al oído del piano. */
@@ -20,9 +43,11 @@ export const oirCrudo = (f?: typeof crudo) => { crudo = f; };
 let prueba: { tono: number; lista(): void; otra(): void } | undefined;
 
 export const activo = () => !!pista;
-export const nivel = () => oido?.nivel() ?? 0;
+export const usaAvanzado = () => !!avanzado;
+export const nivel = () => (avanzado ?? oido)?.nivel() ?? 0;
 
-export async function encender(o: Oyente) {
+/** Con `clasico`, no usa el Oído avanzado aunque esté elegido. */
+export async function encender(o: Oyente, clasico = false) {
   if (pista) return;
   sesionDeAudio(true);
   // Los filtros para voz deforman el piano: se piden apagados.
@@ -32,23 +57,49 @@ export async function encender(o: Oyente) {
     await c.audioWorklet.addModule('./captura.js');
     oido = new Oido(c.sampleRate);
     if (ajustes.perfil.length) oido.cargar_perfil(new Float32Array(ajustes.perfil));
+    const alOir = (notas: Uint8Array) => {
+      // El sonido de la app llega con el mismo retraso que las notas.
+      const demora = retraso() - 0.09;
+      for (const t of notas) {
+        if (prueba) { if (t === prueba.tono) prueba.lista(); else prueba.otra(); }
+        else if (t < 128) o.nota(t);
+        // Un error solo cuenta si la app estaba callada: podría ser su propio sonido.
+        else if (sonoHace() > 1.5 + demora) o.nota(t - 128);
+      }
+    };
+    oidas = alOir;
+    if (ajustes.oido === 'avanzado' && !clasico) {
+      try {
+        const a = await cargarAvanzado();
+        if (a.uso > USO_MAXIMO) throw new Error(`Muy lento: ${a.uso}`);
+        avanzado = a;
+      } catch (e) {
+        console.warn(e);
+        soltarAvanzado();
+        ajustes.oido = 'clasico';
+        guardarAjustes();
+        alCambiar?.('No pude partir con el Oído avanzado. Sigo con el clásico.');
+      }
+    }
     const fuente = c.createMediaStreamSource(s);
     const captura = new AudioWorkletNode(c, 'captura', { numberOfOutputs: 0 });
     captura.port.onmessage = ({ data }) => {
       if (crudo) return crudo(data as Float32Array);
       if (!oido) return;
-      const quiere = prueba ? new Uint8Array([prueba.tono]) : o.esperadas().filter(t => sonoHace(t) > 0.6);
-      for (const t of oido.escuchar(data as Float32Array, quiere)) {
-        if (prueba) { if (t === prueba.tono) prueba.lista(); else prueba.otra(); }
-        else if (t < 128) o.nota(t);
-        // Un error solo cuenta si la app estaba callada: podría ser su propio sonido.
-        else if (sonoHace() > 1.5) o.nota(t - 128);
+      const quiere = prueba ? new Uint8Array([prueba.tono]) : o.esperadas().filter(t => sonoHace(t) > 0.6 + retraso() - 0.09);
+      if (avanzado) {
+        if (avanzado.atraso() < 1) return avanzado.escuchar(data as Float32Array, quiere);
+        // Se quedó atrás: por esta vez sigue el clásico.
+        soltarAvanzado();
+        alCambiar?.('El Oído avanzado se estaba atrasando. Por ahora sigo con el clásico.');
       }
+      alOir(oido.escuchar(data as Float32Array, quiere));
     };
     fuente.connect(captura);
     nodos = [fuente, captura];
     pista = s;
   } catch (e) {
+    avanzado = undefined;
     s.getTracks().forEach(t => t.stop());
     sesionDeAudio(false);
     throw e;
@@ -60,7 +111,7 @@ export function apagar() {
   pista?.getTracks().forEach(t => t.stop());
   nodos.forEach(n => n.disconnect());
   oido?.free();
-  oido = pista = prueba = undefined;
+  oido = avanzado = pista = prueba = oidas = undefined;
   nodos = [];
 }
 

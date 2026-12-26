@@ -5,7 +5,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "motor": "cargo build --manifest-path ../motor/Cargo.toml --target wasm32-unknown-unknown --release --target-dir ../motor/target && wasm-bindgen --target web --out-dir src/wasm ../motor/target/wasm32-unknown-unknown/release/motor.wasm",
+    "motor": "cargo build --manifest-path ../motor/Cargo.toml --target wasm32-unknown-unknown --release --target-dir ../motor/target && wasm-bindgen --target web --out-dir src/wasm ../motor/target/wasm32-unknown-unknown/release/motor.wasm && npm run oido",
+    "oido": "cd ../oido && cargo build --target wasm32-unknown-unknown --release --target-dir target && cd ../web && wasm-bindgen --target web --out-dir src/wasm ../oido/target/wasm32-unknown-unknown/release/oido.wasm",
     "dev": "npm run motor && vite",
     "build": "npm run motor && tsc --noEmit && vite build",
     "preview": "vite preview"
