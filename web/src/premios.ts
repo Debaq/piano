@@ -1,6 +1,7 @@
 // Estrellas, canciones que se abren y medallas. Todo sale del avance guardado; lo ganado no se pierde.
 import { CATALOGO, UNIDADES, type Leccion, type Pieza } from './catalogo';
 import { ajustes, estrellas, guardar, leer, mejorLeccion, metasCumplidas, pasoRuta, rachaDias } from './guardado';
+import { retosCompletos } from './retos';
 
 const LECCIONES = UNIDADES.flatMap(u => u.lecciones);
 const hecha = (l: Leccion) => mejorLeccion(l.id) >= 50;
@@ -9,7 +10,7 @@ const hecha = (l: Leccion) => mejorLeccion(l.id) >= 50;
 export const PASOS_COMPLETA = ['todo:espera', 'todo:lento', 'todo:ritmo'];
 export const estrellasCancion = (id: string) => PASOS_COMPLETA.filter(c => pasoRuta(id, c) >= 80).length;
 export const totalEstrellas = () => LECCIONES.reduce((a, l) => a + estrellas(mejorLeccion(l.id)), 0)
-  + CATALOGO.reduce((a, p) => a + estrellasCancion(p.id), 0) + metasCumplidas();
+  + CATALOGO.reduce((a, p) => a + estrellasCancion(p.id), 0) + metasCumplidas() + retosCompletos();
 
 // ---------- Canciones que se abren ----------
 
@@ -50,6 +51,7 @@ export const MEDALLAS: Medalla[] = [
   { id: 'pulso', signo: '♩', nombre: 'Buen pulso', como: 'Pasa 4 actividades de palmas o tempo', van: actividades('palmas', 'tempo'), de: 4 },
   { id: 'voz', signo: '♭♯', nombre: 'A viva voz', como: 'Pasa 3 actividades cantando', van: actividades('voz'), de: 3 },
   { id: 'lectura', signo: 'ABC', nombre: 'Lector', como: 'Pasa 4 actividades de lectura', van: actividades('leer'), de: 4 },
+  { id: 'retos7', signo: '✦', nombre: 'Siete retos', como: 'Completa el reto del día 7 veces', van: retosCompletos, de: 7 },
   { id: 'dias3', signo: '3', nombre: 'Tres seguidos', como: 'Practica 3 días seguidos', van: rachaDias, de: 3 },
   { id: 'dias7', signo: '7', nombre: 'Semana completa', como: 'Practica 7 días seguidos', van: rachaDias, de: 7 },
   { id: 'dias30', signo: '30', nombre: 'Un mes al piano', como: 'Practica 30 días seguidos', van: rachaDias, de: 30 },

@@ -96,6 +96,7 @@ const dia = (atras = 0) => {
   d.setDate(d.getDate() - atras);
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
+export const hoy = () => dia();
 const dias = leer<Record<string, number>>('dias', {});
 export function sumarPractica(segundos: number) {
   dias[dia()] = (dias[dia()] ?? 0) + segundos;

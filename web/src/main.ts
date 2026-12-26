@@ -2,19 +2,20 @@ import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
 import { trasActualizar, vigilarVersion } from './actualizar';
-import { abrirActividad, dibujarMuestra, enActividad, teclaEnActividad } from './actividades';
+import { abrirActividad, dibujarMuestra, enActividad, teclaEnActividad, type Actividad } from './actividades';
 import { animarCamino, animarFinal, mascota } from './animar';
 import { activarAudio, ponerVolumen, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla } from './audio';
 import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
 import { $, h, opciones } from './dom';
 import {
   PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
-  mejor, mejorLeccion, minutosHoy, pasoRuta, quitar, rachaDias, semana,
+  mejor, mejorLeccion, minutosHoy, hoy, pasoRuta, quitar, rachaDias, semana,
   borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Usuario,
 } from './guardado';
 import * as microfono from './microfono';
 import { conectarMidi, hayMidi } from './midi';
 import { MEDALLAS, PASOS_COMPLETA, abierta, costoDe, estrellasCancion, ganada, proxima, rango, revisar, totalEstrellas } from './premios';
+import { anotarReto, retoHecho, retosDe } from './retos';
 import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
 import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
 import { dibujarPortada, type Aspecto } from './vista';
@@ -148,6 +149,7 @@ function aprender() {
         h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
       estadoMidi())),
     preguntaInicial(),
+    retoDeHoy(),
     actual
       ? h('section', { class: 'continuar' },
         h('div', {}, h('p', {}, unidadDe(actual).nombre), h('h2', {}, titulo(actual)),
@@ -333,12 +335,36 @@ async function tocarLeccion(l: Leccion, modo: number) {
   });
 }
 
-function tocarActividad(l: Leccion) {
+function abrirSinPiano(titulo: string, act: Actividad, alTerminar: (puntaje: number, texto: string) => void) {
   abrirActividad({
-    titulo: titulo(l), act: l.actividad!,
+    titulo, act,
     mic: () => microfono.encender(oyente).then(() => true, () => false),
     alSalir: () => { dejarDeOir(); void ir('aprender'); },
-    alTerminar: (puntaje, texto) => { dejarDeOir(); void ir('aprender'); cerrarLeccion(l, puntaje, texto, () => tocarActividad(l)); },
+    alTerminar: (puntaje, texto) => { dejarDeOir(); alTerminar(puntaje, texto); void ir('aprender'); },
+  });
+}
+const tocarActividad = (l: Leccion) => abrirSinPiano(titulo(l), l.actividad!, (p, texto) => cerrarLeccion(l, p, texto, () => tocarActividad(l)));
+
+/** Tres actividades cortas que cambian cada día. */
+function retoDeHoy() {
+  // Con las preguntas iniciales a la vista, una cosa a la vez.
+  if (!usuario.nombre || !ajustes.nivel) return document.createDocumentFragment();
+  const retos = retosDe(hoy());
+  const listos = retos.filter((_, i) => retoHecho(i)).length;
+  return h('section', { class: 'reto' },
+    h('div', {}, h('h2', {}, 'Reto de hoy'), h('p', {}, listos === 3 ? 'Completo. Mañana hay otro.' : 'Suelta las manos antes de tocar. Los tres valen 1 ★')),
+    h('div', { class: 'reto-pasos' }, ...retos.map((r, i) => h('button', { class: retoHecho(i) ? 'hecho' : undefined, onclick: () => tocarReto(i, hoy()) },
+      h('span', {}, retoHecho(i) ? '✓' : icono(r.act.tipo)), r.nombre))));
+}
+function tocarReto(i: number, fecha: string) {
+  const retos = retosDe(fecha);
+  abrirSinPiano(`Reto: ${retos[i].nombre.toLowerCase()}`, retos[i].act, (puntaje, texto) => {
+    anotarReto(i, puntaje, fecha);
+    const sigue = [0, 1, 2].find(k => !retoHecho(k));
+    const otra = { texto: 'Otra vez', accion: () => tocarReto(i, fecha) };
+    final(`Reto: ${retos[i].nombre.toLowerCase()}`, { puntaje }, puntaje < 50 ? `${texto} Con 50 % queda listo.` : texto, undefined,
+      sigue === undefined ? [otra, { texto: 'Listo por hoy', accion: () => {} }] : sigue === i ? [{ texto: 'Volver', accion: () => {} }, otra]
+        : [otra, { texto: `Sigue: ${retos[sigue].nombre.toLowerCase()}`, accion: () => tocarReto(sigue, fecha) }]);
   });
 }
 /** Quien toca por USB solo usa el micrófono dentro de la actividad. */

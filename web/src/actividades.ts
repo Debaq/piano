@@ -3,7 +3,7 @@
 import { Palmas, Voz } from './wasm/motor.js';
 import { activarAudio, clic, contexto, palma, sonar, sonoHace } from './audio';
 import { $, h } from './dom';
-import { sumarPractica } from './guardado';
+import { guardar, leer as leerGuardado, sumarPractica } from './guardado';
 import * as microfono from './microfono';
 import { BASE, CLAVE, SIGNO, SIGNOS, pasoDe } from './partitura';
 import { BIEN, COLOR, LETRA, MAL, TINTA, ajustarLienzo, esNegra, nombre } from './teclado';
@@ -481,6 +481,7 @@ function gimnasia(m: Marco, mano: 1 | 2, series: string[]) {
   const lugar: [number, number][] = [];
   const abajo = new Map<number, number>();
   let [serie, k, bien, mal, falla] = [0, 0, 0, 0, -1];
+  let [desde, activo] = [0, 0]; // para la velocidad: solo cuenta el tiempo dentro de cada serie
   const DICE = ['pulgar', 'índice', 'medio', 'anular', 'meñique'];
   const partes = () => series[serie].split(' ');
   const quietos = () => partes().filter(x => x.endsWith('=')).map(x => parseInt(x));
@@ -490,6 +491,7 @@ function gimnasia(m: Marco, mano: 1 | 2, series: string[]) {
   const faltaApoyar = () => navigator.maxTouchPoints > 1 && quietos().find(d => !apoyados().has(d));
   const pide = () => {
     if (lugar.length < 5) return m.aviso(`${lugar.length ? 'Ahora el' : `Mano ${mano === 1 ? 'derecha' : 'izquierda'}, curva y suelta. Toca donde te acomode el`} ${DICE[lugar.length]}`);
+    if (k >= pasos().length) return;
     const f = faltaApoyar();
     m.aviso(f ? `Deja apoyado el ${DICE[f - 1]} (${f})` : `Serie ${serie + 1} de ${series.length}. Toca con el ${pasos()[k]}`);
   };
@@ -507,7 +509,17 @@ function gimnasia(m: Marco, mano: 1 | 2, series: string[]) {
     if (++serie < series.length) return pide();
     serie = series.length - 1;
     k = pasos().length;
-    m.fin(Math.round((100 * bien) / Math.max(1, bien + mal)), `${bien} toques en su lugar. Un par de minutos al día basta; si algo duele, para.`);
+    m.aviso('Listo');
+    saltar.disabled = true;
+    // Que el último toque no caiga sobre los botones del resultado.
+    await espera(450);
+    const puntaje = Math.round((100 * bien) / Math.max(1, bien + mal));
+    // La primera nota de cada serie solo echa a andar el reloj.
+    const porMinuto = activo > 0 ? Math.round((60_000 * (bien - series.length)) / activo) : 0;
+    const marca = leerGuardado<number>(`marca:dedos:${mano}`, 0);
+    const mejora = puntaje >= 90 && porMinuto > marca;
+    if (mejora) guardar(`marca:dedos:${mano}`, porMinuto);
+    m.fin(puntaje, `${porMinuto} toques por minuto. ${mejora ? (marca ? `Nueva marca: antes, ${marca}.` : 'Esa es tu marca a superar.') : `Tu marca es ${marca || 'para otro día'}. Primero parejo, después rápido.`}`);
   };
   saltar.textContent = 'Usar posición normal';
   lienzo.onpointerdown = e => {
@@ -524,9 +536,10 @@ function gimnasia(m: Marco, mano: 1 | 2, series: string[]) {
     const dedo = lugar.reduce((a, q, i) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(lugar[a][0] - x, lugar[a][1] - y) ? i : a), 0) + 1;
     abajo.set(e.pointerId, dedo);
     lienzo.setPointerCapture(e.pointerId);
+    if (k >= pasos().length) return;
     sonar(TONOS[dedo - 1], 0.35);
     if (quietos().includes(dedo) || faltaApoyar()) return pide();
-    if (dedo === pasos()[k]) { bien++; k++; if (k === pasos().length) return void siguiente(); }
+    if (dedo === pasos()[k]) { if (!k) desde = performance.now(); bien++; k++; if (k === pasos().length) activo += performance.now() - desde; if (k === pasos().length) return void siguiente(); }
     else { mal++; falla = dedo; setTimeout(() => { falla = -1; }, 250); }
     pide();
   };
