@@ -28,6 +28,10 @@ Archivo `.txt` o `.mid` en `web/src/canciones/` y su ficha en `web/src/catalogo.
 Las lecciones van en `web/src/lecciones/`. En los `.txt`: `D:` derecha, `I:` izquierda, `C4:2` dos pulsos,
 `C4+E4` acorde, `C4@1` dedo, `posD=C4` posición de cinco dedos, `-` silencio, `|` fin de compás.
 
+## Licencia
+
+El código es [MIT](LICENSE). La música, los sonidos y las tipografías conservan la suya:
+
 ## Origen de la música y los sonidos
 
 - Los `.mid` vienen de [Mutopia Project](https://www.mutopiaproject.org/), todos marcados como dominio público.

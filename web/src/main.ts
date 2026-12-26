@@ -17,6 +17,10 @@ import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro
 import { COLOR, ajustarLienzo, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
 import { dibujarPortada, type Aspecto } from './vista';
 
+declare const VERSION: { commit: string; fecha: string };
+const REPO = 'https://github.com/Debaq/piano';
+const enlace = (href: string, texto: string, clase = '') => h('a', { href, class: clase, target: '_blank', rel: 'noopener' }, texto);
+
 type Seccion = 'aprender' | 'canciones' | 'premios' | 'ajustes';
 const hoja = $<HTMLDialogElement>('hoja');
 const LECCIONES = UNIDADES.flatMap(u => u.lecciones);
@@ -63,6 +67,12 @@ hoja.addEventListener('click', e => { if (e.target === hoja && !hoja.classList.c
 
 // ---------- Marco ----------
 
+/** Contenido de la sección, con la versión arriba y la licencia abajo. */
+function ponerSeccion(nodos: Node[]) {
+  $('seccion').replaceChildren(enlace(`${REPO}/commit/${VERSION.commit}`, `Versión ${VERSION.commit} · ${VERSION.fecha}`, 'version'), ...nodos,
+    h('footer', {}, '© 2026 Debaq · ', enlace(`${REPO}/blob/main/LICENSE`, 'Licencia MIT'), ' · ', enlace(`${REPO}#origen-de-la-música-y-los-sonidos`, 'Música y sonidos')));
+}
+
 async function ir(s: Seccion) {
   const cambia = seccion !== s || !$('seccion').firstChild;
   seccion = s;
@@ -74,7 +84,7 @@ async function ir(s: Seccion) {
   const nodos = s === 'aprender' ? aprender() : s === 'canciones' ? await canciones() : s === 'premios' ? premios() : miPiano();
   if (seccion === s) {
     $('seccion').classList.toggle('entra', cambia);
-    $('seccion').replaceChildren(...nodos);
+    ponerSeccion(nodos);
     if (cambia) animarCamino($('seccion'));
   }
   (repintarMini as (() => void) | undefined)?.();
@@ -443,7 +453,7 @@ async function canciones(error = '') {
         await importar({ id: crypto.randomUUID(), nombre: f.name.replace(/\.midi?$/i, ''), bytes });
       } catch (e) { malos.push(`${f.name}: ${e}`); }
     }
-    $('seccion').replaceChildren(...await canciones(malos.length ? `No se pudo abrir ${malos.join('; ')}` : ''));
+    ponerSeccion(await canciones(malos.length ? `No se pudo abrir ${malos.join('; ')}` : ''));
   };
   const grupo = (titulo: string, cartas: Node[]) => h('section', { class: 'seccion-canciones' }, h('h2', {}, titulo), h('div', { class: 'lista' }, ...cartas));
   return [

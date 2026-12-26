@@ -266,3 +266,8 @@ dialog h3 { font-size: 1rem; font-weight: 700; margin: 18px 0 8px; }
   .final .puntaje { font-size: 2.2rem; margin-bottom: 2px; } .final .premio { font-size: 1.8rem; } .final h2 { font-size: 1.4rem; }
   .final .acciones { position: sticky; bottom: -18px; margin: 10px -20px -18px; padding: 8px 20px 12px; background: var(--papel); } .final .acciones button { min-height: 46px; }
 }
+
+/* Versión y pie */
+.version { display: block; width: fit-content; margin: -14px 0 6px auto; font-size: .78rem; font-variant-numeric: tabular-nums; } .version, footer, footer a { color: var(--suave); } .version { text-decoration: none; }
+footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--linea); text-align: center; font-size: .875rem; }
+@media (max-height: 500px), (max-width: 700px) { .version { margin: -8px 0 2px auto; } }
