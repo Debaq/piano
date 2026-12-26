@@ -1,5 +1,5 @@
 import { Oido } from './wasm/motor.js';
-import { contexto, sonoHace } from './audio';
+import { contexto, sesionDeAudio, sonoHace } from './audio';
 import { ajustes, guardarAjustes } from './guardado';
 
 /** Lo que tarda el oído en reconocer una nota, en segundos. */
@@ -21,6 +21,7 @@ export const nivel = () => oido?.nivel() ?? 0;
 
 export async function encender(o: Oyente) {
   if (pista) return;
+  sesionDeAudio(true);
   // Los filtros para voz deforman el piano: se piden apagados.
   const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   try {
@@ -45,11 +46,13 @@ export async function encender(o: Oyente) {
     pista = s;
   } catch (e) {
     s.getTracks().forEach(t => t.stop());
+    sesionDeAudio(false);
     throw e;
   }
 }
 
 export function apagar() {
+  if (pista) sesionDeAudio(false);
   pista?.getTracks().forEach(t => t.stop());
   nodos.forEach(n => n.disconnect());
   oido?.free();

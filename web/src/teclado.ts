@@ -1,7 +1,18 @@
-export const NOMBRES = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+import { ajustes } from './guardado';
+
+const NOMBRES = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 const BEMOLES = ['Do', 'Re♭', 'Re', 'Mi♭', 'Mi', 'Fa', 'Sol♭', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
-export const nombre = (t: number, bemoles = false) => (bemoles ? BEMOLES : NOMBRES)[t % 12];
-export const conOctava = (t: number) => `${NOMBRES[t % 12]}${Math.floor(t / 12) - 1}`;
+const LETRAS: Record<string, string> = { Do: 'C', Re: 'D', Mi: 'E', Fa: 'F', Sol: 'G', La: 'A', Si: 'B' };
+/** Pasa las notas de un texto a cifrado americano, si está elegido. «La» y «Si» solo cuando son notas. */
+export const conCifra = (texto: string) => !ajustes.cifrado ? texto : texto
+  .replace(/(clave de )?\b(Do|Re|Mi|Fa|Sol)\b/g, (todo, clave, n) => clave ? todo : LETRAS[n])
+  .replace(/\b(al|y) La\b/g, '$1 A')
+  .replace(/\bSi( bemol| y [A-G]\b)/g, 'B$1');
+export const nombre = (t: number, bemoles = false) => {
+  const n = (bemoles ? BEMOLES : NOMBRES)[t % 12];
+  return ajustes.cifrado ? n.replace(/^[A-Za-z]+/, x => LETRAS[x]) : n;
+};
+export const conOctava = (t: number) => `${nombre(t)}${Math.floor(t / 12) - 1}`;
 export const esNegra = (t: number) => [1, 3, 6, 8, 10].includes(t % 12);
 export const LETRA = `'Bricolage Grotesque Variable', system-ui, sans-serif`;
 export const COLOR = ['', '#e8502f', '#5a55d6'];
@@ -75,7 +86,7 @@ export function dibujarTeclado(
     if (!k.negra && nombres && (k.ancho > 22 || t % 12 === 0)) {
       c.fillStyle = m ? '#fff' : '#6d5c82';
       c.font = `650 ${Math.min(Math.max(k.ancho * 0.32, 10), 16)}px ${LETRA}`;
-      c.fillText(NOMBRES[t % 12], cx, arriba + alto - 15);
+      c.fillText(nombre(t), cx, arriba + alto - 15);
     }
   };
   c.fillStyle = '#c9bedb';

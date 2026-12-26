@@ -21,9 +21,9 @@ export function costo(i: number) {
   return k <= 0 ? 0 : Math.round(2 * k + (k * k) / 60);
 }
 const abiertas = new Set(leer<string[]>('abiertas', []));
-export const abierta = (id: string) => ajustes.todasAbiertas || abiertas.has(id) || !CATALOGO.some(p => p.id === id);
+export const abierta = (id: string) => abiertas.has(id) || !CATALOGO.some(p => p.id === id);
 export const costoDe = (id: string) => costo(CATALOGO.findIndex(p => p.id === id));
-export const proxima = (): Pieza | undefined => (ajustes.todasAbiertas ? undefined : CATALOGO.find(p => !abiertas.has(p.id)));
+export const proxima = (): Pieza | undefined => CATALOGO.find(p => !abiertas.has(p.id));
 
 // ---------- Rangos y medallas ----------
 

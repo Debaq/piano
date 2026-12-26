@@ -49,11 +49,11 @@ export const guardar = (clave: string, v: unknown) => localStorage.setItem(mia(c
 export const leer = <T>(clave: string, base: T): T => leerDe(mia(clave), base);
 
 /** Del piano y del aparato: valen para todos. */
-const DE_EQUIPO = ['grave', 'agudo', 'pianoElegido', 'entrada', 'perfil', 'volumen', 'eco', 'parejo'];
+const DE_EQUIPO = ['grave', 'agudo', 'pianoElegido', 'entrada', 'perfil', 'volumen', 'eco', 'parejo', 'avisoSilencio'];
 const soloEquipo = (a: object) => Object.fromEntries(Object.entries(a).filter(([k]) => DE_EQUIPO.includes(k)));
 
 export const ajustes = {
-  todasAbiertas: false,
+  avisoSilencio: true, cifrado: false,
   nivel: '' as '' | 'cero' | 'algo' | 'lee', parejo: true, avisoFuerza: true,
   grave: 36, agudo: 96, pianoElegido: false, pianoCompleto: false,
   eco: false, nombres: true, dedos: true, metronomo: false,

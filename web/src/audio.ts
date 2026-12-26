@@ -8,6 +8,12 @@ const activas = new Map<number, (t: number) => void>();
 let ctx: AudioContext | undefined;
 let salida: GainNode;
 
+/** En iPhone, pide sonar aunque el teléfono esté en silencio (iOS 16.4 o posterior). */
+export function sesionDeAudio(conMicrofono: boolean) {
+  const a = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (a) a.type = conMicrofono ? 'play-and-record' : 'playback';
+}
+
 export function activarAudio() {
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: 'interactive' });

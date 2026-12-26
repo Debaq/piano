@@ -3,7 +3,7 @@ import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
 import { trasActualizar, vigilarVersion } from './actualizar';
 import { animarCamino, animarFinal, mascota } from './animar';
-import { activarAudio, ponerVolumen, presionar as sonarTecla, soltar as callarTecla } from './audio';
+import { activarAudio, ponerVolumen, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla } from './audio';
 import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
 import { $, h, opciones } from './dom';
 import {
@@ -15,7 +15,7 @@ import * as microfono from './microfono';
 import { conectarMidi, hayMidi } from './midi';
 import { MEDALLAS, PASOS_COMPLETA, abierta, costoDe, estrellasCancion, ganada, proxima, rango, revisar, totalEstrellas } from './premios';
 import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
-import { COLOR, ajustarLienzo, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
+import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
 import { dibujarPortada, type Aspecto } from './vista';
 
 declare const VERSION: { commit: string; fecha: string };
@@ -149,7 +149,7 @@ function aprender() {
     preguntaInicial(),
     actual
       ? h('section', { class: 'continuar' },
-        h('div', {}, h('p', {}, unidadDe(actual).nombre), h('h2', {}, actual.nombre),
+        h('div', {}, h('p', {}, unidadDe(actual).nombre), h('h2', {}, titulo(actual)),
           h('button', { class: 'principal', onclick: () => hojaLeccion(actual) }, LECCIONES[0] === actual ? 'Empezar' : 'Continuar')),
         tecladoDe(actual))
       : h('section', { class: 'continuar' }, h('div', {}, h('p', {}, 'Terminaste todas las lecciones'), h('h2', {}, 'Sigue con las canciones')),
@@ -169,6 +169,18 @@ function fijarNivel(nivel: 'cero' | 'algo' | 'lee') {
   revisar();
 }
 
+const titulo = (l: Leccion) => l.cancion ? l.nombre : conCifra(l.nombre);
+const iPhone = /iPhone/.test(navigator.userAgent);
+const SILENCIO = 'Si no suena, tu iPhone está en silencio: mueve el interruptor del costado izquierdo, sobre los botones de volumen, hasta que no se vea naranja. En los que traen botón de acción, mantenlo apretado. Después sube el volumen.';
+async function probarSonido() {
+  activarAudio();
+  for (const t of [60, 64, 67, 72]) {
+    sonarTecla(t, 0.7);
+    setTimeout(() => callarTecla(t), 500);
+    await new Promise(r => setTimeout(r, 220));
+  }
+}
+
 /** Una pregunta a la vez, solo hasta responderlas. */
 function preguntaInicial() {
   const panel = (titulo: string, texto: string, ...x: Node[]) => h('section', { class: 'panel', id: 'pregunta' }, mascota('hola'), h('div', {}, h('h2', {}, titulo), h('p', {}, texto), ...x));
@@ -178,6 +190,11 @@ function preguntaInicial() {
       h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, undefined, v => { fijarNivel(v); void ir('aprender'); }, 'tarjetas')));
   }
   if (!ajustes.pianoElegido) return panel('¿Cuántas teclas tiene tu piano?', 'Así las canciones se acomodan a él.', elegirTeclas(() => ir('aprender')));
+  if (iPhone && ajustes.avisoSilencio) {
+    return panel('¿Escuchas el piano?', SILENCIO, h('div', { class: 'fila', style: 'margin-top:14px' },
+      h('button', { onclick: probarSonido }, 'Probar sonido'),
+      h('button', { class: 'principal', onclick: () => { ajustes.avisoSilencio = false; guardarAjustes(); void ir('aprender'); } }, 'Sí, se oye')));
+  }
   if (ajustes.avisoFuerza && ajustes.nivel === 'cero') {
     return panel('¿Unas teclas te suenan más fuerte que otras?',
       'Muchos teclados suenan según la fuerza con que tocas. Para empezar puedes apagarlo: en tu teclado se llama «Touch», «Touch Response» o «Sensibilidad». Más adelante te aviso cuándo encenderlo.',
@@ -239,7 +256,7 @@ function bandaUnidad(u: Unidad, actual?: Leccion) {
     h('div', { class: 'sendero' }, svg, ...u.lecciones.map((l, i) => {
       const [x, y] = punto(i);
       return h('button', { class: `paso ${hecha(l) ? 'hecho' : l === actual ? 'actual' : ''}`, style: `left:${x}%;top:${y}%`, onclick: () => hojaLeccion(l) },
-        h('span', {}, hecha(l) ? '★'.repeat(estrellas(mejorLeccion(l.id))) : l.cancion ? '♫' : String(i + 1)), l.nombre);
+        h('span', {}, hecha(l) ? '★'.repeat(estrellas(mejorLeccion(l.id))) : l.cancion ? '♫' : String(i + 1)), titulo(l));
     })));
 }
 
@@ -248,7 +265,7 @@ async function hojaLeccion(l: Leccion) {
   const marcas = await marcasDe(l);
   const tonos = [...marcas.keys()];
   const lienzo = h('canvas', { class: 'mini', style: 'height:150px', role: 'img', 'aria-label': 'Teclas y dedos de esta lección' });
-  mostrarHoja('', h('div', { class: 'explica' }, mascota('hola'), h('div', {}, h('h2', {}, l.nombre), h('p', { class: 'texto' }, l.texto))), lienzo,
+  mostrarHoja('', h('div', { class: 'explica' }, mascota('hola'), h('div', {}, h('h2', {}, titulo(l)), h('p', { class: 'texto' }, conCifra(l.texto)))), lienzo,
     h('div', { class: 'acciones' },
       h('button', { onclick: () => { hoja.close(); void tocarLeccion(l, ESCUCHA); } }, 'Escuchar'),
       h('button', { class: 'principal', onclick: () => { hoja.close(); void tocarLeccion(l, ESPERA); } }, 'Empezar')));
@@ -270,19 +287,19 @@ function aspectoDe(l: Leccion): Aspecto {
 async function tocarLeccion(l: Leccion, modo: number) {
   activarAudio();
   void empezarSesion({
-    titulo: l.nombre, motor: await abrirIncluida(l.archivo ?? l.id), modo, manos: 3, velocidad: modo === RITMO ? 0.8 : 1, acompana: true, aspecto: aspectoDe(l),
+    titulo: titulo(l), motor: await abrirIncluida(l.archivo ?? l.id), modo, manos: 3, velocidad: modo === RITMO ? 0.8 : 1, acompana: true, aspecto: aspectoDe(l),
     alSalir: () => ir('aprender'),
     alTerminar: r => {
       if (modo === ESCUCHA) { cerrarPractica(); void ir('aprender'); return void hojaLeccion(l); }
       const otra = { texto: 'Otra vez', accion: () => tocarLeccion(l, modo) };
       if (modo === ESPERA) {
-        return final(l.nombre, r, 'Ya la tienes en los dedos. Ahora con el pulso, un poco más lenta.', undefined, [otra, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }]);
+        return final(titulo(l), r, 'Ya la tienes en los dedos. Ahora con el pulso, un poco más lenta.', undefined, [otra, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }]);
       }
       anotarLeccion(l.id, r.puntaje);
       const siguiente = LECCIONES[LECCIONES.indexOf(l) + 1];
       const paso = r.puntaje >= 50;
       const fin = { texto: 'Volver al camino', accion: () => { cerrarPractica(); void ir('aprender'); } };
-      final(l.nombre, r, paso ? detalle(r, modo) : 'Con 50 % pasas a la siguiente. Prueba más lento, con el botón −.', dibujoEstrellas(r.puntaje),
+      final(titulo(l), r, paso ? detalle(r, modo) : 'Con 50 % pasas a la siguiente. Prueba más lento, con el botón −.', dibujoEstrellas(r.puntaje),
         paso ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { cerrarPractica(); void ir('aprender'); void hojaLeccion(siguiente); } } : fin] : [fin, otra]);
     },
   });
@@ -357,7 +374,7 @@ function tarjetaCerrada(pieza: Pieza, d: Datos) {
 /** Lo que ayuda a ganar estrellas ahora: la lección que sigue o una canción abierta sin terminar. */
 function ganarEstrellas() {
   const l = LECCIONES.find(x => !hecha(x));
-  if (l) return { texto: `Lección: ${l.nombre}`, accion: () => { void ir('aprender'); void hojaLeccion(l); } };
+  if (l) return { texto: `Lección: ${titulo(l)}`, accion: () => { void ir('aprender'); void hojaLeccion(l); } };
   const c = CATALOGO.find(p => abierta(p.id) && estrellasCancion(p.id) < 3);
   return c && { texto: `Tocar ${c.nombre}`, accion: () => hojaCancion(c, () => abrirIncluida(c.id)) };
 }
@@ -653,7 +670,7 @@ function miPiano() {
       };
     },
   }, 'Detectar teclas');
-  type Bandera = 'todasAbiertas' | 'parejo' | 'pianoCompleto' | 'eco' | 'nombres' | 'dedos' | 'metronomo';
+  type Bandera = 'parejo' | 'pianoCompleto' | 'eco' | 'nombres' | 'dedos' | 'metronomo';
   const interruptor = (clave: Bandera, texto: string, ayuda: string) => {
     const i = h('input', { type: 'checkbox', checked: ajustes[clave] });
     i.onchange = () => { ajustes[clave] = i.checked; guardarAjustes(); };
@@ -683,13 +700,15 @@ function miPiano() {
       h('p', { id: 'rango' }, `${ajustes.agudo - ajustes.grave + 1} teclas, de ${conOctava(ajustes.grave)} a ${conOctava(ajustes.agudo)} (${octavas.toLocaleString('es', { maximumFractionDigits: 1 })} octavas)`),
       elegirTeclas(() => ir('ajustes')), mini, detectar, aviso),
     h('section', { class: 'panel' }, h('h2', {}, 'Tu nivel'), h('p', {}, 'Decide cuánta ayuda ves. Desde cero, las lecciones parten sin partitura y la suman de a poco.'),
-      h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, ajustes.nivel || undefined, v => { fijarNivel(v); void ir('ajustes'); }, 'tarjetas')),
-      interruptor('todasAbiertas', 'Abrir todas las canciones', 'Sin juntar estrellas')),
+      h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, ajustes.nivel || undefined, v => { fijarNivel(v); void ir('ajustes'); }, 'tarjetas'))),
     h('section', { class: 'panel' }, h('h2', {}, 'Pantalla en las canciones'),
-      interruptor('nombres', 'Nombres de las notas', 'Do, Re, Mi junto a cada nota'),
+      interruptor('nombres', 'Nombres de las notas', 'Escritos junto a cada nota, en español o en cifrado americano'),
+      opciones('Cómo se llaman las notas', [{ valor: 0, texto: 'Do Re Mi' }, { valor: 1, texto: 'C D E' }],
+        ajustes.cifrado ? 1 : 0, v => { ajustes.cifrado = v === 1; guardarAjustes(); void ir('ajustes'); }),
       interruptor('dedos', 'Dedos', 'En las lecciones y canciones fáciles'),
       interruptor('pianoCompleto', 'Mostrar todas mis teclas', 'Si no, solo las octavas que usa la canción')),
     h('section', { class: 'panel' }, h('h2', {}, 'Sonido'),
+      iPhone && h('p', {}, SILENCIO), h('button', { onclick: probarSonido }, 'Probar sonido'),
       h('label', { class: 'interruptor' }, h('span', {}, 'Volumen de la app'), volumen),
       interruptor('eco', 'La app suena cuando toco', 'Para teclados MIDI sin sonido propio'),
       interruptor('parejo', 'Volumen parejo', 'Todas las teclas suenan igual en la app, sin importar la fuerza'),
@@ -798,6 +817,7 @@ addEventListener('keyup', e => {
 });
 addEventListener('resize', () => repintarMini?.());
 
+sesionDeAudio(false);
 await iniciarWasm();
 revisar();
 pintarUsuario();
