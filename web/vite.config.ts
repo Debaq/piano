@@ -10,7 +10,8 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
-      workbox: { globPatterns: ['**/*.{js,css,html,wasm,png,svg,mid,woff2,mp3}'] },
+      injectRegister: false, // lo registra src/actualizar.ts
+      workbox: { skipWaiting: true, clientsClaim: true, globPatterns: ['**/*.{js,css,html,wasm,png,svg,mid,woff2,mp3}'] },
       manifest: {
         name: 'Piano', short_name: 'Piano', lang: 'es',
         description: 'Aprende piano con tu teclado MIDI',

@@ -1,6 +1,7 @@
 import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
+import { trasActualizar, vigilarVersion } from './actualizar';
 import { animarCamino, animarFinal, mascota } from './animar';
 import { activarAudio, ponerVolumen, presionar as sonarTecla, soltar as callarTecla } from './audio';
 import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
@@ -800,9 +801,10 @@ addEventListener('resize', () => repintarMini?.());
 await iniciarWasm();
 revisar();
 pintarUsuario();
-await Promise.all([ir('aprender'), document.fonts.load(`600 16px 'Bricolage Grotesque Variable'`), document.fonts.load('40px SignosPiano', '\uE050')]);
+await Promise.all([ir((trasActualizar() as Seccion | null) ?? 'aprender'), document.fonts.load(`600 16px 'Bricolage Grotesque Variable'`), document.fonts.load('40px SignosPiano', '\uE050')]);
 if (usuarios.length > 1 && !sessionStorage.getItem('elegido')) hojaUsuarios();
 // Si el permiso ya está dado, conecta solo.
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void conectar(); }, () => {});
 void navigator.storage?.persist?.();
 requestAnimationFrame(cuadro);
+void vigilarVersion(() => !$('practica').hidden || hoja.open, () => seccion);
