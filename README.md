@@ -31,6 +31,7 @@ Versión publicada: https://debaq.github.io/piano/ (se instala desde el menú de
 - `web/src/premios.ts` y `coleccion.ts`: rangos, medallas, amistades y sus dibujos.
 - `web/src/tienda.ts`, `tienda-vista.ts` y `compositores.ts`: teclas blancas y negras, colecciones por piezas, tienda y Gramola. Todo se gana tocando.
 - `web/src/apariencia.ts`: pieles del teclado, efectos al acertar y fondos de la cascada. Los sonidos extra están en `audio.ts`.
+- `web/src/juegos.ts`: Concierto, Atrapa la nota, Eco, Memorice y Equilibrista. Sus marcas y las sorpresas están en `juegos-datos.ts`.
 - `web/src/retos.ts`, `repaso.ts` y `resumen.ts`: reto del día, compases que cuestan y resumen de la semana.
 - `web/src/respaldo.ts`: copia de respaldo en un archivo y cómo se junta al restaurar.
 - `web/src/`: pantallas, partitura, cascada, sonido y entradas.

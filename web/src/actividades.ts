@@ -21,7 +21,9 @@ export type Actividad =
   | { tipo: 'dedos'; mano: 1 | 2; series: string[] };
 
 interface Pedido {
-  titulo: string; act: Actividad;
+  titulo: string;
+  /** Una actividad, o un juego que se arma solo. */
+  act?: Actividad; jugar?(m: Marco): void;
   /** Enciende el micrófono; false si no se pudo. */
   mic(): Promise<boolean>;
   alSalir(): void;
@@ -99,10 +101,10 @@ function dibujarRitmo(c: CanvasRenderingContext2D, ancho: number, alto: number, 
 }
 
 /** Pentagrama con notas repartidas a lo ancho. */
-function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, notas: { tono: number; color: string; texto?: string; oculta?: boolean }[]) {
+export function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, notas: { tono: number; color: string; texto?: string; oculta?: boolean; /** De 0, junto a la clave, a 1. */ x?: number }[], deClave?: 0 | 1) {
   c.clearRect(0, 0, ancho, alto);
   const e = Math.min(alto / 13, 17, ancho / 22);
-  const clave = notas[0].tono < 60 && notas.every(n => n.tono < 62) ? 1 : 0;
+  const clave = deClave ?? (notas[0].tono < 60 && notas.every(n => n.tono < 62) ? 1 : 0);
   const linea = alto / 2 + 2 * e;
   c.fillStyle = LINEA;
   for (let l = 0; l < 5; l++) c.fillRect(e, linea - l * e, ancho - 2 * e, 1.4);
@@ -112,7 +114,7 @@ function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, 
   signo(c, CLAVE[clave], e, 1.8 * e, linea - (clave ? 3 : 1) * e);
   c.textAlign = 'center';
   notas.forEach((n, i) => {
-    const x = 6.5 * e + ((ancho - 8 * e) * (i + 0.5)) / notas.length;
+    const x = 6.5 * e + ((ancho - 8 * e) * (n.x !== undefined ? n.x * notas.length : i + 0.5)) / notas.length;
     if (n.oculta) {
       c.fillStyle = n.color;
       c.font = `800 ${3.4 * e}px ${LETRA}`;
@@ -222,8 +224,11 @@ export function abrirActividad(p: Pedido) {
     },
     poner: (...nodos) => $('act-cuerpo').replaceChildren(...nodos),
     aviso: t => { $('act-aviso').textContent = t; },
+    alTocar: f => { alTocar = f; },
+    porTocar: f => { porTocar = f; },
   };
   const a = p.act;
+  if (!a) return p.jugar?.(m);
   if (a.tipo === 'palmas') ritmo(m, [{ fs: leerRitmo(a.ritmo), compas: a.compas, bpm: a.bpm, mudo: Infinity, nombre: '' }], false);
   else if (a.tipo === 'tempo') ritmo(m, a.tempos.map(([n, bpm]) => ({ fs: leerRitmo('nnnnnnnnnnnn'), compas: 4, bpm, mudo: 4, nombre: `${n}, ${bpm} pulsos por minuto` })), true);
   else if (a.tipo === 'voz') void cantar(m, a.notas, a.ayuda);
@@ -232,7 +237,7 @@ export function abrirActividad(p: Pedido) {
   else gimnasia(m, a.mano, a.series);
 }
 
-interface Marco {
+export interface Marco {
   p: Pedido;
   viva(): boolean;
   limpiar(f: () => void): void;
@@ -240,9 +245,12 @@ interface Marco {
   cuadro(f: () => void): void;
   poner(...nodos: Node[]): void;
   aviso(t: string): void;
+  /** Cada tecla del piano, y cuáles debe buscar el micrófono. */
+  alTocar(f: (tono: number) => void): void;
+  porTocar(f: () => number[]): void;
 }
-const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
-const lienzoDe = (etiqueta: string) => h('canvas', { class: 'act-lienzo', role: 'img', 'aria-label': etiqueta });
+export const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
+export const lienzoDe = (etiqueta: string) => h('canvas', { class: 'act-lienzo', role: 'img', 'aria-label': etiqueta });
 
 // ---------- Palmas y tempo ----------
 

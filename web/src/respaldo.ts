@@ -102,6 +102,13 @@ function juntar(clave: string, a: unknown, b: unknown): unknown {
     case 'diario': return diario(a, b);
     case 'repaso': return { ...dificiles(b), ...dificiles(a) };
     case 'retos': return retos(a, b);
+    case 'juegos': {
+      const [x, y] = [objeto(a), objeto(b)];
+      const marcas: Record<string, number> = {};
+      for (const o of [x, y]) for (const [k, v] of Object.entries(objeto(o.marcas))) if (/^[a-z0-9:-]{2,60}$/.test(k) && typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7) marcas[k] = Math.max(marcas[k] ?? -Infinity, v);
+      const deFecha = (k: 'blancas' | 'negras', tope: number) => maximos(x[k], y[k], tope, f => FECHA.test(f));
+      return { marcas, veces: maximos(x.veces, y.veces, 1e5, k => /^[a-z]{2,20}$/.test(k)), blancas: deFecha('blancas', 100), negras: deFecha('negras', 2), ...(x.dia ? { dia: x.dia, vueltas: x.vueltas, pendiente: x.pendiente } : {}) };
+    }
     case 'gramola': {
       const [x, y] = [objeto(a), objeto(b)];
       const sacadas = union(x.sacadas, y.sacadas);

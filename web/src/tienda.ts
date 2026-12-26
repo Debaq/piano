@@ -2,6 +2,7 @@
 // Lo ganado se calcula del avance; solo se guarda lo comprado, lo sacado y lo que se lleva puesto.
 import { puesta } from './apariencia';
 import { ponerTimbre } from './audio';
+import { teclasDeJuegos } from './juegos-datos';
 import { LECCIONES, guiaDe } from './camino';
 import { CATALOGO, type Pieza } from './catalogo';
 import type { Traje } from './coleccion';
@@ -111,7 +112,7 @@ const suma = (x: number[]) => x.reduce((a, b) => a + b, 0);
 const gastado = (negras: boolean) => suma(TIENDA.filter(a => compras.has(a.id) && !!a.negras === negras).map(a => a.precio))
   + (negras ? GIRO.negro * gramola.negros : GIRO.blanco * (gramola.sacadas.length - gramola.negros));
 /** Los minutos también pagan: practicar vale aunque ese día no salga. */
-const ganado = () => ({ blancas: 5 * totalEstrellas() + minutosTotales(), negras: cuantasMedallas() + retosCompletos() + 3 * COLECCIONES.filter(completa).length });
+const ganado = () => ({ blancas: 5 * totalEstrellas() + minutosTotales() + teclasDeJuegos().blancas, negras: teclasDeJuegos().negras + cuantasMedallas() + retosCompletos() + 3 * COLECCIONES.filter(completa).length });
 export function saldo() {
   const g = ganado();
   return { blancas: Math.max(0, g.blancas - gastado(false)), negras: Math.max(0, g.negras - gastado(true)) };

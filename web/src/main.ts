@@ -2,7 +2,7 @@ import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
 import { trasActualizar, vigilarVersion } from './actualizar';
-import { abrirActividad, dibujarMuestra, enActividad, esperadasEnActividad, teclaEnActividad, type Actividad } from './actividades';
+import { abrirActividad, dibujarMuestra, enActividad, esperadasEnActividad, teclaEnActividad, type Actividad, type Marco as MarcoJuego } from './actividades';
 import { animarCamino, animarFinal, mascota } from './animar';
 import { activarAudio, ponerVolumen, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla } from './audio';
 import { Ayuda, ETAPAS, LECCIONES, UNIDADES, guiaDe, unidadDe, type Leccion, type Unidad } from './camino';
@@ -21,6 +21,8 @@ import * as microfono from './microfono';
 import * as avanzado from './oido-avanzado';
 import { conectarMidi, hayMidi } from './midi';
 import { CUANTOS_RANGOS, MEDALLAS, PASOS_COMPLETA, abierta, amistad, costoDe, estrellasCancion, ganada, proxima, rango, revisar, dejarParaDespues, hecha, siguienteLeccion, totalEstrellas, type Medalla } from './premios';
+import { atrapa, concierto, cuerda, eco, memorice, type OpcionesConcierto, type Resultado as Partida } from './juegos';
+import { LISTA, abrirSorpresa, anotarJuego, da, marca, pendiente, quizasSorpresa, type Juego } from './juegos-datos';
 import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
 import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
@@ -240,6 +242,7 @@ function aprender() {
         h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
       estadoMidi())),
     preguntaInicial(),
+    ...(usuario.nombre && ajustes.nivel && pendiente() ? [regalo(() => {})] : []),
     retoDeHoy(),
     actual
       ? h('section', { class: 'continuar' },
@@ -248,6 +251,7 @@ function aprender() {
         tecladoDe(actual))
       : h('section', { class: 'continuar' }, h('div', {}, h('p', {}, 'Terminaste todas las lecciones'), h('h2', {}, 'Sigue con las canciones')),
         h('button', { class: 'principal', onclick: () => ir('canciones') }, 'Ver canciones')),
+    salaDeJuegos(),
     visitaDeHoy(),
     ...ETAPAS.map((_, i) => bloqueEtapa(i + 1, actual)),
   ];
@@ -623,19 +627,115 @@ const detalle = (r: Resultado, modo: number) => (modo === RITMO
   ? `${r.aciertos} aciertos, ${r.precisas} justo a tiempo. Sin tocar: ${r.perdidas}. Equivocadas: ${r.errores}.`
   : `${r.aciertos} notas. Equivocadas: ${r.errores}.`);
 
-function final(titulo: string, r: Pick<Resultado, 'puntaje'> & Partial<Resultado>, texto: string, premio: string | undefined, acciones: { texto: string; accion: () => unknown }[]) {
+/** `dice`: lo logrado en un juego, en vez del porcentaje. */
+function final(titulo: string, r: Pick<Resultado, 'puntaje'> & Partial<Resultado> & { dice?: string }, texto: string, premio: string | undefined, acciones: { texto: string; accion: () => unknown }[]) {
+  if (!r.dice) quizasSorpresa();
   const [papel, ganado] = celebrar() ?? [];
+  const seguir = acciones.at(-1)!.accion;
   const bien = r.puntaje >= 80;
   const dice = frase(anfitrion, bien ? 'bien' : 'casi');
   if (ajustes.hablan) setTimeout(() => { if (hoja.open) hablar(anfitrion, dice); }, 900);
   mostrarHoja('final', papel, mascota(anfitrion, bien || papel ? 'feliz' : 'sigue'), h('p', { class: 'dicho', style: `--q:${ELENCO[anfitrion].color}` }, h('b', {}, `${ELENCO[anfitrion].nombre}: `), conCifra(dice)), h('h2', {}, titulo),
     premio !== undefined ? h('p', { class: 'premio', 'aria-hidden': 'true' }, ...[...premio].map(x => h('span', { class: x === '★' ? 'llena' : '' }, '★'))) : undefined,
     // Un número bajo no ayuda a nadie: se cuenta lo que sí salió.
-    h('p', { class: 'puntaje' }, r.puntaje >= 50 ? `${r.puntaje}%` : r.aciertos ? `${r.aciertos} ${r.aciertos === 1 ? 'nota' : 'notas'} bien` : 'Casi'), h('p', { id: 'final-detalle' }, texto), ganado,
+    h('p', { class: 'puntaje' }, r.dice ?? (r.puntaje >= 50 ? `${r.puntaje}%` : r.aciertos ? `${r.aciertos} ${r.aciertos === 1 ? 'nota' : 'notas'} bien` : 'Casi')), h('p', { id: 'final-detalle' }, texto), ganado,
+    pendiente() && regalo(seguir),
     h('div', { class: 'acciones' }, ...acciones.map((a, i) =>
       h('button', { class: i === acciones.length - 1 ? 'principal' : undefined, onclick: () => { hoja.close(); void a.accion(); } }, a.texto))));
   animarFinal(hoja, r.puntaje);
 }
+// ---------- Juegos ----------
+
+const JUEGOS: Record<Juego, { nombre: string; quien: Quien; que: string; marca(n: number): string }> = {
+  concierto: { nombre: 'Concierto', quien: 'cola', que: 'El rollo baja, el público espera', marca: n => `${n} ${n === 1 ? 'canción' : 'canciones'}` },
+  atrapa: { nombre: 'Atrapa la nota', quien: 'clavelina', que: 'Dile su nombre antes de que escape', marca: n => `Mejor: ${n} notas` },
+  eco: { nombre: 'Eco', quien: 'eco', que: 'Escucha y repite. Cada vez es más largo', marca: n => `Mejor: ${n} notas` },
+  memorice: { nombre: 'Memorice', quien: 'trebol', que: 'Junta la nota escrita con su sonido', marca: n => `Mejor: ${-n} turnos` },
+  cuerda: { nombre: 'Equilibrista', quien: 'memo', que: 'Inclina el teléfono al pulso', marca: n => `Mejor: ${n} pasos` },
+};
+function salaDeJuegos() {
+  if (!usuario.nombre || !ajustes.nivel) return document.createDocumentFragment();
+  const conciertosDados = CATALOGO.filter(p => marca(`concierto:${p.id}`) !== undefined).length;
+  return h('section', { class: 'panel juegos' }, h('h2', {}, 'Sala de juegos'), h('p', { class: 'nota' }, 'Uno o dos minutos cada uno. El primero del día de cada juego da teclas.'),
+    h('div', { class: 'juegos-lista' }, ...LISTA.map(j => {
+      const x = JUEGOS[j], m = j === 'concierto' ? conciertosDados || undefined : marca(j), paga = da(j);
+      return h('button', { style: `--q:${ELENCO[x.quien].color}`, onclick: () => void abrirJuego(j) }, mascota(x.quien, 'sigue'), h('b', {}, x.nombre), h('small', {}, m === undefined ? x.que : x.marca(m)),
+        paga > 0 && h('span', { class: 'paga' }, `+${paga}`, h('i', { 'aria-label': 'teclas blancas' })));
+    })));
+}
+
+let conciertoAsi: OpcionesConcierto | undefined;
+function abrirJuego(j: Juego) {
+  if (j === 'concierto') return elegirConcierto();
+  if (j !== 'memorice') return jugar(j, JUEGOS[j].nombre, j, (m, listo) => (j === 'atrapa' ? atrapa : j === 'eco' ? eco : cuerda)(m, listo));
+  const va = (conNombre: boolean) => { hoja.close(); jugar(j, 'Memorice', j, (m, listo) => memorice(m, conNombre, listo)); };
+  const cero = ajustes.nivel === 'cero';
+  mostrarHoja('', dialogo('trebol', 'hola', 'Seis parejas escondidas: una carta tiene la nota escrita y la otra, la misma nota de otra forma.', 'Memorice'),
+    h('div', { class: 'acciones' }, h('button', { class: cero ? undefined : 'principal', onclick: () => va(false) }, 'De oído'), h('button', { class: cero ? 'principal' : undefined, onclick: () => va(true) }, 'Con nombres')));
+}
+
+function elegirConcierto() {
+  const conPiano = midi.conectado || ajustes.entrada === 'microfono';
+  const o = conciertoAsi ??= { nivel: ajustes.nivel === 'lee' ? 1 : 0, piano: midi.conectado };
+  if (!conPiano) o.piano = false;
+  mostrarHoja('elige-concierto', dialogo('cola', 'hola', 'Tú pones la melodía y yo el resto. Si te enredas, caen menos notas y el concierto sigue.', 'Concierto'),
+    h('div', { class: 'concierto-como' },
+      conPiano && opciones('Con qué', [{ valor: false, texto: 'En la pantalla' }, { valor: true, texto: 'Con mi piano' }], o.piano, v => { o.piano = v; }),
+      opciones('Dificultad', (['Fácil', 'Normal', 'Difícil'] as const).map((texto, i) => ({ valor: i as 0 | 1 | 2, texto })), o.nivel, v => { o.nivel = v; })),
+    h('h3', {}, 'Elige la canción'),
+    h('div', { class: 'concierto-temas' }, ...CATALOGO.filter(p => abierta(p.id)).map(p => {
+      const m = marca(`concierto:${p.id}`);
+      return h('button', { onclick: () => { hoja.close(); void darConcierto(p, { ...o }); } }, h('b', {}, p.nombre), h('small', {}, m === undefined ? p.autor : `${m.toLocaleString('es')} puntos`));
+    })));
+}
+async function darConcierto(p: Pieza, o: OpcionesConcierto) {
+  activarAudio();
+  const motor = await abrirIncluida(p.id);
+  if (o.piano) {
+    motor.ajustar_piano(ajustes.grave, ajustes.agudo);
+    if (ajustes.entrada === 'microfono' && !(await escuchar())) { motor.free(); return; }
+  }
+  const tema = { notas: motor.notas(), pulsos: motor.pulsos(), compases: motor.compases() };
+  motor.free();
+  jugar('concierto', p.nombre, `concierto:${p.id}`, (m, listo) => concierto(m, tema, o, listo), { texto: 'Otra canción', accion: elegirConcierto });
+}
+/** Abre un juego y, al terminar, anota la marca y ofrece otra vuelta. */
+function jugar(j: Juego, titulo: string, clave: string, juego: (m: MarcoJuego, listo: (r: Partida) => void) => void, extra?: { texto: string; accion: () => unknown }) {
+  anfitrion = JUEGOS[j].quien;
+  let r: Partida | undefined;
+  abrirActividad({
+    titulo, mic: () => microfono.encender(oyente).then(() => true, () => false),
+    jugar: m => juego(m, x => { r = x; m.fin(x.puntaje, x.texto); }),
+    alSalir: () => { dejarDeOir(); void ir('aprender'); },
+    alTerminar: () => {
+      dejarDeOir();
+      const record = anotarJuego(j, clave, r!.marca);
+      void ir('aprender');
+      final(titulo, r!, `${record ? '¡Tu mejor marca! ' : ''}${r!.texto}`, undefined, [
+        { texto: 'Listo', accion: () => {} }, ...(extra ? [extra] : []), { texto: 'Otra vez', accion: () => jugar(j, titulo, clave, juego, extra) }]);
+    },
+  });
+}
+
+/** Una caja sin abrir. Se puede dejar para después: no se va. */
+function regalo(luego: () => unknown) {
+  const p = pendiente()!;
+  const caja = h('button', { class: 'sorpresa', style: `--q:${ELENCO[p.de].color}`, onclick: () => {
+    const s = abrirSorpresa();
+    if (!s) return;
+    revisarTeclas();
+    const seguir = { texto: 'Gracias', accion: () => { hoja.close(); void luego(); if (seccion === 'aprender' && $('practica').hidden && $('actividad').hidden) void ir('aprender'); } };
+    arpegio([72, 76, 79]);
+    if ('juego' in s) mostrarHoja('abre-sorpresa', dialogo(s.de, 'feliz', `¿Una partida de ${JUEGOS[s.juego].nombre}? Hoy conmigo da el doble de teclas.`, 'Una invitación'),
+      h('div', { class: 'acciones' }, h('button', { onclick: seguir.accion }, 'Ahora no'), h('button', { class: 'principal', onclick: () => { hoja.close(); cerrarPractica(); void ir('aprender'); abrirJuego(s.juego); } }, 'Jugar')));
+    else mostrarHoja('abre-sorpresa', confeti(), dialogo(s.de, 'feliz', s.negras ? 'Encontré una tecla negra y pensé en ti.' : `Te junté ${s.blancas} teclas blancas. Por venir a tocar.`, s.negras ? '+1 tecla negra' : `+${s.blancas} teclas blancas`),
+      h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: seguir.accion }, seguir.texto)));
+  } });
+  caja.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="20" width="34" height="22" rx="4" fill="var(--q)"/><rect x="4" y="13" width="40" height="10" rx="3" fill="var(--q)"/><path d="M4 23h40v3H4z" fill="#2a1a3e33"/><path d="M20 13h8v29h-8z" fill="#fff"/><path d="M24 13c-4-9-14-8-12-3 1 3 7 3 12 3zm0 0c4-9 14-8 12-3-1 3-7 3-12 3z" fill="#fff" stroke="#2a1a3e" stroke-width="2"/></svg>';
+  caja.append(h('span', {}, h('b', {}, `${ELENCO[p.de].nombre} te dejó una sorpresa`), h('small', {}, 'Toca para abrirla')));
+  return caja;
+}
+
 hoja.addEventListener('cancel', e => { if (hoja.classList.contains('final')) e.preventDefault(); });
 
 // ---------- Canciones ----------

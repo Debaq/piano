@@ -1,4 +1,5 @@
 // Estrellas, canciones que se abren y medallas. Todo sale del avance guardado; lo ganado no se pierde.
+import { conciertos, marca, vecesJugado } from './juegos-datos';
 import { ETAPAS, LECCIONES, UNIDADES, guiaDe, siguienteDe, type Leccion } from './camino';
 import { CATALOGO, type Pieza } from './catalogo';
 import type { Forma } from './coleccion';
@@ -106,6 +107,13 @@ export const MEDALLAS: Medalla[] = [
   ...serie('Talentos', 'escudo', actividades('leer'), n => `Pasa ${n} actividades de lectura`, [['lectura', 'Lector', 4], ['lectura8', 'Lectura veloz', 8]], 'clavelina'),
   ...serie('Talentos', 'escudo', actividades('dictado'), n => `Pasa ${n} dictados`, [['oido', 'Buen oído', 3], ['oido8', 'Oído fino', 8], ['oido14', 'Oído de murciélago', 14]], 'eco'),
   ...serie('Talentos', 'escudo', actividades('dedos'), n => `Pasa ${n} actividades de dedos`, [['dedos4', 'Dedos despiertos', 4], ['dedos8', 'Dedos de pulpo', 8]], 'ocho'),
+  ...serie('Juegos', 'cinta', vecesJugado, n => (n === 1 ? 'Juega una partida' : `Juega ${n} partidas`), [
+    ['juegos1', 'A jugar', 1], ['juegos15', 'Otra más', 15], ['juegos50', 'Sala de juegos', 50], ['juegos150', 'Jugador de leyenda', 150]]),
+  ...serie('Juegos', 'escudo', conciertos, n => (n === 1 ? 'Da un concierto' : `Da conciertos con ${n} canciones distintas`), [['concierto1', 'Primer concierto', 1], ['concierto8', 'Gira', 8], ['concierto25', 'Teatro lleno', 25]], 'cola'),
+  ...serie('Juegos', 'escudo', () => marca('atrapa') ?? 0, n => `Atrapa ${n} notas en una partida`, [['atrapa12', 'Buen ojo', 12], ['atrapa25', 'Ojo de lechuza', 25], ['atrapa40', 'Lector relámpago', 40]], 'clavelina'),
+  ...serie('Juegos', 'escudo', () => marca('eco') ?? 0, n => `Repite un eco de ${n} notas`, [['eco5', 'Eco claro', 5], ['eco8', 'Eco de caverna', 8], ['eco12', 'Memoria de murciélago', 12]], 'eco'),
+  ...serie('Juegos', 'escudo', () => marca('cuerda') ?? 0, n => `Da ${n} pasos en la cuerda`, [['cuerda25', 'Buen equilibrio', 25], ['cuerda38', 'Artista de circo', 38]], 'memo'),
+  ...([['memorice14', 'Buena memoria', 14], ['memorice10', 'Memoria de elefante', 10]] as const).map(([id, nombre, de], grado): Medalla => ({ id, nombre, grado, forma: 'escudo', quien: 'trebol', grupo: 'Juegos', como: `Termina el Memorice en ${de} turnos o menos`, van: () => ((marca('memorice') ?? -99) >= -de ? 1 : 0), de: 1 })),
   ...QUIENES.flatMap(q => gradosDe(q).map((de, i): Medalla => ({
     id: `amistad-${q}-${i + 1}`, forma: 'sticker', grado: i, quien: q, grupo: 'Amistades', de, van: () => vivido(q), nombre: `${ELENCO[q].nombre}: ${NOMBRE_AMISTAD[i + 1].toLowerCase()}`,
     como: q === 'chispa' ? `Completa ${de} retos del día` : q === 'memo' ? `Practica ${de} días` : `Pasa ${de} lecciones con ${ELENCO[q].nombre}`,
