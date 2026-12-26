@@ -1,18 +1,53 @@
 # Piano
 
-PWA para aprender piano, por cable MIDI o por micrófono. Motor de práctica en Rust (WebAssembly), interfaz en TypeScript.
+App para aprender piano en tablet y celular, en español y gratis. Escucha el piano por cable MIDI o por micrófono, se instala desde el navegador y funciona sin internet.
+
+**Usarla:** https://debaq.github.io/piano/ (en Chrome o Safari, «Agregar a pantalla de inicio»). En iPhone y iPad se usa con micrófono, porque Safari no admite MIDI.
+
+**La idea que guía cada decisión:** la mayoría abandona el piano por frustración. La app premia el esfuerzo, ofrece siempre una salida más fácil (más lento, una mano, un trozo) y nunca castiga la ausencia.
+
+## Qué tiene
+
+**Aprender**
+- 388 lecciones en 48 unidades y 6 etapas, de «Primeros pasos» a «Avanzado». 93 son actividades sin partitura que tocar: palmas, tempo, canto, dictado, lectura, signos y gimnasia de dedos.
+- 84 canciones y obras, libres de derechos, con el nivel calculado y que se abren al avanzar. También se pueden agregar archivos MIDI propios.
+- Práctica paso a paso, con ritmo o solo escuchando; una mano mientras la app toca la otra; por trozos y a otra velocidad. En cascada o en partitura.
+- Las ayudas (nombres, dedos, teclas marcadas) se retiran de a poco. Notas en Do Re Mi o en cifrado inglés.
+- 15 personajes que enseñan, conversan y tienen voz.
+
+**Sala de lectura**
+- Primera vista: melodías inventadas en el momento, en 8 niveles que se ajustan a cada persona.
+- Ojos adelante: una hoja tapa lo que se está tocando.
+- Distancias, acordes de un vistazo, escribir la nota con el dedo y 21 signos con su sonido.
+- Mapa de notas: guarda cuáles cuestan y las repite más.
+
+**Sala de juegos:** Concierto (con el piano o en la pantalla), Atrapa la nota, Eco, Memorice y Equilibrista.
+
+**Para volver cada día:** reto diario, rachas con comodines, sorpresas, repaso de los compases que cuestan y resumen de la semana.
+
+**Premios:** estrellas, 142 medallas, teclas blancas y negras para la tienda y la Gramola, 12 compositores para coleccionar, y pieles, efectos, fondos y sonidos para el piano. Todo se gana tocando; no se paga nada.
+
+**Piano y sonido**
+- Ajuste al tamaño del teclado y entrenamiento del micrófono con cada piano.
+- Oído avanzado (de prueba): una red neuronal que corre en el mismo aparato y se descarga al activarla.
+
+**Personas:** varias en el mismo aparato, sin cuentas. Todo queda guardado en él y se puede llevar a otro con una copia de respaldo.
+
+## Desarrollo
+
+Motor de práctica en Rust (WebAssembly), interfaz en TypeScript con Vite. Requiere Rust con `wasm32-unknown-unknown` y `wasm-bindgen` 0.2.130.
 
     cd web
+    npm install
     npm run dev       # desarrollo
     npm run build     # genera web/dist
     npm run preview   # sirve web/dist en http://localhost:4173
 
-Tests: `cd motor && cargo test` y `cd oido && cargo test --release`. Requiere Rust con `wasm32-unknown-unknown` y `wasm-bindgen` 0.2.130.
+Tests: `cd motor && cargo test` y `cd oido && cargo test --release`.
 
-## Probar en la tablet Android por USB
+Cada push a `main` corre los tests y publica en GitHub Pages. La versión que se ve en la app es el commit.
 
-Con depuración USB activa: `adb reverse tcp:4173 tcp:4173` y abrir `http://localhost:4173` en Chrome.
-Versión publicada: https://debaq.github.io/piano/ (se instala desde el menú de Chrome).
+Para probar en una tablet Android por USB, con depuración activa: `adb reverse tcp:4173 tcp:4173` y abrir `http://localhost:4173` en Chrome.
 
 ## Cómo está hecho
 
@@ -37,12 +72,37 @@ Versión publicada: https://debaq.github.io/piano/ (se instala desde el menú de
 - `web/src/respaldo.ts`: copia de respaldo en un archivo y cómo se junta al restaurar.
 - `web/src/`: pantallas, partitura, cascada, sonido y entradas.
 
+### Reglas del código
+
+- Lo ganado (estrellas, medallas, saldo) se deriva del avance. Solo se guarda lo que no se puede calcular.
+- Una clave nueva de `localStorage` por persona se anota en `ES_MIA` (`guardado.ts`) y en `juntar` (`respaldo.ts`); si no, no entra en la copia de respaldo.
+- El contenido nuevo del camino va en unidades nuevas, para no «descompletar» las que alguien ya terminó.
+- Solo música en dominio público o de licencia libre, y que sirva para piano.
+
 ## Agregar canciones
 
 Archivo `.txt` o `.mid` en `web/src/canciones/` y su ficha en `web/src/catalogo.ts`; el nivel se calcula solo.
 Las lecciones van en `web/src/lecciones/`. En los `.txt`: `D:` derecha, `I:` izquierda, `C4:2` dos pulsos,
 `C4+E4` acorde, `C4@1` dedo, `posD=C4` posición de cinco dedos, `-` silencio, `|` fin de compás.
 Las lecciones y actividades se anotan en `web/src/camino.ts`: una lección puede ser una partitura propia, un trozo de una obra (`archivo`, `tramo`, `manos`) o la obra entera; cada letra del ritmo es una figura (`n` negra, `c` corchea, `s` silencio).
+
+## Qué sigue
+
+**Probar en aparatos reales**
+- Oído avanzado con pianos y salas reales, sobre todo en acordes suaves y con gente hablando.
+- En iPhone: el tamaño de las teclas en los juegos, la inclinación en Equilibrista y si el dedo tapa la nota en «Escribe».
+
+**Después de esas pruebas**
+- Reentrenar el Oído avanzado, si hace falta. Etapas y costos en [docs/plan-reentrenar-oido.md](docs/plan-reentrenar-oido.md).
+
+**Mejoras**
+- Pasar al repositorio las pruebas de pantalla (robots que tocan lecciones, juegos y actividades) y correrlas antes de publicar.
+- Más canciones populares libres, en especial intermedias.
+- Mostrar matices, staccato, ligaduras y pedal en las partituras de las lecciones; hoy solo se enseñan en «Signos».
+- Lectura a primera vista con ritmo, sin que la app espere.
+
+**Ideas**
+- Más personalización: sonidos de metrónomo, acompañante, títulos junto al nombre y colores de la app.
 
 ## Licencia
 
