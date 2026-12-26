@@ -45,7 +45,9 @@ pub fn silencios(c: &Cancion) -> Vec<Silencio> {
             if p < largo {
                 huecos.push((p, largo));
             }
-            if huecos == [(0.0, largo)] {
+            // En la anacrusa va lo que dura, no el silencio de compás.
+            let anacrusa = k == 0 && c.negras_compas.get(1).is_some_and(|n| largo < n - 0.05);
+            if huecos == [(0.0, largo)] && !anacrusa {
                 salida.push(Silencio { inicio: c.compases[k], negras: 0.0, mano });
                 continue;
             }
@@ -87,6 +89,14 @@ mod tests {
     }
 
     /// En todo el catálogo: ningún silencio encima de una nota de la misma mano.
+    /// La del catálogo de la app.
+    fn anacrusa(f: &std::path::Path) -> f64 {
+        let catalogo = std::fs::read_to_string("../web/src/catalogo.ts").unwrap();
+        let tabla = catalogo.split("ANACRUSA: Record<string, number> = {").nth(1).unwrap().split('}').next().unwrap();
+        let id = f.file_stem().unwrap().to_str().unwrap();
+        tabla.split(',').filter_map(|x| x.split_once(':')).find(|(k, _)| k.trim().trim_matches('\'') == id).map_or(0.0, |(_, v)| v.trim().parse().unwrap())
+    }
+
     #[test]
     fn no_pisan_notas() {
         let (mut total, mut notas, mut mal) = (0, 0, 0);
@@ -94,7 +104,7 @@ mod tests {
             for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()) {
                 let c = match f.extension().and_then(|e| e.to_str()) {
                     Some("txt") => Cancion::desde_texto(&std::fs::read_to_string(&f).unwrap()).unwrap(),
-                    Some("mid") => Cancion::desde_midi(&std::fs::read(&f).unwrap(), if f.ends_with("elisa.mid") { 0.5 } else { 0.0 }).unwrap(),
+                    Some("mid") => Cancion::desde_midi(&std::fs::read(&f).unwrap(), anacrusa(&f)).unwrap(),
                     _ => continue,
                 };
                 assert_eq!(c.negras_compas.len() + 1, c.compases.len(), "{f:?}");
