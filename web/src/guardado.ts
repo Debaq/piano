@@ -48,6 +48,9 @@ export function borrarUsuario(u: Usuario) {
 export const guardar = (clave: string, v: unknown) => localStorage.setItem(mia(clave), JSON.stringify(v));
 export const leer = <T>(clave: string, base: T): T => leerDe(mia(clave), base);
 
+/** Lo guardado por otra persona de este aparato. */
+export const leerDeUsuario = <T>(u: Usuario, clave: string, base: T): T => leerDe(mia(clave, u.id), base);
+
 /** Del piano y del aparato: valen para todos. */
 const DE_EQUIPO = ['grave', 'agudo', 'pianoElegido', 'entrada', 'perfil', 'volumen', 'eco', 'parejo', 'avisoSilencio'];
 const soloEquipo = (a: object) => Object.fromEntries(Object.entries(a).filter(([k]) => DE_EQUIPO.includes(k)));
@@ -97,6 +100,19 @@ const dia = (atras = 0) => {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
 export const hoy = () => dia();
+export const fechaHace = dia;
+
+/** Lo logrado cada día, para el resumen de la semana. */
+export interface Apunte { fecha: string; tipo: 'leccion' | 'cancion' | 'repaso' | 'reto'; id: string; nombre: string; antes: number; ahora: number }
+/** Una línea por día y cosa. En los repasos se suman los compases; en lo demás vale el mejor resultado. */
+export function apuntar(tipo: Apunte['tipo'], id: string, nombre: string, antes: number, ahora: number) {
+  const guardan = new Set(Array.from({ length: 35 }, (_, i) => dia(i)));
+  const diario = leer<Apunte[]>('diario', []).filter(a => guardan.has(a.fecha));
+  const a = diario.find(x => x.fecha === dia() && x.tipo === tipo && x.id === id);
+  if (a) a.ahora = tipo === 'repaso' ? a.ahora + ahora : Math.max(a.ahora, ahora);
+  else diario.push({ fecha: dia(), tipo, id, nombre, antes, ahora });
+  guardar('diario', diario);
+}
 const dias = leer<Record<string, number>>('dias', {});
 export function sumarPractica(segundos: number) {
   dias[dia()] = (dias[dia()] ?? 0) + segundos;
@@ -106,12 +122,6 @@ export function sumarPractica(segundos: number) {
 const metas = leer<string[]>('metas', []);
 /** Días en que cumpliste la meta. Cada uno vale una estrella. */
 export const metasCumplidas = () => metas.length;
-/** Los últimos 7 días, de más antiguo a hoy. */
-export const semana = () => Array.from({ length: 7 }, (_, i) => {
-  const d = new Date();
-  d.setDate(d.getDate() - 6 + i);
-  return { letra: 'DLMMJVS'[d.getDay()], hubo: (dias[dia(6 - i)] ?? 0) >= 60, meta: metas.includes(dia(6 - i)) };
-});
 export const minutosHoy = () => Math.floor((dias[dia()] ?? 0) / 60);
 /** Días seguidos con al menos un minuto. Hoy cuenta si ya practicaste. */
 export function rachaDias() {

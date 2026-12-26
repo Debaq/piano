@@ -24,7 +24,7 @@ Versión publicada: https://debaq.github.io/piano/ (se instala desde el menú de
 - `motor/src/silencios.rs`: calcula los silencios de la partitura.
 - `motor/src/actividades.rs`: oye palmas y la nota que se canta.
 - `web/src/actividades.ts`: palmas, tempo, canto, lectura y gimnasia de dedos.
-- `web/src/retos.ts` y `repaso.ts`: reto del día y compases que cuestan.
+- `web/src/retos.ts`, `repaso.ts` y `resumen.ts`: reto del día, compases que cuestan y resumen de la semana.
 - `web/src/`: pantallas, partitura, cascada, sonido y entradas.
 
 ## Agregar canciones

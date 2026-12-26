@@ -9,7 +9,7 @@ import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Lec
 import { $, h, opciones } from './dom';
 import {
   PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
-  mejor, mejorLeccion, minutosHoy, hoy, pasoRuta, quitar, rachaDias, semana,
+  mejor, mejorLeccion, minutosHoy, hoy, pasoRuta, quitar, rachaDias, apuntar,
   borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Importada, type Usuario,
 } from './guardado';
 import * as microfono from './microfono';
@@ -18,6 +18,7 @@ import { MEDALLAS, PASOS_COMPLETA, abierta, costoDe, estrellasCancion, ganada, p
 import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
 import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
+import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
 import { dibujarPortada, type Aspecto } from './vista';
 
@@ -404,6 +405,7 @@ const dejarDeOir = () => { if (ajustes.entrada !== 'microfono') microfono.apagar
 
 /** Anota el puntaje y ofrece lo que sigue. */
 function cerrarLeccion(l: Leccion, puntaje: number, texto: string, repetir: () => unknown) {
+  apuntar('leccion', l.id, l.nombre, mejorLeccion(l.id), puntaje);
   anotarLeccion(l.id, puntaje);
   const siguiente = LECCIONES[LECCIONES.indexOf(l) + 1];
   const otra = { texto: 'Otra vez', accion: repetir };
@@ -516,6 +518,36 @@ function bandaProxima() {
 
 // ---------- Premios ----------
 
+/** Los últimos siete días. Con varias personas en el aparato, se puede mirar el de cada una. */
+function panelSemana() {
+  const caja = h('div');
+  const pinta = (u: Usuario) => {
+    const r = resumenDe(u);
+    const tope = Math.max(r.meta * 1.25, ...r.dias.map(d => d.minutos));
+    const minutos = (m: number) => (m <= 0 ? '' : m < 1 ? '<1' : String(Math.round(m)));
+    const lista = (t: string, x: string[], clase = '') => x.length > 0 && h('div', { class: clase }, h('h3', {}, t), h('ul', {}, ...x.map(l => h('li', {}, l))));
+    const comparte = h('button', {
+      onclick: async () => {
+        const text = enTexto(u.nombre, r);
+        try {
+          if (navigator.share) await navigator.share({ text });
+          else { await navigator.clipboard.writeText(text); comparte.textContent = 'Copiado, pégalo en un mensaje'; }
+        } catch (e) { if ((e as Error).name !== 'AbortError') comparte.textContent = 'No se pudo compartir'; }
+      },
+    }, 'Compartir resumen');
+    caja.replaceChildren(
+      h('p', { class: 'titular' }, titular(r)), h('p', {}, comparar(r)),
+      h('div', { class: 'barras', style: `--meta:${(r.meta / tope) * 100}%`, role: 'img', 'aria-label': r.dias.map(d => `${d.letra}: ${minutos(d.minutos) || 0} minutos`).join(', ') },
+        ...r.dias.map(d => h('span', { class: d.meta ? 'meta' : '' }, h('span', {}, h('small', {}, minutos(d.minutos)), h('i', { style: `height:${(d.minutos / tope) * 100}%` })), d.letra))),
+      h('p', { class: 'nota' }, `La línea es la meta de ${r.meta} minutos. Cada día que se cumple vale una ★`),
+      h('div', { class: 'balance' }, ...[lista('Logros', r.logros, 'logros'), lista('Por repasar', r.cuesta)].filter((x): x is HTMLDivElement => !!x)),
+      ...(r.sigue ? [h('p', { class: 'nota' }, `Lo que sigue: ${r.sigue}`)] : []), comparte);
+  };
+  pinta(usuario);
+  return h('section', { class: 'panel semana' }, h('h2', {}, 'Resumen de la semana'),
+    usuarios.length > 1 && opciones('De quién', usuarios.map(u => ({ valor: u, texto: u.nombre || 'Sin nombre' })), usuario, pinta), caja);
+}
+
 function premios() {
   const total = totalEstrellas();
   const r = rango(total);
@@ -526,8 +558,7 @@ function premios() {
       h('div', {}, h('p', {}, `${usuario.nombre ? `${usuario.nombre}, rango` : 'Rango'} ${r.numero}`), h('h2', {}, r.nombre),
         r.siguiente ? h('div', { class: 'meta-larga' }, avance(total - r.desde, r.siguiente[1] - r.desde), h('span', {}, `${r.siguiente[1] - total} para ${r.siguiente[0]}`)) : h('p', {}, 'El más alto de todos'))),
     bandaProxima(),
-    h('section', { class: 'panel' }, h('h2', {}, 'Tu semana'), h('p', {}, `Cada día que cumples tu meta de ${ajustes.meta} minutos ganas una estrella.`),
-      h('div', { class: 'semana' }, ...semana().map((d, i) => h('span', { class: d.meta ? 'meta' : d.hubo ? 'hubo' : '' }, h('i', {}, d.meta ? '★' : d.hubo ? '✓' : ''), i === 6 ? 'Hoy' : d.letra)))),
+    panelSemana(),
     h('section', { class: 'panel' }, h('h2', {}, 'Medallas'),
       h('div', { class: 'medallas' }, ...MEDALLAS.map(m => h('div', { class: ganada(m.id) ? 'medalla ganada' : 'medalla' }, h('i', { 'aria-hidden': 'true' }, m.signo), h('b', {}, m.nombre),
         h('small', {}, ganada(m.id) || m.de === 1 ? m.como : `${m.como} (${Math.min(m.van(), m.de)} de ${m.de})`))))),
@@ -710,11 +741,13 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
     alSalir: () => { void ir('canciones').then(() => hojaCancion(pieza, abrir, plan, !paso)); },
     alTerminar(r) {
       if (plan.modo === ESCUCHA) { volver(); return void hojaCancion(pieza, abrir, { ...plan, modo: ESPERA }, true); }
+      const estrellasAntes = estrellasCancion(pieza.id);
       if (!plan.tramo) anotar(pieza.id, plan.manos, r.puntaje);
       // Completa y con todas las manos: cuenta para las estrellas según la velocidad real, y las etapas más fáciles quedan hechas.
       const etapa = plan.tramo || plan.manos !== usadas ? -1 : plan.modo === ESPERA ? 0 : this.velocidad >= 0.99 ? 2 : this.velocidad >= 0.69 ? 1 : -1;
       if (etapa >= 0) for (let i = r.puntaje >= 80 ? 0 : etapa; i <= etapa; i++) anotarPaso(pieza.id, PASOS_COMPLETA[i], r.puntaje);
       else if (paso?.plan.tramo) anotarPaso(pieza.id, paso.clave, r.puntaje);
+      apuntar('cancion', pieza.id, pieza.nombre, estrellasAntes, estrellasCancion(pieza.id));
       const logradas = etapa >= 0 ? tresEstrellas(estrellasCancion(pieza.id)) : undefined;
       const otra = (texto: string, cambio: Partial<Plan>) => ({ texto, accion: () => tocarCancion(pieza, abrir, { ...plan, velocidad: this.velocidad, ...cambio }) });
       const acciones: { texto: string; accion: () => unknown }[] = [{ texto: 'Otras canciones', accion: volver }];

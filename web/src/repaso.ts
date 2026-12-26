@@ -1,8 +1,8 @@
 // Compases que cuestan: se anotan al practicar y vuelven en el reto del día hasta que salen bien.
-import { guardar, leer } from './guardado';
+import { apuntar, guardar, leer } from './guardado';
 
 /** Por canción o lección: compás → [cuánto cuesta, manos con que falló]. */
-interface Dificil { nombre: string; compases: Record<string, [number, number]> }
+export interface Dificil { nombre: string; compases: Record<string, [number, number]> }
 const dificiles = leer<Record<string, Dificil>>('repaso', {});
 
 export interface Repaso { id: string; nombre: string; desde: number; hasta: number; manos: number }
@@ -11,16 +11,18 @@ export interface Repaso { id: string; nombre: string; desde: number; hasta: numb
 export function anotarErrores(id: string, nombre: string, manos: number, errores: number[], desde: number, hasta: number) {
   const d = (dificiles[id] ??= { nombre, compases: {} });
   d.nombre = nombre;
+  let superados = 0;
   for (let c = desde; c < hasta; c++) {
     const [antes, manosAntes] = d.compases[c] ?? [0, 0];
     if (errores[c]) d.compases[c] = [Math.min(9, antes + Math.min(3, errores[c])), manos];
     // Cada vez que sale limpio pesa la mitad, hasta olvidarse. Una mano sola no salda lo que falló con las dos.
     else if (antes && (manos & manosAntes) === manosAntes) {
-      if (antes < 2) delete d.compases[c]; else d.compases[c] = [Math.floor(antes / 2), manosAntes];
+      if (antes < 2) { delete d.compases[c]; superados++; } else d.compases[c] = [Math.floor(antes / 2), manosAntes];
     }
   }
   if (!Object.keys(d.compases).length) delete dificiles[id];
   guardar('repaso', dificiles);
+  if (superados) apuntar('repaso', id, nombre, 0, superados);
 }
 
 /** El lugar que más cuesta de todo lo tocado, con el compás anterior para tomar vuelo. */

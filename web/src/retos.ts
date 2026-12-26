@@ -2,7 +2,7 @@
 import type { Actividad } from './actividades';
 import { UNIDADES } from './catalogo';
 import { masDificil, type Repaso } from './repaso';
-import { ajustes, guardar, hoy, leer, mejorLeccion } from './guardado';
+import { ajustes, apuntar, guardar, hoy, leer, mejorLeccion } from './guardado';
 
 export interface Reto { nombre: string; act: Actividad }
 
@@ -70,6 +70,6 @@ export function anotarReto(i: number, puntaje: number, fecha: string) {
   if (avance.fecha !== fecha) Object.assign(avance, { fecha, hechos: [], repaso: undefined });
   const antes = completo();
   avance.hechos[i] = true;
-  if (!antes && completo()) avance.completos++;
+  if (!antes && completo()) { avance.completos++; apuntar('reto', 'reto', 'Reto del día', 0, 1); }
   guardar('retos', avance);
 }
