@@ -24,13 +24,15 @@ pub struct Cancion {
     pub notas: Vec<Nota>,
     /// Inicio de cada compás, más el final del último.
     pub compases: Vec<f64>,
+    /// Cuánto dura cada compás, en negras.
+    pub negras_compas: Vec<f64>,
     pub pulsos: Vec<f64>,
     /// Las teclas negras se escriben con bemoles en vez de sostenidos.
     pub bemoles: bool,
 }
 
 impl Cancion {
-    fn nueva(mut notas: Vec<Nota>, compases: Vec<f64>, pulsos: Vec<f64>, bemoles: bool) -> Result<Self, String> {
+    fn nueva(mut notas: Vec<Nota>, compases: Vec<f64>, negras_compas: Vec<f64>, pulsos: Vec<f64>, bemoles: bool) -> Result<Self, String> {
         if notas.is_empty() {
             return Err("La canción no tiene notas".into());
         }
@@ -46,7 +48,7 @@ impl Cancion {
                 None => unicas.push(n),
             }
         }
-        Ok(Cancion { notas: unicas, compases, pulsos, bemoles })
+        Ok(Cancion { notas: unicas, compases, negras_compas, pulsos, bemoles })
     }
 
     /// Formato: `bpm=90`, `pulsos=4`, y líneas `D:` / `I:` con notas.
@@ -119,7 +121,7 @@ impl Cancion {
         let compases = (0..=total).map(|c| c as f64 * pulsos * 60.0 / bpm).collect();
         let pulsaciones = (0..=(total as f64 * pulsos) as usize).map(|p| p as f64 * 60.0 / bpm).collect();
         let bemoles = texto.split_whitespace().any(|f| f.as_bytes().get(1) == Some(&b'b') && f.as_bytes()[0].is_ascii_uppercase());
-        Cancion::nueva(notas, compases, pulsaciones, bemoles)
+        Cancion::nueva(notas, compases, vec![pulsos; total], pulsaciones, bemoles)
     }
 
     /// `anacrusa`: negras antes del primer compás completo.
@@ -231,10 +233,12 @@ impl Cancion {
         }
 
         let mut compases = vec![0.0];
+        let mut negras_compas = Vec::new();
         let mut pulsos = Vec::new();
         let mut tick = anacrusa * tpq;
         if tick > 0.0 {
             compases.push(segundos(tick));
+            negras_compas.push(anacrusa);
         }
         while tick < fin as f64 {
             let (negras, pulso) = cifras.iter().rev().find(|c| c.0 as f64 <= tick + 0.5).map_or((4.0, 1.0), |c| (c.1, c.2));
@@ -242,10 +246,11 @@ impl Cancion {
                 pulsos.push(segundos(tick + p as f64 * pulso * tpq));
             }
             tick += (negras * tpq).max(1.0);
+            negras_compas.push(negras);
             compases.push(segundos(tick));
         }
         pulsos.push(segundos(tick));
-        Cancion::nueva(notas, compases, pulsos, bemoles)
+        Cancion::nueva(notas, compases, negras_compas, pulsos, bemoles)
     }
 }
 

@@ -20,8 +20,11 @@ Versión publicada: https://debaq.github.io/piano/ (se instala desde el menú de
 - `motor/src/cancion.rs`: lee la notación propia y archivos MIDI.
 - `motor/src/analisis.rs`: separa manos, mide dificultad y divide en trozos.
 - `motor/src/oido.rs`: reconoce las notas esperadas por micrófono y se entrena con cada piano.
+- `motor/src/dedos.rs`: sugiere qué dedo usar en cada nota.
+- `motor/src/silencios.rs`: calcula los silencios de la partitura.
 - `motor/src/actividades.rs`: oye palmas y la nota que se canta.
 - `web/src/actividades.ts`: palmas, tempo, canto, lectura y gimnasia de dedos.
+- `web/src/retos.ts` y `repaso.ts`: reto del día y compases que cuestan.
 - `web/src/`: pantallas, partitura, cascada, sonido y entradas.
 
 ## Agregar canciones

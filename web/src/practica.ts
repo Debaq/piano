@@ -19,6 +19,8 @@ export interface Sesion {
   acompana: boolean;
   /** Si existe, se puede corregir qué mano toca cada nota. */
   alCorregir?(i: number): void;
+  /** Errores de cada compás, al terminar o al salir a medias. */
+  alMedir?(errores: number[], desde: number, hasta: number): void;
   alTerminar(r: Resultado): void;
   alSalir(): void;
 }
@@ -49,6 +51,7 @@ function elegirVista() {
 export function practicar(nueva: Sesion) {
   if (s && s.motor !== nueva.motor) s.motor.free();
   s = nueva;
+  medida = false;
   const m = s.motor;
   m.ajustar_piano(ajustes.grave, ajustes.agudo);
   m.quitar_repeticion();
@@ -129,6 +132,18 @@ async function empezar() {
   if (!andando) void vigilia?.release();
 }
 
+let medida = false;
+/** Entrega una sola vez los errores de lo tocado. Repitiendo en bucle no se distingue lo que ya mejoró. */
+function medir() {
+  if (!s?.alMedir || medida || s.bucle || s.modo === ESCUCHA) return;
+  medida = true;
+  const m = s.motor;
+  if (!m.aciertos()) return;
+  const [desde, fin] = s.tramo ?? [0, compases.length - 1];
+  const llego = m.terminado() ? fin : Math.min(fin, compases.findLastIndex(c => c <= m.posicion()));
+  if (llego > desde) s.alMedir([...m.errores_por_compas()], desde, llego);
+}
+
 /** Muestra de nuevo las secciones y libera la canción. */
 export function cerrarPractica() {
   pausar();
@@ -142,8 +157,8 @@ const cambiarVelocidad = (d: number) => { s!.velocidad = Math.min(1.5, Math.max(
 $('lento').onclick = () => cambiarVelocidad(-0.1);
 $('rapido').onclick = () => cambiarVelocidad(0.1);
 $('metronomo').onclick = () => { ajustes.metronomo = !ajustes.metronomo; guardarAjustes(); mostrarVelocidad(); };
-$('volver').onclick = () => { const salir = s!.alSalir; cerrarPractica(); salir(); };
-$('reiniciar').onclick = () => { s!.motor.reiniciar(); racha = 0; posAntes = s!.motor.posicion(); void empezar(); };
+$('volver').onclick = () => { medir(); const salir = s!.alSalir; cerrarPractica(); salir(); };
+$('reiniciar').onclick = () => { medir(); medida = false; s!.motor.reiniciar(); racha = 0; posAntes = s!.motor.posicion(); void empezar(); };
 $('pausa-flotante').onclick = pausar;
 $('tocar').onclick = () => (andando ? pausar() : void empezar());
 document.addEventListener('visibilitychange', () => { if (document.hidden && s) pausar(); });
@@ -203,6 +218,7 @@ export function cuadro(ahora: number) {
     $('cuenta').textContent = s.modo === ESCUCHA ? '' : `${m.aciertos()} bien, ${m.errores() + m.perdidas()} mal`;
     if (m.terminado()) {
       pausar();
+      medir();
       const errores = [...m.errores_por_compas()];
       s.alTerminar({
         puntaje: Math.round(m.puntaje()), aciertos: m.aciertos(), precisas: m.precisas(), perdidas: m.perdidas(), errores: m.errores(),

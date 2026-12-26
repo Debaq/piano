@@ -1,6 +1,7 @@
 // Reto del día: tres actividades cortas, iguales durante todo el día y distintas mañana.
 import type { Actividad } from './actividades';
 import { UNIDADES } from './catalogo';
+import { masDificil, type Repaso } from './repaso';
 import { ajustes, guardar, hoy, leer, mejorLeccion } from './guardado';
 
 export interface Reto { nombre: string; act: Actividad }
@@ -43,17 +44,32 @@ export function retosDe(fecha: string): Reto[] {
 
 // ---------- Avance ----------
 
-interface Avance { fecha: string; hechos: boolean[]; completos: number }
+interface Avance { fecha: string; hechos: boolean[]; completos: number; repaso?: Repaso }
 const avance = leer<Avance>('retos', { fecha: '', hechos: [], completos: 0 });
+const completo = () => avance.hechos.length > 0 && Array.from({ length: avance.repaso ? 4 : 3 }, (_, i) => avance.hechos[i]).every(Boolean);
+/** El cuarto paso: lo que más cuesta. Se elige una vez al día, para que no cambie mientras se practica. */
+export function repasoDeHoy() {
+  if (avance.fecha !== hoy()) Object.assign(avance, { fecha: hoy(), hechos: [], repaso: undefined });
+  if (!avance.repaso && !completo()) {
+    avance.repaso = masDificil();
+    if (avance.repaso) guardar('retos', avance);
+  }
+  return avance.repaso;
+}
+export function quitarRepaso(id: string) {
+  if (avance.repaso?.id !== id) return;
+  avance.repaso = undefined;
+  guardar('retos', avance);
+}
 export const retoHecho = (i: number) => avance.fecha === hoy() && !!avance.hechos[i];
 /** Días con el reto completo. Cada uno vale una estrella. */
 export const retosCompletos = () => avance.completos;
 /** `fecha` es la del reto que se abrió: pudo pasar la medianoche mientras lo hacía. */
 export function anotarReto(i: number, puntaje: number, fecha: string) {
   if (puntaje < 50 || fecha !== hoy()) return;
-  if (avance.fecha !== fecha) Object.assign(avance, { fecha, hechos: [false, false, false] });
-  const antes = avance.hechos.every(Boolean);
+  if (avance.fecha !== fecha) Object.assign(avance, { fecha, hechos: [], repaso: undefined });
+  const antes = completo();
   avance.hechos[i] = true;
-  if (!antes && avance.hechos.every(Boolean)) avance.completos++;
+  if (!antes && completo()) avance.completos++;
   guardar('retos', avance);
 }

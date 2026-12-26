@@ -3,7 +3,9 @@
 mod actividades;
 mod analisis;
 mod cancion;
+mod dedos;
 mod oido;
+mod silencios;
 use cancion::{Cancion, Nota};
 use wasm_bindgen::prelude::*;
 
@@ -26,6 +28,8 @@ const ENTRADA: f64 = 2.0;
 #[wasm_bindgen]
 pub struct Motor {
     cancion: Cancion,
+    /// Digitación que traía la canción; el resto se sugiere.
+    dedos_dados: Vec<u8>,
     estados: Vec<u8>,
     errores_compas: Vec<u32>,
     pos: f64,
@@ -53,6 +57,7 @@ pub struct Motor {
 impl Motor {
     fn nuevo(cancion: Cancion) -> Motor {
         let mut m = Motor {
+            dedos_dados: cancion.notas.iter().map(|n| n.dedo).collect(),
             estados: vec![],
             errores_compas: vec![],
             cancion,
@@ -165,8 +170,14 @@ impl Motor {
         self.cancion.notas.iter().flat_map(|n| [n.tono as f64, n.inicio, n.duracion, n.mano as f64]).collect()
     }
 
+    /// Dedo de cada nota, de 1 a 5: el que trae la canción o el sugerido. 0 si no cabe en una mano.
     pub fn dedos(&self) -> Vec<u8> {
-        self.cancion.notas.iter().map(|n| n.dedo).collect()
+        dedos::sugerir(&self.cancion.notas, &self.dedos_dados)
+    }
+
+    /// Silencios por dibujar: [inicio, negras, mano] cada uno. Con 0 negras, el compás entero.
+    pub fn silencios(&self) -> Vec<f64> {
+        silencios::silencios(&self.cancion).iter().flat_map(|s| [s.inicio, s.negras, s.mano as f64]).collect()
     }
 
     /// Duración de cada nota en negras.
@@ -250,7 +261,7 @@ impl Motor {
     pub fn cambiar_mano(&mut self, i: usize) {
         if let Some(n) = self.cancion.notas.get_mut(i) {
             n.mano = 3 - n.mano;
-            n.dedo = 0;
+            self.dedos_dados[i] = 0;
             self.estados[i] = PENDIENTE;
         }
     }

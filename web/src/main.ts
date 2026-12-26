@@ -10,12 +10,13 @@ import { $, h, opciones } from './dom';
 import {
   PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
   mejor, mejorLeccion, minutosHoy, hoy, pasoRuta, quitar, rachaDias, semana,
-  borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Usuario,
+  borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Importada, type Usuario,
 } from './guardado';
 import * as microfono from './microfono';
 import { conectarMidi, hayMidi } from './midi';
 import { MEDALLAS, PASOS_COMPLETA, abierta, costoDe, estrellasCancion, ganada, proxima, rango, revisar, totalEstrellas } from './premios';
-import { anotarReto, retoHecho, retosDe } from './retos';
+import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
+import { anotarErrores, olvidar, type Repaso } from './repaso';
 import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
 import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
 import { dibujarPortada, type Aspecto } from './vista';
@@ -323,6 +324,7 @@ async function tocarLeccion(l: Leccion, modo: number) {
   activarAudio();
   void empezarSesion({
     titulo: titulo(l), motor: await abrirIncluida(l.archivo ?? l.id), modo, manos: 3, velocidad: modo === RITMO ? 0.8 : 1, acompana: true, aspecto: aspectoDe(l),
+    alMedir: medirPara(l.archivo ?? l.id, titulo(l), 3),
     alSalir: () => ir('aprender'),
     alTerminar: r => {
       if (modo === ESCUCHA) { cerrarPractica(); void ir('aprender'); return void hojaLeccion(l); }
@@ -350,21 +352,51 @@ function retoDeHoy() {
   // Con las preguntas iniciales a la vista, una cosa a la vez.
   if (!usuario.nombre || !ajustes.nivel) return document.createDocumentFragment();
   const retos = retosDe(hoy());
-  const listos = retos.filter((_, i) => retoHecho(i)).length;
+  const repaso = repasoDeHoy();
+  const total = repaso ? 4 : 3;
+  const listos = [0, 1, 2, 3].filter(i => i < total && retoHecho(i)).length;
   return h('section', { class: 'reto' },
-    h('div', {}, h('h2', {}, 'Reto de hoy'), h('p', {}, listos === 3 ? 'Completo. Mañana hay otro.' : 'Suelta las manos antes de tocar. Los tres valen 1 ★')),
+    h('div', {}, h('h2', {}, 'Reto de hoy'), h('p', {}, listos === total ? 'Completo. Mañana hay otro.' : repaso ? `Suelta las manos y repasa lo que más te cuesta. Los cuatro valen 1 ★` : 'Suelta las manos antes de tocar. Los tres valen 1 ★')),
     h('div', { class: 'reto-pasos' }, ...retos.map((r, i) => h('button', { class: retoHecho(i) ? 'hecho' : undefined, onclick: () => tocarReto(i, hoy()) },
-      h('span', {}, retoHecho(i) ? '✓' : icono(r.act.tipo)), r.nombre))));
+      h('span', {}, retoHecho(i) ? '✓' : icono(r.act.tipo)), r.nombre)),
+      repaso && h('button', { class: retoHecho(3) ? 'hecho' : undefined, onclick: () => tocarRepaso(repaso, hoy()) }, h('span', {}, retoHecho(3) ? '✓' : '♫'), 'Repaso')));
 }
+/** Botones del final de un reto: el que sigue, o terminar. */
+function trasReto(i: number, fecha: string, repetir: () => unknown) {
+  const repaso = repasoDeHoy();
+  const nombres = [...retosDe(fecha).map(r => r.nombre.toLowerCase()), 'repaso'];
+  const sigue = [0, 1, 2, 3].find(k => (k < 3 || repaso) && !retoHecho(k));
+  const salir = () => { cerrarPractica(); void ir('aprender'); };
+  const otra = { texto: 'Otra vez', accion: repetir };
+  if (sigue === undefined) return [otra, { texto: 'Listo por hoy', accion: salir }];
+  if (sigue === i) return [{ texto: 'Volver', accion: salir }, otra];
+  return [otra, { texto: `Sigue: ${nombres[sigue]}`, accion: () => { salir(); if (sigue < 3) tocarReto(sigue, fecha); else void tocarRepaso(repaso!, fecha); } }];
+}
+
+/** Dos compases que costaron, paso a paso y con las mismas manos. */
+async function tocarRepaso(r: Repaso, fecha: string) {
+  activarAudio();
+  const propia = (await importadas().catch(() => [])).find(c => c.id === r.id);
+  const motor = propia ? abrirPropia(propia) : await abrirIncluida(r.id);
+  void empezarSesion({
+    titulo: `Repaso: ${r.nombre}`, motor, modo: ESPERA, manos: r.manos, velocidad: 0.8, acompana: true, tramo: [r.desde, r.hasta],
+    alMedir: medirPara(r.id, r.nombre, r.manos),
+    alSalir: () => ir('aprender'),
+    alTerminar(res) {
+      anotarReto(3, res.puntaje, fecha);
+      final(`Repaso: ${r.nombre}`, res, res.puntaje >= 80 ? 'Eso era lo que más te costaba. Bien ahí.' : res.puntaje >= 50 ? 'Va saliendo. Mañana lo vemos de nuevo.' : 'Una mano primero, muy lento. Con 50 % queda listo.', undefined,
+        trasReto(3, fecha, () => tocarRepaso(r, fecha)));
+    },
+  });
+}
+const medirPara = (id: string, nombre: string, manos: number) => (e: number[], desde: number, hasta: number) => anotarErrores(id, nombre, manos, e, desde, hasta);
+
 function tocarReto(i: number, fecha: string) {
   const retos = retosDe(fecha);
   abrirSinPiano(`Reto: ${retos[i].nombre.toLowerCase()}`, retos[i].act, (puntaje, texto) => {
     anotarReto(i, puntaje, fecha);
-    const sigue = [0, 1, 2].find(k => !retoHecho(k));
-    const otra = { texto: 'Otra vez', accion: () => tocarReto(i, fecha) };
     final(`Reto: ${retos[i].nombre.toLowerCase()}`, { puntaje }, puntaje < 50 ? `${texto} Con 50 % queda listo.` : texto, undefined,
-      sigue === undefined ? [otra, { texto: 'Listo por hoy', accion: () => {} }] : sigue === i ? [{ texto: 'Volver', accion: () => {} }, otra]
-        : [otra, { texto: `Sigue: ${retos[sigue].nombre.toLowerCase()}`, accion: () => tocarReto(sigue, fecha) }]);
+      trasReto(i, fecha, () => tocarReto(i, fecha)));
   });
 }
 /** Quien toca por USB solo usa el micrófono dentro de la actividad. */
@@ -419,7 +451,7 @@ function tarjeta(pieza: Pieza, abrir: Abrir, d: Datos, borrable = false) {
   const borrar = h('button', {
     class: 'quitar', onclick: async () => {
       if (borrar.textContent === 'Quitar') borrar.textContent = '¿Seguro?';
-      else { await quitar(pieza.id); await ir('canciones'); }
+      else { await quitar(pieza.id); olvidar(pieza.id); quitarRepaso(pieza.id); await ir('canciones'); }
     },
   }, 'Quitar');
   return h('div', { class: 'cancion' },
@@ -524,14 +556,16 @@ function celebrar() {
   return [papel, caja];
 }
 
+function abrirPropia(c: Importada) {
+  const m = Motor.desde_midi(c.bytes, 0);
+  for (const n of manosCorregidas(c.id)) m.cambiar_mano(n);
+  return m;
+}
+
 async function canciones(error = '') {
   const mias = (await importadas().catch(() => [])).map((c, i) => ({
     p: { id: c.id, nombre: c.nombre, autor: 'En este dispositivo', tono: (i * 67 + 200) % 360, propia: true },
-    abrir: () => {
-      const m = Motor.desde_midi(c.bytes, 0);
-      for (const n of manosCorregidas(c.id)) m.cambiar_mano(n);
-      return m;
-    },
+    abrir: () => abrirPropia(c),
   }));
   const propias = (await Promise.all(mias.map(async x => ({ ...x, d: await analizar(x.p.id, x.abrir) }))))
     .sort((a, b) => a.d.nivel - b.d.nivel).map(x => tarjeta(x.p, x.abrir, x.d, true));
@@ -672,6 +706,7 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
   void empezarSesion({
     ...plan, titulo: paso ? `${pieza.nombre}: ${paso.texto}` : pieza.nombre, motor,
     alCorregir: pieza.propia ? i => { corregirMano(pieza.id, i); analizadas.delete(pieza.id); } : undefined,
+    alMedir: medirPara(pieza.id, pieza.nombre, plan.manos & usadas),
     alSalir: () => { void ir('canciones').then(() => hojaCancion(pieza, abrir, plan, !paso)); },
     alTerminar(r) {
       if (plan.modo === ESCUCHA) { volver(); return void hojaCancion(pieza, abrir, { ...plan, modo: ESPERA }, true); }
@@ -781,7 +816,7 @@ function miPiano() {
       interruptor('nombres', 'Nombres de las notas', 'Escritos junto a cada nota, en español o en cifrado americano'),
       opciones('Cómo se llaman las notas', [{ valor: 0, texto: 'Do Re Mi' }, { valor: 1, texto: 'C D E' }],
         ajustes.cifrado ? 1 : 0, v => { ajustes.cifrado = v === 1; guardarAjustes(); void ir('ajustes'); }),
-      interruptor('dedos', 'Dedos', 'En las lecciones y canciones fáciles'),
+      interruptor('dedos', 'Dedos', 'Con qué dedo tocar cada nota. Si la canción no lo trae, te lo sugiero'),
       interruptor('pianoCompleto', 'Mostrar todas mis teclas', 'Si no, solo las octavas que usa la canción')),
     h('section', { class: 'panel' }, h('h2', {}, 'Sonido'),
       iPhone && h('p', {}, SILENCIO), h('button', { onclick: probarSonido }, 'Probar sonido'),

@@ -6,6 +6,7 @@ export const SIGNOS = 'SignosPiano';
 export const CLAVE = ['\uE050', '\uE062'];
 const [REDONDA, BLANCA, NEGRA, SOSTENIDO, BEMOL] = ['\uE0A2', '\uE0A3', '\uE0A4', '\uE262', '\uE260'];
 const CORCHETE = { arriba: ['\uE240', '\uE242'], abajo: ['\uE241', '\uE243'] };
+const SILENCIO: Record<string, string> = { 0: '\uE4E3', 2: '\uE4E4', 1: '\uE4E5', 0.5: '\uE4E6', 0.25: '\uE4E7' };
 const FIGURAS = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25];
 const SOL = 0, FA = 1;
 export const BASE = [30, 18]; // Paso diatónico de la línea inferior: Mi4 y Sol2
@@ -18,11 +19,13 @@ export const pasoDe = (tono: number, bemoles = false) => Math.floor(tono / 12) *
 
 interface Nota { i: number; tono: number; paso: number; dedo: number; mano: number }
 interface Grupo { inicio: number; fin: number; figura: number; penta: number; notas: Nota[]; arriba: boolean; barra?: Barra }
+interface Silencio { inicio: number; negras: number; penta: number; mano: number }
 interface Barra { grupos: Grupo[]; arriba: boolean }
 
 /** Partitura que avanza hacia una línea fija. */
 export class Partitura {
   private grupos: Grupo[] = [];
+  private silencios: Silencio[] = [];
   private compases = new Float64Array() as Float64Array;
   private pentas: number[] = [];
   private pxNegra = 100;
@@ -87,6 +90,18 @@ export class Partitura {
     }
     this.grupos = grupos;
     this.pentas = [...new Set(grupos.map(g => g.penta))].sort();
+    // Cada mano calla en su pentagrama; si ninguna nota suya lo usa, no se dibuja.
+    this.silencios = [];
+    const datosSilencio = m.silencios();
+    for (let i = 0; i < datosSilencio.length; i += 3) {
+      const [inicio, negras, mano] = datosSilencio.subarray(i, i + 3);
+      const propios = grupos.filter(g => g.notas[0].mano === mano);
+      const previo = propios.findLast(g => g.inicio < inicio + 0.01) ?? propios[0];
+      const penta = previo.penta;
+      // Si la otra mano está tocando ahí mismo, el silencio solo estorba.
+      const fin = inicio + (negras || 4) * 0.2;
+      if (!grupos.some(g => g.penta === penta && g.notas[0].mano !== mano && g.inicio < fin && g.fin > inicio + 0.01)) this.silencios.push({ inicio, negras, penta, mano });
+    }
     this.segNegra = razones.sort((a, b) => a - b)[razones.length >> 1] || 0.6;
     // Las notas más juntas de la canción definen el espaciado.
     const saltos: number[] = [];
@@ -136,6 +151,18 @@ export class Partitura {
     }
 
     c.textAlign = 'center';
+    for (const s of this.silencios) {
+      let t = s.inicio;
+      if (!s.negras) {
+        // El silencio de compás entero va al centro.
+        const k = this.compases.findIndex(x => x > s.inicio + 0.01);
+        t = (s.inicio + this.compases[k]) / 2 - 0.8 * e / pxSeg;
+      }
+      const sx = x(t);
+      if (sx < -60 || sx > ancho + 60) continue;
+      c.fillStyle = mias(s.mano, 60) ? '#6d5c82' : '#c3b8d1';
+      signo(SILENCIO[String(s.negras)], sx, linea(s.penta) - (s.negras ? 2 : 3) * e);
+    }
     const conHalo = new Set<number>();
     for (const g of this.grupos) {
       const gx = x(g.inicio);
