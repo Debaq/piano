@@ -1,0 +1,4 @@
+bpm=75
+posI=C3
+I: C3:2 G3:2 | C3:2 G3:2 | C3 E3 G3:2 | G3 E3 C3:2 |
+I: C3 G3 E3 G3 | C3 G3 E3 G3 | F3 D3 G3:2 | C3:4 |

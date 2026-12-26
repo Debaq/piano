@@ -1,0 +1,6 @@
+bpm=85
+posD=C4
+posI=C3
+D: E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | E4 D4 D4:2 |
+D: E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4 C4 C4:2 |
+I: C3:4 | G3:4 | C3:2 E3:2 | G3:4 | C3:4 | G3:4 | C3:2 E3:2 | G3:2 C3:2 |

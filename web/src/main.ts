@@ -1,318 +1,564 @@
 import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
-import { activarAudio, presionar as sonarTecla, soltar as callarTecla, sonar } from './audio';
+import { activarAudio, ponerVolumen, presionar as sonarTecla, soltar as callarTecla } from './audio';
+import { CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
+import { $, h, opciones } from './dom';
+import {
+  PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
+  mejor, mejorLeccion, minutosHoy, pasoRuta, quitar, rachaDias,
+} from './guardado';
+import * as microfono from './microfono';
 import { conectarMidi, hayMidi } from './midi';
-import { anotar, importadas, importar, mejor, quitar } from './guardado';
-import { CATALOGO, type Pieza } from './catalogo';
-import { Vista, dibujarPortada } from './vista';
+import { ESCUCHA, ESPERA, RITMO, cerrarPractica, cuadro, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
+import { COLOR, ajustarLienzo, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
+import { dibujarPortada } from './vista';
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const textos = import.meta.glob<string>('./canciones/*.txt', { query: '?raw', import: 'default', eager: true });
-const midis = import.meta.glob<string>('./canciones/*.mid', { query: '?url', import: 'default', eager: true });
+type Seccion = 'aprender' | 'canciones' | 'ajustes';
+const hoja = $<HTMLDialogElement>('hoja');
+const LECCIONES = UNIDADES.flatMap(u => u.lecciones);
+const hecha = (l: Leccion) => mejorLeccion(l.id) >= 50;
+let seccion: Seccion = 'aprender';
+let midi = { texto: hayMidi ? 'Sin piano conectado' : 'Este navegador no recibe MIDI', conectado: false };
+let alTocarTecla: ((tono: number) => void) | undefined;
+const apretadas = new Set<number>();
+let instalador: (Event & { prompt(): Promise<unknown> }) | undefined;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e as typeof instalador; });
+addEventListener('appinstalled', () => { instalador = undefined; if (seccion === 'ajustes') void ir('ajustes'); });
 
-const ESPERA = 0, RITMO = 1, ESCUCHA = 2;
-const vista = new Vista($<HTMLCanvasElement>('lienzo'));
-let motor: Motor | undefined;
-let actual = { id: '', nombre: '' };
-let modo = ESPERA;
-let manos = 3;
-let velocidad = 1;
-let andando = false;
-let racha = 0;
-let perdidasAntes = 0;
-let vigilia: WakeLockSentinel | undefined;
-
-// ---------- Inicio ----------
-
-async function abrirIncluida(id: string): Promise<Motor> {
-  const texto = textos[`./canciones/${id}.txt`];
-  if (texto) return Motor.desde_texto(texto);
-  const r = await fetch(midis[`./canciones/${id}.mid`]);
-  return Motor.desde_midi(new Uint8Array(await r.arrayBuffer()), id === 'elisa' ? 0.5 : 0);
-}
-
-const estrellas = (p: number) => (p >= 95 ? 3 : p >= 80 ? 2 : p >= 50 ? 1 : 0);
-const dibujoEstrellas = (p: number) => '★'.repeat(estrellas(p)) + '☆'.repeat(3 - estrellas(p));
-const portadas = new Map<string, Float64Array>();
-
-async function ponerPortada(lienzo: HTMLCanvasElement, pieza: Pieza, abrir: () => Motor | Promise<Motor>) {
-  let notas = portadas.get(pieza.id);
-  if (!notas) {
-    const m = await abrir();
-    notas = m.notas();
-    m.free();
-    portadas.set(pieza.id, notas);
-  }
-  dibujarPortada(lienzo, notas, pieza.tono);
-}
-
-function tarjeta(pieza: Pieza, abrir: () => Motor | Promise<Motor>, borrable = false) {
-  const div = document.createElement('div');
-  div.className = 'cancion';
-  const b = document.createElement('button');
-  b.className = 'abrir';
-  const portada = document.createElement('canvas');
-  const ficha = document.createElement('span');
-  ficha.className = 'ficha';
-  const [n, a] = [document.createElement('b'), document.createElement('small')];
-  n.textContent = pieza.nombre;
-  a.textContent = pieza.autor;
-  ficha.append(n, a);
-  b.append(portada, ficha);
-  b.onclick = async () => entrar(pieza.id, pieza.nombre, await abrir());
-  div.append(b);
-  ponerPortada(portada, pieza, abrir).catch(e => console.warn(pieza.id, e));
-  const puntaje = mejor(pieza.id);
-  if (puntaje >= 0) {
-    const e = document.createElement('span');
-    e.className = 'estrellas';
-    e.textContent = `${dibujoEstrellas(puntaje)} ${puntaje}%`;
-    div.append(e);
-  }
-  if (borrable) {
-    const q = document.createElement('button');
-    q.className = 'quitar';
-    q.textContent = 'Quitar';
-    q.onclick = async () => {
-      if (q.textContent === 'Quitar') q.textContent = '¿Seguro?';
-      else { await quitar(pieza.id); await listar(); }
-    };
-    div.append(q);
-  }
-  return div;
-}
-
-async function listar() {
-  const mias = await importadas().catch(() => []);
-  const grupos: [string, HTMLElement[]][] = CATALOGO.map(([t, piezas]) => [t, piezas.map(p => tarjeta(p, () => abrirIncluida(p.id)))]);
-  grupos.push(['Tus archivos', mias.map((c, i) =>
-    tarjeta({ id: c.id, nombre: c.nombre, autor: 'Archivo MIDI', tono: (i * 67 + 200) % 360 }, () => Motor.desde_midi(c.bytes, 0), true))]);
-  $('listas').replaceChildren(...grupos.filter(g => g[1].length).map(([titulo, filas]) => {
-    const s = document.createElement('section');
-    const h = document.createElement('h2');
-    const l = document.createElement('div');
-    h.textContent = titulo;
-    l.className = 'lista';
-    l.append(...filas);
-    s.append(h, l);
-    return s;
-  }));
-}
-
-$<HTMLInputElement>('archivo').onchange = async e => {
-  const campo = e.target as HTMLInputElement;
-  const f = campo.files?.[0];
-  campo.value = '';
-  if (!f) return;
-  try {
-    const bytes = new Uint8Array(await f.arrayBuffer());
-    Motor.desde_midi(bytes, 0).free();
-    await importar({ id: crypto.randomUUID(), nombre: f.name.replace(/\.midi?$/i, ''), bytes });
-    $('aviso').textContent = '';
-    await listar();
-  } catch (err) {
-    $('aviso').textContent = `No se pudo abrir ${f.name}. ${err}`;
-  }
+const oyente = {
+  esperadas: porOir,
+  nota: (t: number) => { presionar(t, 0.7, false); setTimeout(() => soltar(t), 250); },
 };
+/** Enciende el micrófono si corresponde. Devuelve false si no se pudo. */
+async function escuchar() {
+  if (ajustes.entrada !== 'microfono') return true;
+  try {
+    await microfono.encender(oyente);
+    return true;
+  } catch (e) {
+    console.warn(e);
+    mostrarHoja('', h('h2', {}, 'No pude usar el micrófono'),
+      h('p', { class: 'texto' }, 'Toca el candado junto a la dirección, permite el micrófono y prueba otra vez. También puedes conectar el piano por USB.'),
+      h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => hoja.close() }, 'Entendido')));
+    return false;
+  }
+}
+async function empezarSesion(sesion: Sesion) {
+  if (sesion.modo !== ESCUCHA && !(await escuchar())) { sesion.motor.free(); return; }
+  practicar(sesion);
+}
+let repintarMini: (() => void) | undefined;
 
-const eco = $<HTMLInputElement>('eco');
-eco.checked = localStorage.getItem('eco') === '1';
-eco.onchange = () => localStorage.setItem('eco', eco.checked ? '1' : '0');
+function mostrarHoja(clase: string, ...hijos: Parameters<typeof h>[2][]) {
+  hoja.className = clase;
+  hoja.replaceChildren(...hijos.filter((x): x is Node => x instanceof Node));
+  if (!hoja.open) hoja.showModal();
+  hoja.scrollTop = 0;
+}
+hoja.addEventListener('click', e => { if (e.target === hoja && !hoja.classList.contains('final')) hoja.close(); });
 
-// ---------- Práctica ----------
+// ---------- Marco ----------
 
-function entrar(id: string, nombre: string, m: Motor) {
-  activarAudio();
-  motor?.free();
-  motor = m;
-  actual = { id, nombre };
-  velocidad = 1;
+async function ir(s: Seccion) {
+  seccion = s;
+  alTocarTecla = repintarMini = undefined;
+  if ($('practica').hidden) microfono.apagar();
+  for (const b of $('menu').querySelectorAll('button')) {
+    if (b.dataset.s === s) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+  const nodos = s === 'aprender' ? aprender() : s === 'canciones' ? await canciones() : miPiano();
+  if (seccion === s) $('seccion').replaceChildren(...nodos);
+  (repintarMini as (() => void) | undefined)?.();
+}
+for (const b of $('menu').querySelectorAll('button')) b.onclick = () => { void ir(b.dataset.s as Seccion); $('seccion').scrollTop = 0; };
+
+function estadoMidi() {
+  const mic = ajustes.entrada === 'microfono';
+  const listo = mic || midi.conectado;
+  return h('button', { class: 'dato', id: 'estado-midi', onclick: () => (listo || !hayMidi ? ir('ajustes') : conectar()) },
+    h('i', { class: listo ? 'punto si' : 'punto' }),
+    mic ? (ajustes.perfil.length ? 'Micrófono entrenado' : 'Micrófono') : midi.conectado ? midi.texto : hayMidi ? 'Conectar piano' : 'Elegir entrada');
+}
+
+// ---------- Aprender ----------
+
+function aprender() {
+  const actual = LECCIONES.find(l => !hecha(l));
+  const racha = rachaDias();
+  const minutos = minutosHoy();
+  const unidadDe = (l: Leccion) => UNIDADES.find(u => u.lecciones.includes(l))!;
+  return [
+    h('div', { class: 'cabecera' }, h('h1', {}, 'Aprender'), h('div', { class: 'fichas' },
+      racha > 0 && h('span', { class: 'dato' }, racha === 1 ? '1 día' : `${racha} días seguidos`),
+      h('span', { class: 'dato' }, `Hoy ${minutos} de ${ajustes.meta} min`,
+        h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
+      estadoMidi())),
+    ...(ajustes.pianoElegido ? [] : [h('section', { class: 'panel' }, h('h2', {}, '¿Cuántas teclas tiene tu piano?'), h('p', {}, 'Así las canciones se acomodan a él.'), elegirTeclas(() => ir('aprender')))]),
+    actual
+      ? h('section', { class: 'continuar' },
+        h('div', {}, h('p', {}, unidadDe(actual).nombre), h('h2', {}, actual.nombre)),
+        h('button', { class: 'principal', onclick: () => hojaLeccion(actual) }, LECCIONES[0] === actual ? 'Empezar' : 'Continuar'))
+      : h('section', { class: 'continuar' }, h('div', {}, h('p', {}, 'Terminaste todas las lecciones'), h('h2', {}, 'Sigue con las canciones')),
+        h('button', { class: 'principal', onclick: () => ir('canciones') }, 'Ver canciones')),
+    ...UNIDADES.map(u => bandaUnidad(u, actual)),
+  ];
+}
+
+function bandaUnidad(u: Unidad, actual?: Leccion) {
+  const n = u.lecciones.length;
+  const punto = (i: number) => [((i + 0.5) / n) * 100, i % 2 ? 52 : 26];
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const [x, y] = punto(i);
+    if (!i) { d = `M${x} ${y}`; continue; }
+    const [px, py] = punto(i - 1);
+    const m = (px + x) / 2;
+    d += ` C${m} ${py} ${m} ${y} ${x} ${y}`;
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.innerHTML = `<path d="${d}"/>`;
+  return h('section', { class: 'unidad', style: `background:${u.color};--c:${u.color}` },
+    h('div', {}, h('h2', {}, u.nombre), h('p', {}, u.detalle), h('p', { class: 'hechas' }, `${u.lecciones.filter(hecha).length} de ${n}`)),
+    h('div', { class: 'sendero' }, svg, ...u.lecciones.map((l, i) => {
+      const [x, y] = punto(i);
+      return h('button', { class: `paso ${hecha(l) ? 'hecho' : l === actual ? 'actual' : ''}`, style: `left:${x}%;top:${y}%`, onclick: () => hojaLeccion(l) },
+        h('span', {}, hecha(l) ? '★'.repeat(estrellas(mejorLeccion(l.id))) : l.cancion ? '♫' : String(i + 1)), l.nombre);
+    })));
+}
+
+async function hojaLeccion(l: Leccion) {
+  const m = await abrirIncluida(l.id);
+  m.ajustar_piano(ajustes.grave, ajustes.agudo);
   const notas = m.notas();
-  const usadas = notas.reduce((a, v, i) => (i % 4 === 3 ? a | v : a), 0);
-  manos = usadas;
-  for (const b of $('manos').querySelectorAll('button')) b.disabled = (Number(b.dataset.v) & usadas) !== Number(b.dataset.v);
-  const n = m.compases().length - 1;
-  for (const s of ['desde', 'hasta']) {
-    $(s).replaceChildren(...Array.from({ length: n }, (_, i) => new Option(String(i + 1), String(i + 1))));
-  }
-  $<HTMLSelectElement>('hasta').value = String(n);
-  $('titulo').textContent = nombre;
-  $('inicio').hidden = true;
-  $('practica').hidden = false;
-  vista.cargar(m);
-  configurar();
+  const dedos = m.dedos();
+  m.free();
+  // Posición de las manos: cada tecla que usa la lección, con su dedo.
+  const marcas = new Map<number, Marca>();
+  for (let i = 0; i < dedos.length; i++) if (!marcas.has(notas[i * 4])) marcas.set(notas[i * 4], { color: COLOR[notas[i * 4 + 3]], dedo: dedos[i] });
+  const tonos = [...marcas.keys()];
+  const lienzo = h('canvas', { class: 'mini', style: 'height:150px', role: 'img', 'aria-label': 'Teclas y dedos de esta lección' });
+  mostrarHoja('', h('h2', {}, l.nombre), h('p', { class: 'texto' }, l.texto), lienzo,
+    h('div', { class: 'acciones' },
+      h('button', { onclick: () => { hoja.close(); void tocarLeccion(l, ESCUCHA); } }, 'Escuchar'),
+      h('button', { class: 'principal', onclick: () => { hoja.close(); void tocarLeccion(l, ESPERA); } }, 'Empezar')));
+  const c = ajustarLienzo(lienzo);
+  // Siempre con una octava antes del Do central, para ubicarlo.
+  const lo = Math.min(48, Math.floor(Math.min(...tonos) / 12) * 12);
+  const hi = Math.max(lo + 35, Math.floor(Math.max(...tonos) / 12) * 12 + 11);
+  dibujarTeclado(c, medirTeclas(lo, hi, lienzo.clientWidth).teclas, 0, lienzo.clientHeight, marcas, new Set(), true);
 }
 
-function configurar() {
-  racha = 0;
-  $('racha').textContent = $('cuenta').textContent = '';
-  motor!.configurar(modo, manos);
-  pausar();
-  refrescar();
-}
-
-function refrescar() {
-  for (const [id, v] of [['modo', modo], ['manos', manos]] as const) {
-    for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === v));
-  }
-  motor!.poner_velocidad(velocidad);
-  $('velocidad').textContent = `${Math.round(velocidad * 100)}%`;
-}
-
-function pausar() {
-  andando = false;
-  $('tocar').textContent = 'Empezar';
-  void vigilia?.release();
-  vigilia = undefined;
-}
-
-async function empezar() {
+async function tocarLeccion(l: Leccion, modo: number) {
   activarAudio();
-  andando = true;
-  $('tocar').textContent = 'Pausa';
-  vigilia = await navigator.wakeLock?.request('screen').catch(() => undefined);
+  void empezarSesion({
+    titulo: l.nombre, motor: await abrirIncluida(l.id), modo, manos: 3, velocidad: modo === RITMO ? 0.8 : 1, acompana: true,
+    alSalir: () => ir('aprender'),
+    alTerminar: r => {
+      if (modo === ESCUCHA) { cerrarPractica(); void ir('aprender'); return void hojaLeccion(l); }
+      const otra = { texto: 'Otra vez', accion: () => tocarLeccion(l, modo) };
+      if (modo === ESPERA) {
+        return final(l.nombre, r, 'Ya la tienes en los dedos. Ahora con el pulso, un poco más lenta.', undefined, [otra, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }]);
+      }
+      anotarLeccion(l.id, r.puntaje);
+      const siguiente = LECCIONES[LECCIONES.indexOf(l) + 1];
+      const paso = r.puntaje >= 50;
+      const fin = { texto: 'Volver al camino', accion: () => { cerrarPractica(); void ir('aprender'); } };
+      final(l.nombre, r, paso ? detalle(r, modo) : 'Con 50 % pasas a la siguiente. Prueba más lento, con el botón −.', r.puntaje,
+        paso ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { cerrarPractica(); void ir('aprender'); void hojaLeccion(siguiente); } } : fin] : [fin, otra]);
+    },
+  });
 }
 
-function salir() {
-  pausar();
-  $('practica').hidden = true;
-  $('inicio').hidden = false;
-  void listar();
+const detalle = (r: Resultado, modo: number) => (modo === RITMO
+  ? `${r.aciertos} aciertos, ${r.precisas} justo a tiempo. Sin tocar: ${r.perdidas}. Equivocadas: ${r.errores}.`
+  : `${r.aciertos} notas. Equivocadas: ${r.errores}.`);
+
+function final(titulo: string, r: Resultado, texto: string, premio: number | undefined, acciones: { texto: string; accion: () => unknown }[]) {
+  mostrarHoja('final', h('h2', {}, titulo),
+    premio !== undefined ? h('p', { class: 'premio', 'aria-hidden': 'true' }, dibujoEstrellas(premio)) : undefined,
+    h('p', { class: 'puntaje' }, `${r.puntaje}%`), h('p', { id: 'final-detalle' }, texto),
+    h('div', { class: 'acciones' }, ...acciones.map((a, i) =>
+      h('button', { class: i === acciones.length - 1 ? 'principal' : undefined, onclick: () => { hoja.close(); void a.accion(); } }, a.texto))));
+}
+hoja.addEventListener('cancel', e => { if (hoja.classList.contains('final')) e.preventDefault(); });
+
+// ---------- Canciones ----------
+
+interface Datos { notas: Float64Array; nivel: number; tocable: number }
+const analizadas = new Map<string, Datos>();
+async function analizar(id: string, abrir: Abrir): Promise<Datos> {
+  let d = analizadas.get(id);
+  if (!d) {
+    const m = await abrir();
+    d = { notas: m.notas(), nivel: m.dificultad(3), tocable: m.tocable() };
+    m.free();
+    analizadas.set(id, d);
+  }
+  return d;
 }
 
-function ponerTramo(desde: number, hasta: number) {
-  const total = motor!.compases().length - 1;
-  $<HTMLSelectElement>('desde').value = String(desde);
-  $<HTMLSelectElement>('hasta').value = String(hasta);
-  if (desde === 1 && hasta === total) motor!.quitar_repeticion();
-  else motor!.repetir(desde - 1, hasta);
+function tarjeta(pieza: Pieza, abrir: Abrir, d: Datos, borrable = false) {
+  const portada = h('canvas');
+  dibujarPortada(portada, d.notas, pieza.tono);
+  const mano = (m: number, t: string) => h('i', { class: mejor(pieza.id, m) >= 80 ? 'si' : '' }, mejor(pieza.id, m) >= 0 ? `${t} ${mejor(pieza.id, m)}%` : t);
+  const borrar = h('button', {
+    class: 'quitar', onclick: async () => {
+      if (borrar.textContent === 'Quitar') borrar.textContent = '¿Seguro?';
+      else { await quitar(pieza.id); await ir('canciones'); }
+    },
+  }, 'Quitar');
+  return h('div', { class: 'cancion' },
+    h('button', { class: 'abrir', onclick: () => hojaCancion(pieza, abrir) }, portada,
+      h('span', { class: 'ficha' }, h('b', {}, pieza.nombre), h('small', {}, d.tocable < 0.85 ? 'Parece escrita para varios instrumentos' : pieza.autor),
+        h('span', { class: 'manos' }, mano(2, 'Izq.'), mano(1, 'Der.'), mano(3, 'Ambas')))),
+    h('span', { class: 'nivel' }, `Nivel ${Math.round(d.nivel)}`),
+    borrable && borrar);
 }
 
-for (const b of $('modo').querySelectorAll('button')) b.onclick = () => { modo = Number(b.dataset.v); configurar(); };
-for (const b of $('manos').querySelectorAll('button')) b.onclick = () => { manos = Number(b.dataset.v); configurar(); };
-$('lento').onclick = () => { velocidad = Math.max(0.3, velocidad - 0.1); refrescar(); };
-$('rapido').onclick = () => { velocidad = Math.min(1.5, velocidad + 0.1); refrescar(); };
-for (const s of ['desde', 'hasta'] as const) {
-  $(s).onchange = () => {
-    let [a, b] = ['desde', 'hasta'].map(x => Number($<HTMLSelectElement>(x).value));
-    if (a > b) s === 'desde' ? (b = a) : (a = b);
-    ponerTramo(a, b);
+async function canciones(error = '') {
+  const mias = (await importadas().catch(() => [])).map((c, i) => ({
+    p: { id: c.id, nombre: c.nombre, autor: 'En este dispositivo', tono: (i * 67 + 200) % 360 }, abrir: () => Motor.desde_midi(c.bytes, 0),
+  }));
+  const propias = (await Promise.all(mias.map(async x => ({ ...x, d: await analizar(x.p.id, x.abrir) }))))
+    .sort((a, b) => a.d.nivel - b.d.nivel).map(x => tarjeta(x.p, x.abrir, x.d, true));
+  const piezas = (await Promise.all(CATALOGO.map(async p => ({ p, d: await analizar(p.id, () => abrirIncluida(p.id)) }))))
+    .sort((a, b) => a.d.nivel - b.d.nivel);
+  const archivo = h('input', { type: 'file', id: 'archivo', accept: '.mid,.midi,audio/midi', multiple: true, hidden: true });
+  archivo.onchange = async () => {
+    const malos: string[] = [];
+    for (const f of archivo.files ?? []) {
+      try {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        Motor.desde_midi(bytes, 0).free();
+        await importar({ id: crypto.randomUUID(), nombre: f.name.replace(/\.midi?$/i, ''), bytes });
+      } catch (e) { malos.push(`${f.name}: ${e}`); }
+    }
+    $('seccion').replaceChildren(...await canciones(malos.length ? `No se pudo abrir ${malos.join('; ')}` : ''));
   };
+  const grupo = (titulo: string, cartas: Node[]) => h('section', { class: 'seccion-canciones' }, h('h2', {}, titulo), h('div', { class: 'lista' }, ...cartas));
+  return [
+    h('div', { class: 'cabecera' }, h('h1', {}, 'Canciones'), h('div', { class: 'fichas' }, estadoMidi(), h('label', { class: 'boton' }, 'Agregar archivos MIDI', archivo))),
+    ...(error ? [h('p', { class: 'error', role: 'alert' }, error)] : []),
+    ...(propias.length ? [grupo('Tu música', propias)] : []),
+    ...NIVELES.map(([t, hasta], i) => grupo(t, piezas.filter(x => x.d.nivel < hasta && x.d.nivel >= (NIVELES[i - 1]?.[1] ?? 0))
+      .map(x => tarjeta(x.p, () => abrirIncluida(x.p.id), x.d)))),
+    h('p', { class: 'nota' }, 'Clásicos de Mutopia Project, en dominio público. Los demás arreglos son propios. Sonido: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).'),
+  ];
 }
-$('volver').onclick = salir;
-$('reiniciar').onclick = () => motor!.reiniciar();
-$('tocar').onclick = () => (andando ? pausar() : void empezar());
 
-function terminar() {
-  pausar();
-  const m = motor!;
-  if (modo === ESCUCHA) return m.reiniciar();
-  const puntaje = Math.round(m.puntaje());
-  const errores = [...m.errores_por_compas()];
-  if (manos === 3 || $('manos').querySelector('button:disabled')) anotar(actual.id, puntaje);
-  $('final-titulo').textContent = actual.nombre;
-  $('final-estrellas').textContent = dibujoEstrellas(puntaje);
-  $('final-puntaje').textContent = `${puntaje}%`;
-  $('final-detalle').textContent = modo === RITMO
-    ? `${m.aciertos()} aciertos (${m.precisas()} justo a tiempo), ${m.perdidas()} sin tocar, equivocadas: ${m.errores()}`
-    : `${m.aciertos()} notas, equivocadas: ${m.errores()}`;
-  // Ofrece repetir el compás más difícil junto con el anterior.
-  const peor = errores.indexOf(Math.max(...errores)) + 1;
-  const tramo = $('final-tramo');
-  tramo.hidden = !errores.some(Boolean);
-  const desde = Math.max(1, peor - 1);
-  tramo.textContent = desde === peor ? `Practicar compás ${peor}` : `Practicar compases ${desde} y ${peor}`;
-  tramo.onclick = () => { $<HTMLDialogElement>('final').close(); ponerTramo(desde, peor); void empezar(); };
-  $<HTMLDialogElement>('final').showModal();
+interface Plan {
+  modo: number; manos: number; velocidad: number; acompana: boolean; tramo?: [number, number]; bucle?: boolean;
+  /** Paso de la ruta al que corresponde, si viene de ahí. */
+  paso?: string;
 }
-$('final-otra').onclick = () => { $<HTMLDialogElement>('final').close(); motor!.reiniciar(); void empezar(); };
-$('final-volver').onclick = () => { $<HTMLDialogElement>('final').close(); salir(); };
-$('final').addEventListener('cancel', () => motor!.reiniciar());
+interface Paso { clave: string; texto: string; plan: Plan }
 
-// ---------- Teclas: MIDI, pantalla y teclado del PC ----------
+/** Trozo por trozo, cada mano y luego ambas; al final la canción completa. */
+function rutaDe(m: Motor, usadas: number) {
+  const t = [...m.trozos()];
+  const dos = usadas === 3;
+  const base = { velocidad: 1, acompana: true };
+  const trozos = t.slice(0, -1).map((a, i) => ({
+    a, b: t[i + 1],
+    pasos: (dos ? [2, 1, 3] : [usadas]).map((manos): Paso => ({
+      clave: `${a}-${t[i + 1]}:${manos}`,
+      texto: `trozo ${i + 1}, ${dos ? ['', 'mano derecha', 'mano izquierda', 'las dos manos'][manos] : 'paso a paso'}`,
+      plan: { ...base, modo: ESPERA, manos, tramo: [a, t[i + 1]] },
+    })),
+  }));
+  const todo: Paso[] = [
+    { clave: 'todo:espera', texto: 'completa, paso a paso', plan: { ...base, modo: ESPERA, manos: usadas } },
+    { clave: 'todo:lento', texto: 'completa al 70%', plan: { ...base, modo: RITMO, manos: usadas, velocidad: 0.7 } },
+    { clave: 'todo:ritmo', texto: 'completa a tiempo', plan: { ...base, modo: RITMO, manos: usadas } },
+  ];
+  return { trozos, todo, pasos: [...trozos.flatMap(x => x.pasos), ...todo] };
+}
+const siguientePaso = (id: string, pasos: Paso[]) => pasos.find(p => pasoRuta(id, p.clave) < 80);
+
+async function hojaCancion(pieza: Pieza, abrir: Abrir, previo?: Plan, libre = false) {
+  const m = await abrir();
+  const usadas = m.notas().reduce((a, v, i) => (i % 4 === 3 ? a | v : a), 0);
+  const n = m.compases().length - 1;
+  const fuera = m.ajustar_piano(ajustes.grave, ajustes.agudo);
+  const total = m.negras().length;
+  const ruta = rutaDe(m, usadas);
+  m.free();
+  // Propone la primera mano que aún no domina: derecha, izquierda, ambas.
+  const propuesta = usadas !== 3 ? usadas : [1, 2, 3].find(x => mejor(pieza.id, x) < 80) ?? 3;
+  const plan: Plan = previo && { ...previo, paso: undefined, bucle: undefined } || { modo: ESPERA, manos: propuesta, velocidad: 1, acompana: true };
+  const marca = (x: number) => (mejor(pieza.id, x) >= 0 ? ` · ${mejor(pieza.id, x)}%` : '');
+  const compas = (v: number) => {
+    const e = h('select', {}, ...Array.from({ length: n }, (_, i) => h('option', { value: i + 1 }, String(i + 1))));
+    e.value = String(v);
+    return e;
+  };
+  const [desde, hasta] = [compas((plan.tramo?.[0] ?? 0) + 1), compas(plan.tramo?.[1] ?? n)];
+  desde.setAttribute('aria-label', 'Desde el compás');
+  hasta.setAttribute('aria-label', 'Hasta el compás');
+  desde.onchange = () => { if (+hasta.value < +desde.value) hasta.value = desde.value; };
+  hasta.onchange = () => { if (+desde.value > +hasta.value) desde.value = hasta.value; };
+  const acompana = h('input', { type: 'checkbox', checked: plan.acompana });
+  const tocar = (x: Plan) => { hoja.close(); void tocarCancion(pieza, abrir, x); };
+  const sigue = siguientePaso(pieza.id, ruta.pasos);
+  const boton = (p: Paso, texto: string) => {
+    const punto = pasoRuta(pieza.id, p.clave);
+    return h('button', {
+      class: punto >= 80 ? 'hecho' : p === sigue ? 'sigue' : '', 'aria-label': `${p.texto}${punto >= 0 ? `, ${punto}%` : ''}`,
+      onclick: () => tocar({ ...p.plan, paso: p.clave }),
+    }, punto >= 0 ? `${texto} ${punto}%` : texto);
+  };
+  const nombres = ['', 'Der.', 'Izq.', usadas === 3 ? 'Ambas' : 'Tocar'];
+  const panelRuta = h('div', { hidden: libre },
+    h('div', { class: 'ruta lista-ruta' },
+      ...ruta.trozos.map((t, i) => h('div', { class: 'trozo' }, h('span', {}, h('b', {}, `Trozo ${i + 1}`), h('small', {}, `Compases ${t.a + 1} a ${t.b}`)),
+        ...t.pasos.map(p => { const b = boton(p, usadas === 3 ? nombres[p.plan.manos] : 'Tocar'); if (usadas !== 3) b.classList.add('ancho'); return b; }))),
+      h('div', { class: 'trozo' }, h('span', {}, h('b', {}, 'Completa')), ...ruta.todo.map((p, i) => boton(p, ['Paso', 'Lenta', 'A tiempo'][i])))),
+    h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cancelar'),
+      h('button', { class: 'principal', onclick: () => { const p = sigue ?? ruta.todo[2]; tocar({ ...p.plan, paso: p.clave }); } },
+        sigue ? `Seguir: ${sigue.texto}` : 'Tocarla completa')));
+  const panelLibre = h('div', { hidden: !libre },
+    h('h3', {}, 'Tú tocas'),
+    opciones('Tú tocas', [
+      { valor: 2, texto: 'Izquierda', detalle: `La app toca la derecha${marca(2)}`, clase: 'izq', inactiva: !(usadas & 2) },
+      { valor: 1, texto: 'Derecha', detalle: `La app toca la izquierda${marca(1)}`, clase: 'der', inactiva: !(usadas & 1) },
+      { valor: 3, texto: 'Las dos', detalle: `La canción completa${marca(3)}`, inactiva: usadas !== 3 },
+    ], plan.manos, v => { plan.manos = v; }, 'tarjetas'),
+    h('h3', {}, 'Cómo'),
+    opciones('Cómo', [
+      { valor: ESPERA, texto: 'Paso a paso', detalle: 'Espera a que toques bien' },
+      { valor: RITMO, texto: 'A tiempo', detalle: 'La música no se detiene' },
+      { valor: ESCUCHA, texto: 'Escuchar', detalle: 'La app toca todo' },
+    ], plan.modo, v => { plan.modo = v; }, 'tarjetas'),
+    h('div', { class: 'fila', style: 'margin-top:18px' }, h('b', {}, 'Compases'), desde, 'a', hasta,
+      h('label', { class: 'interruptor', style: 'border:0;margin-left:auto' }, 'Acompañamiento', acompana)),
+    h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cancelar'),
+      h('button', {
+        class: 'principal', onclick: () => {
+          plan.tramo = +desde.value === 1 && +hasta.value === n ? undefined : [+desde.value - 1, +hasta.value];
+          plan.acompana = acompana.checked;
+          tocar(plan);
+        },
+      }, 'Empezar')));
+  mostrarHoja('', h('div', { class: 'fila' }, h('div', { style: 'flex:1' }, h('h2', {}, pieza.nombre), h('p', { class: 'nota', style: 'margin:0' }, pieza.autor)),
+    opciones('Forma de practicar', [{ valor: false, texto: 'Ruta' }, { valor: true, texto: 'Libre' }], libre, v => { panelRuta.hidden = v; panelLibre.hidden = !v; })),
+    fuera ? h('p', { class: 'nota' }, `${fuera} de ${total} notas no caben en tu piano. Esas las toca la app.`) : undefined,
+    panelRuta, panelLibre);
+  panelRuta.querySelector('.sigue')?.scrollIntoView({ block: 'center' });
+}
+
+async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
+  activarAudio();
+  const motor = await abrir();
+  const usadas = motor.notas().reduce((a, v, i) => (i % 4 === 3 ? a | v : a), 0);
+  const ruta = rutaDe(motor, usadas);
+  const paso = ruta.pasos.find(p => p.clave === plan.paso);
+  const volver = () => { cerrarPractica(); void ir('canciones'); };
+  void empezarSesion({
+    ...plan, titulo: paso ? `${pieza.nombre}: ${paso.texto}` : pieza.nombre, motor,
+    alSalir: () => { void ir('canciones').then(() => hojaCancion(pieza, abrir, plan, !paso)); },
+    alTerminar(r) {
+      if (plan.modo === ESCUCHA) { volver(); return void hojaCancion(pieza, abrir, { ...plan, modo: ESPERA }, true); }
+      if (!plan.tramo) anotar(pieza.id, plan.manos, r.puntaje);
+      if (paso) anotarPaso(pieza.id, paso.clave, r.puntaje);
+      const otra = (texto: string, cambio: Partial<Plan>) => ({ texto, accion: () => tocarCancion(pieza, abrir, { ...plan, velocidad: this.velocidad, ...cambio }) });
+      const acciones: { texto: string; accion: () => unknown }[] = [{ texto: 'Otras canciones', accion: volver }];
+      if (paso) {
+        const sigue = siguientePaso(pieza.id, ruta.pasos);
+        acciones.push(otra('Otra vez', {}));
+        if (r.puntaje >= 80 && sigue) acciones.push({ texto: 'Siguiente', accion: () => tocarCancion(pieza, abrir, { ...sigue.plan, paso: sigue.clave }) });
+        const texto = r.puntaje < 80 ? 'Con 80 % avanzas al siguiente paso.' : sigue ? `Sigue: ${sigue.texto}.` : 'Terminaste la ruta. Esta canción ya es tuya.';
+        return final(pieza.nombre, r, texto, r.puntaje, acciones);
+      }
+      if (r.compasDificil && !plan.tramo) {
+        const a = Math.max(1, r.compasDificil - 1);
+        acciones.push(otra(a === r.compasDificil ? `Repasar compás ${a}` : `Repasar compases ${a} y ${r.compasDificil}`, { tramo: [a - 1, r.compasDificil], bucle: true }));
+      }
+      // El siguiente escalón: a tiempo, a velocidad real, la otra mano, las dos.
+      const v = Math.round((this.velocidad + 0.1) * 10) / 10;
+      if (r.puntaje < 80) acciones.push(otra('Otra vez', {}));
+      else if (plan.modo === ESPERA) acciones.push(otra('Otra vez', {}), otra('Ahora a tiempo', { modo: RITMO, velocidad: Math.min(this.velocidad, 0.8) }));
+      else if (this.velocidad < 1) acciones.push(otra('Otra vez', {}), otra(`Subir a ${Math.round(v * 100)}%`, { velocidad: v }));
+      else if (usadas === 3 && plan.manos !== 3) {
+        const sig = plan.manos === 1 && mejor(pieza.id, 2) < 80 ? 2 : 3;
+        acciones.push(otra('Otra vez', {}), otra(sig === 2 ? 'Ahora la izquierda' : 'Ahora las dos', { manos: sig, modo: ESPERA }));
+      } else acciones.push(otra('Otra vez', {}));
+      final(pieza.nombre, r, detalle(r, plan.modo), r.puntaje, acciones);
+    },
+  });
+}
+
+// ---------- Mi piano ----------
+
+function elegirTeclas(luego: () => void) {
+  const actual = PIANOS.find(([, g, a]) => ajustes.pianoElegido && g === ajustes.grave && a === ajustes.agudo)?.[0];
+  return opciones('Número de teclas', PIANOS.map(([n]) => ({ valor: n, texto: String(n) })), actual, n => {
+    const [, grave, agudo] = PIANOS.find(p => p[0] === n)!;
+    fijarPiano(grave, agudo);
+    luego();
+  });
+}
+function fijarPiano(grave: number, agudo: number) {
+  Object.assign(ajustes, { grave, agudo, pianoElegido: true });
+  guardarAjustes();
+}
+
+function miPiano() {
+  const octavas = (ajustes.agudo - ajustes.grave) / 12;
+  const mini = h('canvas', { class: 'mini', role: 'img', 'aria-label': 'Tu teclado' });
+  repintarMini = () => {
+    if (!mini.isConnected) return;
+    const marcas = new Map<number, Marca>([...apretadas].map(t => [t, { color: COLOR[1] }]));
+    dibujarTeclado(ajustarLienzo(mini), medirTeclas(ajustes.grave, ajustes.agudo, mini.clientWidth).teclas, 0, mini.clientHeight, marcas, apretadas, false);
+  };
+  const aviso = h('p', { class: 'nota', role: 'status' }, 'Si tu piano es distinto, detéctalo tocando sus dos extremos.');
+  const detectar = h('button', {
+    onclick: () => {
+      let primera: number | undefined;
+      detectar.textContent = 'Toca la tecla más grave';
+      alTocarTecla = t => {
+        if (primera === undefined) { primera = t; detectar.textContent = 'Ahora la más aguda'; return; }
+        const [a, b] = [Math.min(primera, t), Math.max(primera, t)];
+        if (b - a < 23) { primera = undefined; detectar.textContent = 'Toca la tecla más grave'; aviso.textContent = 'Hay menos de dos octavas entre esas teclas. Prueba otra vez.'; return; }
+        alTocarTecla = undefined;
+        fijarPiano(a, b);
+        void ir('ajustes');
+      };
+    },
+  }, 'Detectar teclas');
+  type Bandera = 'pianoCompleto' | 'eco' | 'nombres' | 'dedos' | 'metronomo';
+  const interruptor = (clave: Bandera, texto: string, ayuda: string) => {
+    const i = h('input', { type: 'checkbox', checked: ajustes[clave] });
+    i.onchange = () => { ajustes[clave] = i.checked; guardarAjustes(); };
+    return h('label', { class: 'interruptor' }, h('span', {}, texto, h('small', {}, ayuda)), i);
+  };
+  const mic = ajustes.entrada === 'microfono';
+  const instalada = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  const iOS = /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const volumen = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: ajustes.volumen });
+  volumen.oninput = () => { ajustes.volumen = Number(volumen.value); guardarAjustes(); ponerVolumen(); };
+  return [
+    h('div', { class: 'cabecera' }, h('h1', {}, 'Mi piano'), estadoMidi()),
+    h('section', { class: 'panel' }, h('h2', {}, 'Cómo te escucho'),
+      opciones('Entrada', [{ valor: 'midi' as const, texto: 'Cable USB MIDI', inactiva: !hayMidi }, { valor: 'microfono' as const, texto: 'Micrófono' }], ajustes.entrada,
+        v => { ajustes.entrada = v; guardarAjustes(); void ir('ajustes'); }),
+      h('p', { class: 'nota' }, mic
+        ? 'Pon la tablet cerca del piano. Con audífonos para el acompañamiento escucho mejor.'
+        : 'Es lo más preciso: conecta el piano a la tablet con un adaptador USB.'),
+      mic && h('button', { class: ajustes.perfil.length ? undefined : 'principal', onclick: entrenar }, ajustes.perfil.length ? 'Entrenar otra vez' : 'Entrenar con mi piano'),
+      mic && ajustes.perfil.length > 0 && h('p', { class: 'nota' }, afinacionEnPalabras(ajustes.perfil[0]))),
+    ...(instalada ? [] : [h('section', { class: 'panel' }, h('h2', {}, 'Instalar en este dispositivo'),
+      h('p', {}, iOS ? 'En Safari, toca Compartir y luego «Agregar a inicio».'
+        : instalador ? 'Queda como una app más, a pantalla completa y sin internet.'
+          : 'En Chrome, abre el menú ⋮ y toca «Agregar a pantalla principal» o «Instalar app».'),
+      instalador && h('button', { class: 'principal', onclick: () => instalador?.prompt() }, 'Instalar'))]),
+    h('section', { class: 'panel' }, h('h2', {}, 'Teclado'),
+      h('p', { id: 'rango' }, `${ajustes.agudo - ajustes.grave + 1} teclas, de ${conOctava(ajustes.grave)} a ${conOctava(ajustes.agudo)} (${octavas.toLocaleString('es', { maximumFractionDigits: 1 })} octavas)`),
+      elegirTeclas(() => ir('ajustes')), mini, detectar, aviso),
+    h('section', { class: 'panel' }, h('h2', {}, 'Pantalla'),
+      interruptor('nombres', 'Nombres de las notas', 'Do, Re, Mi junto a cada nota'),
+      interruptor('dedos', 'Dedos', 'En las lecciones y canciones fáciles'),
+      interruptor('pianoCompleto', 'Mostrar todas mis teclas', 'Si no, solo las octavas que usa la canción')),
+    h('section', { class: 'panel' }, h('h2', {}, 'Sonido'),
+      h('label', { class: 'interruptor' }, h('span', {}, 'Volumen de la app'), volumen),
+      interruptor('eco', 'La app suena cuando toco', 'Para teclados MIDI sin sonido propio'),
+      interruptor('metronomo', 'Metrónomo', 'Marca el pulso mientras practicas')),
+    h('section', { class: 'panel' }, h('h2', {}, 'Meta diaria'),
+      opciones('Meta diaria', [5, 10, 15, 20, 30].map(v => ({ valor: v, texto: `${v} min` })), ajustes.meta, v => { ajustes.meta = v; guardarAjustes(); })),
+  ];
+}
+
+const afinacionEnPalabras = (c: number) => (Math.abs(c) < 6 ? 'Tu piano está afinado.' : `Tu piano está ${Math.abs(Math.round(c))} centésimas de semitono ${c < 0 ? 'bajo' : 'alto'}. Ya lo tengo en cuenta.`);
+
+/** Pide unas teclas repartidas por el teclado y aprende cómo suenan. */
+async function entrenar() {
+  if (!(await escuchar())) return;
+  const teclas = microfono.teclasDeEntrenamiento();
+  let sigue = true;
+  const cerrar = () => { sigue = false; hoja.close(); microfono.cancelarEntrenamiento(); microfono.apagar(); void ir('ajustes'); };
+  const pide = h('p', { class: 'pide', role: 'status' });
+  const ayuda = h('p', { class: 'nota', style: 'margin:0 0 12px' });
+  const lienzo = h('canvas', { class: 'mini', style: 'height:130px' });
+  const nivel = h('i');
+  mostrarHoja('final', h('h2', {}, 'Entrenar el oído'), pide, ayuda, lienzo, h('div', { class: 'nivel-mic', 'aria-hidden': 'true' }, nivel),
+    h('div', { class: 'acciones' }, h('button', { onclick: cerrar }, 'Cancelar')));
+  const medidor = () => { if (!sigue) return; nivel.style.transform = `scaleX(${microfono.nivel()})`; requestAnimationFrame(medidor); };
+  medidor();
+  microfono.empezarEntrenamiento();
+  for (const [i, t] of teclas.entries()) {
+    pide.textContent = `Toca ${conOctava(t)}`;
+    ayuda.textContent = `Tecla ${i + 1} de ${teclas.length}. Una sola, con fuerza normal.`;
+    const marcas = new Map<number, Marca>([[t, { color: COLOR[1] }]]);
+    dibujarTeclado(ajustarLienzo(lienzo), medirTeclas(ajustes.grave, ajustes.agudo, lienzo.clientWidth).teclas, 0, lienzo.clientHeight, marcas, new Set(), false);
+    await microfono.pedirTecla(t, () => { ayuda.textContent = 'Esa sonó distinta. Busca la tecla marcada.'; });
+    if (!sigue) return;
+  }
+  microfono.guardarEntrenamiento();
+  sigue = false;
+  microfono.apagar();
+  mostrarHoja('final', h('h2', {}, 'Listo, ya conozco tu piano'), h('p', { class: 'texto', style: 'margin-inline:auto' }, afinacionEnPalabras(ajustes.perfil[0])),
+    h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => { hoja.close(); void ir('aprender'); } }, 'A tocar')));
+}
+
+// ---------- Entradas: MIDI, pantalla y teclado del PC ----------
 
 function presionar(tono: number, fuerza: number, suena: boolean) {
-  vista.presionadas.add(tono);
+  apretadas.add(tono);
   if (suena) sonarTecla(tono, fuerza);
-  if (!motor || !andando || $('practica').hidden) return;
-  const r = motor.tocar(tono);
-  if (r === 3) return;
-  racha = r ? racha + 1 : 0;
-  vista.destello(tono, r > 0);
+  notaTocada(tono);
+  (repintarMini as (() => void) | undefined)?.();
+  alTocarTecla?.(tono);
 }
-
 function soltar(tono: number) {
-  vista.presionadas.delete(tono);
+  apretadas.delete(tono);
+  notaSoltada(tono);
   callarTecla(tono);
+  (repintarMini as (() => void) | undefined)?.();
 }
 
 const conectar = () => conectarMidi({
-  presionar: (t, f) => presionar(t, f, eco.checked),
+  presionar: (t, f) => presionar(t, f, ajustes.eco),
   soltar,
   estado: (texto, conectado) => {
-    $('estado-midi').textContent = texto;
-    $('estado-midi').classList.toggle('listo', conectado);
-    $('conectar').hidden = conectado || !hayMidi;
-    if (!conectado) vista.presionadas.clear();
+    midi = { texto, conectado };
+    if (!conectado) { apretadas.clear(); soltarTodo(); }
+    const e = document.getElementById('estado-midi');
+    const nuevo = estadoMidi();
+    if (!conectado) nuevo.lastChild!.textContent = texto;
+    e?.replaceWith(nuevo);
   },
 });
-$('conectar').onclick = conectar;
 
-const dedos = new Map<number, number>();
+const dedosEnPantalla = new Map<number, number>();
 const lienzo = $('lienzo');
 lienzo.onpointerdown = e => {
-  const t = vista.teclaEn(e.clientX, e.clientY);
+  const t = teclaEn(e.clientX, e.clientY);
   if (t === undefined) return;
   lienzo.setPointerCapture(e.pointerId);
-  dedos.set(e.pointerId, t);
+  dedosEnPantalla.set(e.pointerId, t);
   presionar(t, 0.7, true);
 };
 lienzo.onpointerup = lienzo.onpointercancel = e => {
-  const t = dedos.get(e.pointerId);
+  const t = dedosEnPantalla.get(e.pointerId);
   if (t !== undefined) soltar(t);
-  dedos.delete(e.pointerId);
+  dedosEnPantalla.delete(e.pointerId);
 };
-
 const TECLAS_PC = 'KeyA KeyW KeyS KeyE KeyD KeyF KeyT KeyG KeyY KeyH KeyU KeyJ KeyK'.split(' ');
 addEventListener('keydown', e => {
   const i = TECLAS_PC.indexOf(e.code);
-  if (i >= 0 && !e.repeat && !e.ctrlKey && !e.metaKey && !$('practica').hidden) presionar(60 + i, 0.7, true);
+  if (i >= 0 && !e.repeat && !e.ctrlKey && !e.metaKey && !$('practica').hidden && !hoja.open) presionar(60 + i, 0.7, true);
 });
 addEventListener('keyup', e => {
   const i = TECLAS_PC.indexOf(e.code);
   if (i >= 0) soltar(60 + i);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && motor) pausar(); });
-
-// ---------- Ciclo ----------
-
-let antes = 0;
-const barra = document.querySelector<HTMLElement>('#avance i')!;
-function cuadro(ahora: number) {
-  const dt = Math.min((ahora - antes) / 1000, 0.1);
-  antes = ahora;
-  if (motor && !$('practica').hidden) {
-    if (andando) {
-      motor.avanzar(dt);
-      const auto = motor.sacar_automaticas();
-      for (let i = 0; i < auto.length; i += 2) sonar(auto[i], auto[i + 1], 0.55);
-      if (motor.perdidas() > perdidasAntes) racha = 0;
-      perdidasAntes = motor.perdidas();
-      $('racha').textContent = racha >= 5 ? `${racha} seguidas` : '';
-      $('cuenta').textContent = modo === ESCUCHA ? '' : `${motor.aciertos()} bien, ${motor.errores() + motor.perdidas()} mal`;
-      if (motor.terminado()) terminar();
-    }
-    vista.dibujar(motor, modo === ESPERA, dt);
-    barra.style.transform = `scaleX(${vista.avance(motor.posicion())})`;
-  }
-  requestAnimationFrame(cuadro);
-}
+addEventListener('resize', () => repintarMini?.());
 
 await iniciarWasm();
-await Promise.all([listar(), document.fonts.load('600 16px "Bricolage Grotesque Variable"')]);
-$('estado-midi').textContent = hayMidi ? '' : 'Este navegador no recibe MIDI. Usa Chrome en Android o PC.';
-$('conectar').hidden = !hayMidi;
+await Promise.all([ir('aprender'), document.fonts.load(`600 16px 'Bricolage Grotesque Variable'`), document.fonts.load('40px SignosPiano', '\uE050')]);
 // Si el permiso ya está dado, conecta solo.
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void conectar(); }, () => {});
+void navigator.storage?.persist?.();
 requestAnimationFrame(cuadro);

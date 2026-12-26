@@ -7,12 +7,12 @@ export interface OyenteMidi {
 export const hayMidi = 'requestMIDIAccess' in navigator;
 
 export async function conectarMidi(o: OyenteMidi) {
-  if (!hayMidi) return o.estado('Este navegador no recibe MIDI. Usa Chrome en Android o PC.', false);
+  if (!hayMidi) return o.estado('Este navegador no recibe MIDI', false);
   let acceso: MIDIAccess;
   try {
     acceso = await navigator.requestMIDIAccess();
   } catch {
-    return o.estado('Falta el permiso MIDI. Actívalo en los ajustes del sitio.', false);
+    return o.estado('Falta el permiso MIDI', false);
   }
   const alMensaje = (e: MIDIMessageEvent) => {
     if (!e.data || e.data.length < 3) return;
@@ -25,7 +25,7 @@ export async function conectarMidi(o: OyenteMidi) {
     // "Midi Through" es un puerto virtual de Linux, no un piano.
     const pianos = [...acceso.inputs.values()].filter(e => e.state === 'connected' && !/midi through/i.test(e.name ?? ''));
     for (const p of pianos) p.onmidimessage = alMensaje;
-    o.estado(pianos.length ? `Piano: ${pianos.map(p => p.name).join(', ')}` : 'Conecta el piano por USB', pianos.length > 0);
+    o.estado(pianos.length ? pianos.map(p => p.name).join(', ') : 'Sin piano conectado', pianos.length > 0);
   };
   acceso.onstatechange = revisar;
   revisar();

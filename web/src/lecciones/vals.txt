@@ -1,0 +1,7 @@
+bpm=100
+pulsos=3
+posD=C4
+posI=C3
+D: E4:2 G4 | E4:3 | D4:2 F4 | D4:3 | E4 F4 G4 | G4:2 E4 | D4 E4 D4 | C4:3 |
+I: C3 E3+G3 E3+G3 | C3 E3+G3 E3+G3 | D3 F3+G3 F3+G3 | D3 F3+G3 F3+G3 |
+I: C3 E3+G3 E3+G3 | C3 E3+G3 E3+G3 | D3 F3+G3 F3+G3 | C3+E3+G3:3 |

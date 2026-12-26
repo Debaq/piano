@@ -13,6 +13,10 @@ pub struct Nota {
     pub inicio: f64,
     pub duracion: f64,
     pub mano: u8,
+    /// 1 a 5, o 0 si no hay digitación.
+    pub dedo: u8,
+    /// Duración en negras, para dibujar la figura.
+    pub negras: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -20,10 +24,13 @@ pub struct Cancion {
     pub notas: Vec<Nota>,
     /// Inicio de cada compás, más el final del último.
     pub compases: Vec<f64>,
+    pub pulsos: Vec<f64>,
+    /// Las teclas negras se escriben con bemoles en vez de sostenidos.
+    pub bemoles: bool,
 }
 
 impl Cancion {
-    fn nueva(mut notas: Vec<Nota>, compases: Vec<f64>) -> Result<Self, String> {
+    fn nueva(mut notas: Vec<Nota>, compases: Vec<f64>, pulsos: Vec<f64>, bemoles: bool) -> Result<Self, String> {
         if notas.is_empty() {
             return Err("La canción no tiene notas".into());
         }
@@ -32,21 +39,30 @@ impl Cancion {
         let mut unicas: Vec<Nota> = Vec::with_capacity(notas.len());
         for n in notas {
             match unicas.iter_mut().rev().take_while(|u| n.inicio - u.inicio < 0.01).find(|u| u.tono == n.tono) {
-                Some(u) => u.duracion = u.duracion.max(n.duracion),
+                Some(u) => {
+                    u.duracion = u.duracion.max(n.duracion);
+                    u.negras = u.negras.max(n.negras);
+                }
                 None => unicas.push(n),
             }
         }
-        Ok(Cancion { notas: unicas, compases })
+        Ok(Cancion { notas: unicas, compases, pulsos, bemoles })
     }
 
     /// Formato: `bpm=90`, `pulsos=4`, y líneas `D:` / `I:` con notas.
     /// `C4` dura un pulso, `C4:2` dos, `C4+E4` es acorde, `-` silencio, `|` cierra compás.
+    /// Digitación: `C4@1`, o `posD=C4` / `posI=C3` para una posición de cinco dedos desde esa tecla.
     pub fn desde_texto(texto: &str) -> Result<Self, String> {
         let (mut bpm, mut pulsos) = (90.0, 4.0);
         let mut avance = [0.0f64; 3];
+        let mut posicion: [Option<u8>; 3] = [None; 3];
         let mut notas = Vec::new();
         for linea in texto.lines().map(str::trim).filter(|l| !l.is_empty()) {
             if let Some((clave, valor)) = linea.split_once('=') {
+                if let Some(mano) = ["posD", "posI"].iter().position(|c| *c == clave.trim()) {
+                    posicion[mano + 1] = Some(tono(valor.trim())?);
+                    continue;
+                }
                 let valor: f64 = valor.trim().parse().map_err(|_| format!("Valor inválido: {linea}"))?;
                 if valor <= 0.0 {
                     return Err(format!("Valor inválido: {linea}"));
@@ -78,8 +94,18 @@ impl Cancion {
                 };
                 if tonos != "-" {
                     for t in tonos.split('+') {
+                        let (nombre, dedo) = match t.split_once('@') {
+                            Some((n, d)) => {
+                                (n, d.parse().ok().filter(|d| (1..=5).contains(d)).ok_or(format!("Dedo inválido: {t}"))?)
+                            }
+                            None => (t, 0),
+                        };
+                        let tono = tono(nombre)?;
+                        let dedo = if dedo > 0 { dedo } else { dedo_en(posicion[mano as usize], tono, mano) };
                         notas.push(Nota {
-                            tono: tono(t)?,
+                            tono,
+                            dedo,
+                            negras: dur,
                             inicio: *pos * 60.0 / bpm,
                             duracion: dur * 60.0 / bpm,
                             mano,
@@ -91,32 +117,44 @@ impl Cancion {
         }
         let total = (avance[1].max(avance[2]) / pulsos).ceil() as usize;
         let compases = (0..=total).map(|c| c as f64 * pulsos * 60.0 / bpm).collect();
-        Cancion::nueva(notas, compases)
+        let pulsaciones = (0..=(total as f64 * pulsos) as usize).map(|p| p as f64 * 60.0 / bpm).collect();
+        let bemoles = texto.split_whitespace().any(|f| f.as_bytes().get(1) == Some(&b'b') && f.as_bytes()[0].is_ascii_uppercase());
+        Cancion::nueva(notas, compases, pulsaciones, bemoles)
     }
 
     /// `anacrusa`: negras antes del primer compás completo.
     pub fn desde_midi(bytes: &[u8], anacrusa: f64) -> Result<Self, String> {
         let smf = Smf::parse(bytes).map_err(|e| format!("MIDI inválido: {e}"))?;
         let mut tempos: Vec<(u64, f64)> = vec![(0, 500_000.0)];
-        let mut cifras: Vec<(u64, f64)> = vec![(0, 4.0)]; // negras por compás
+        let mut cifras: Vec<(u64, f64, f64)> = vec![(0, 4.0, 1.0)]; // negras por compás y por pulso
+        let mut bemoles = false;
         let mut pistas: Vec<Vec<(u8, u64, u64)>> = Vec::new();
+        let mut pianos: Vec<bool> = Vec::new();
         let mut fin = 0u64;
 
         for pista in &smf.tracks {
             let mut t = 0u64;
             let mut abiertas: HashMap<(u8, u8), Vec<u64>> = HashMap::new();
             let mut notas = Vec::new();
+            let mut programa = 0u8;
             for ev in pista {
                 t += ev.delta.as_int() as u64;
                 match ev.kind {
                     TrackEventKind::Meta(MetaMessage::Tempo(us)) => tempos.push((t, us.as_int() as f64)),
                     TrackEventKind::Meta(MetaMessage::TimeSignature(n, d, _, _)) if n > 0 => {
-                        cifras.push((t, n as f64 * 4.0 / 2f64.powi(d as i32)))
+                        let figura = 4.0 / 2f64.powi(d as i32);
+                        let pulso = if n > 3 && n % 3 == 0 && d >= 3 { figura * 3.0 } else { figura };
+                        cifras.push((t, n as f64 * figura, pulso))
                     }
+                    TrackEventKind::Meta(MetaMessage::KeySignature(k, _)) => bemoles |= k < 0,
                     TrackEventKind::Midi { channel, message } if channel.as_int() != 9 => {
                         let (tecla, enciende) = match message {
                             MidiMessage::NoteOn { key, vel } => (key.as_int(), vel.as_int() > 0),
                             MidiMessage::NoteOff { key, .. } => (key.as_int(), false),
+                            MidiMessage::ProgramChange { program } => {
+                                programa = program.as_int();
+                                continue;
+                            }
                             _ => continue,
                         };
                         let pila = abiertas.entry((channel.as_int(), tecla)).or_default();
@@ -135,7 +173,13 @@ impl Cancion {
             fin = fin.max(notas.iter().map(|n| n.2).max().unwrap_or(0));
             if !notas.is_empty() {
                 pistas.push(notas);
+                pianos.push(programa < 8);
             }
+        }
+        // Con varios instrumentos, solo interesa el piano (si lo hay).
+        if pianos.iter().any(|p| *p) {
+            let mut es = pianos.iter();
+            pistas.retain(|_| *es.next().unwrap());
         }
 
         tempos.sort_by_key(|x| x.0);
@@ -162,34 +206,59 @@ impl Cancion {
             s
         };
 
-        // Dos o más pistas: la más aguda es la derecha. Una sola: se divide en el Do central.
+        // Dos pistas bien separadas son las dos manos. Si no, se deducen.
         let media = |p: &Vec<(u8, u64, u64)>| p.iter().map(|n| n.0 as f64).sum::<f64>() / p.len() as f64;
+        let separadas = pistas.len() == 2 && (media(&pistas[0]) - media(&pistas[1])).abs() > 5.0;
         let aguda = (0..pistas.len()).max_by(|&a, &b| media(&pistas[a]).total_cmp(&media(&pistas[b])));
         let mut notas = Vec::new();
         for (i, p) in pistas.iter().enumerate() {
             for &(tono, ini, f) in p {
-                let derecha = if pistas.len() > 1 { Some(i) == aguda } else { tono >= 60 };
+                let derecha = Some(i) == aguda;
                 let inicio = segundos(ini as f64);
                 notas.push(Nota {
                     tono,
                     inicio,
                     duracion: (segundos(f as f64) - inicio).max(0.05),
                     mano: if derecha { DERECHA } else { IZQUIERDA },
+                    dedo: 0,
+                    negras: (f - ini) as f64 / tpq,
                 });
             }
         }
 
+        if !separadas {
+            crate::analisis::separar_manos(&mut notas);
+        }
+
         let mut compases = vec![0.0];
+        let mut pulsos = Vec::new();
         let mut tick = anacrusa * tpq;
         if tick > 0.0 {
             compases.push(segundos(tick));
         }
         while tick < fin as f64 {
-            let negras = cifras.iter().rev().find(|c| c.0 as f64 <= tick + 0.5).map_or(4.0, |c| c.1);
+            let (negras, pulso) = cifras.iter().rev().find(|c| c.0 as f64 <= tick + 0.5).map_or((4.0, 1.0), |c| (c.1, c.2));
+            for p in 0..(negras / pulso).round() as usize {
+                pulsos.push(segundos(tick + p as f64 * pulso * tpq));
+            }
             tick += (negras * tpq).max(1.0);
             compases.push(segundos(tick));
         }
-        Cancion::nueva(notas, compases)
+        pulsos.push(segundos(tick));
+        Cancion::nueva(notas, compases, pulsos, bemoles)
+    }
+}
+
+/// Dedo en una posición de cinco teclas blancas: el pulgar empieza en la derecha, el meñique en la izquierda.
+fn dedo_en(base: Option<u8>, tono: u8, mano: u8) -> u8 {
+    const GRADO: [Option<i32>; 12] =
+        [Some(0), None, Some(1), None, Some(2), Some(3), None, Some(4), None, Some(5), None, Some(6)];
+    let grado = |t: u8| GRADO[t as usize % 12].map(|g| t as i32 / 12 * 7 + g);
+    match (base.and_then(grado), grado(tono)) {
+        (Some(b), Some(t)) if (0..5).contains(&(t - b)) => {
+            (if mano == DERECHA { t - b + 1 } else { 5 - (t - b) }) as u8
+        }
+        _ => 0,
     }
 }
 

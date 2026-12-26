@@ -1,0 +1,6 @@
+bpm=70
+posD=F4
+posI=F3
+D: F4 G4 A4:2 | A4 Bb4@4 C5:2 | C5 Bb4@4 A4 G4 | F4:4 |
+D: A4 C5 Bb4@4 A4 | G4 Bb4@4 A4 G4 | F4 A4 G4:2 | F4:4 |
+I: F3:4 | C4:4 | F3:2 C4:2 | F3:4 | F3:4 | C4:4 | F3:2 C4:2 | F3+C4:4 |

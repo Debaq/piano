@@ -1,10 +1,62 @@
-// Puntajes en localStorage; archivos MIDI del usuario en IndexedDB.
+// Ajustes y avance en localStorage; archivos MIDI del usuario en IndexedDB.
 export interface Importada { id: string; nombre: string; bytes: Uint8Array }
 
-export const mejor = (id: string) => Number(localStorage.getItem(`mejor:${id}`) ?? -1);
-export function anotar(id: string, puntaje: number) {
-  if (puntaje > mejor(id)) localStorage.setItem(`mejor:${id}`, String(puntaje));
+export const PIANOS: [number, number, number][] = [
+  [25, 48, 72], [32, 53, 84], [37, 48, 84], [49, 36, 84], [61, 36, 96], [76, 28, 103], [88, 21, 108],
+];
+
+const leer = <T>(clave: string, base: T): T => {
+  try { return JSON.parse(localStorage.getItem(clave) ?? '') as T; } catch { return base; }
+};
+
+export const ajustes = {
+  grave: 36, agudo: 96, pianoElegido: false, pianoCompleto: false,
+  eco: false, nombres: true, dedos: true, metronomo: false,
+  entrada: 'midi' as 'midi' | 'microfono', perfil: [] as number[],
+  volumen: 0.8, vista: 'partitura' as 'partitura' | 'cascada', meta: 10,
+  ...leer('ajustes', {}),
+};
+export const guardarAjustes = () => localStorage.setItem('ajustes', JSON.stringify(ajustes));
+
+/** Mejor puntaje de una canción por mano (1 derecha, 2 izquierda, 3 ambas), o -1. */
+export const mejor = (id: string, manos: number) => leer<number>(`mejor:${id}:${manos}`, manos === 3 ? leer(`mejor:${id}`, -1) : -1);
+export const mejorLeccion = (id: string) => leer<number>(`leccion:${id}`, -1);
+const subir = (clave: string, antes: number, p: number) => { if (p > antes) localStorage.setItem(clave, String(p)); };
+export const anotar = (id: string, manos: number, p: number) => subir(`mejor:${id}:${manos}`, mejor(id, manos), p);
+export const anotarLeccion = (id: string, p: number) => subir(`leccion:${id}`, mejorLeccion(id), p);
+export const estrellas = (p: number) => (p >= 95 ? 3 : p >= 80 ? 2 : p >= 50 ? 1 : 0);
+export const dibujoEstrellas = (p: number) => '★'.repeat(estrellas(p)) + '☆'.repeat(3 - estrellas(p));
+
+/** Puntaje de cada paso de la ruta de una canción. */
+export const pasoRuta = (id: string, paso: string) => leer<Record<string, number>>(`ruta:${id}`, {})[paso] ?? -1;
+export function anotarPaso(id: string, paso: string, p: number) {
+  const r = leer<Record<string, number>>(`ruta:${id}`, {});
+  if (p > (r[paso] ?? -1)) localStorage.setItem(`ruta:${id}`, JSON.stringify({ ...r, [paso]: p }));
 }
+
+// ---------- Tiempo de práctica ----------
+
+const dia = (atras = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() - atras);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+const dias = leer<Record<string, number>>('dias', {});
+export function sumarPractica(segundos: number) {
+  dias[dia()] = (dias[dia()] ?? 0) + segundos;
+  localStorage.setItem('dias', JSON.stringify(dias));
+}
+export const minutosHoy = () => Math.floor((dias[dia()] ?? 0) / 60);
+/** Días seguidos con al menos un minuto. Hoy cuenta si ya practicaste. */
+export function rachaDias() {
+  const hubo = (n: number) => (dias[dia(n)] ?? 0) >= 60;
+  let n = hubo(0) ? 0 : 1;
+  const desde = n;
+  while (hubo(n)) n++;
+  return n - desde;
+}
+
+// ---------- Archivos ----------
 
 function pedir<T>(modo: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((bien, mal) => {
@@ -24,5 +76,6 @@ export const importadas = () => pedir<Importada[]>('readonly', s => s.getAll());
 export const importar = (c: Importada) => pedir('readwrite', s => s.put(c));
 export async function quitar(id: string) {
   await pedir('readwrite', s => s.delete(id));
-  localStorage.removeItem(`mejor:${id}`);
+  localStorage.removeItem(`ruta:${id}`);
+  for (const m of [1, 2, 3]) localStorage.removeItem(`mejor:${id}:${m}`);
 }

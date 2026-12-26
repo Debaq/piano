@@ -1,0 +1,174 @@
+import type { Motor } from './wasm/motor.js';
+import { activarAudio, clic, sonar } from './audio';
+import { $, opciones } from './dom';
+import { ajustes, guardarAjustes, sumarPractica } from './guardado';
+import * as microfono from './microfono';
+import { Vista } from './vista';
+
+export const ESPERA = 0, RITMO = 1, ESCUCHA = 2;
+
+export interface Resultado { puntaje: number; aciertos: number; precisas: number; perdidas: number; errores: number; compasDificil: number }
+export interface Sesion {
+  titulo: string; motor: Motor; modo: number; manos: number; velocidad: number;
+  tramo?: [number, number];
+  /** Repite el tramo sin fin. */
+  bucle?: boolean;
+  /** La app toca lo que no practicas. */
+  acompana: boolean;
+  alTerminar(r: Resultado): void;
+  alSalir(): void;
+}
+
+const vista = new Vista($<HTMLCanvasElement>('lienzo'));
+const barra = document.querySelector<HTMLElement>('#avance i')!;
+let s: Sesion | undefined;
+let andando = false;
+let racha = 0;
+let perdidasAntes = 0;
+let posAntes = 0;
+let sinGuardar = 0;
+let pulsos = new Float64Array() as Float64Array;
+let compases = new Float64Array() as Float64Array;
+let vigilia: WakeLockSentinel | undefined;
+
+$('vista').append(opciones('Vista', [{ valor: 'partitura' as const, texto: 'Partitura' }, { valor: 'cascada' as const, texto: 'Cascada' }], ajustes.vista, v => {
+  ajustes.vista = v;
+  guardarAjustes();
+  vista.medir();
+}));
+
+export function practicar(nueva: Sesion) {
+  if (s && s.motor !== nueva.motor) s.motor.free();
+  s = nueva;
+  const m = s.motor;
+  m.ajustar_piano(ajustes.grave, ajustes.agudo);
+  m.quitar_repeticion();
+  m.configurar(s.modo, s.manos);
+  m.poner_velocidad(s.velocidad);
+  m.poner_retraso(microfono.activo() ? microfono.RETRASO : 0);
+  if (s.tramo) s.bucle ? m.repetir(...s.tramo) : m.tramo(...s.tramo);
+  else m.reiniciar();
+  pulsos = m.pulsos();
+  compases = m.compases();
+  const usadas = m.notas().reduce((a, v, i) => (i % 4 === 3 ? a | v : a), 0);
+  const mano = ['', 'derecha', 'izquierda'];
+  const partes = [
+    s.modo === ESCUCHA ? 'Escucha y mira' : s.modo === ESPERA ? 'Paso a paso' : 'A tiempo',
+    s.modo !== ESCUCHA && usadas === 3 && s.manos !== 3 && (s.acompana ? `tú la ${mano[s.manos]}, la app la ${mano[3 - s.manos]}` : `solo la ${mano[s.manos]}`),
+    m.octava() !== 0 && `${Math.abs(m.octava())} octava${Math.abs(m.octava()) > 1 ? 's' : ''} más ${m.octava() > 0 ? 'arriba' : 'abajo'}`,
+    s.tramo && `compases ${s.tramo[0] + 1} a ${s.tramo[1]}`,
+  ];
+  $('titulo').textContent = s.titulo;
+  $('subtitulo').textContent = partes.filter(Boolean).join(' · ');
+  $('app').hidden = true;
+  $('practica').hidden = false;
+  racha = perdidasAntes = 0;
+  posAntes = m.posicion();
+  $('racha').textContent = $('cuenta').textContent = '';
+  vista.cargar(m);
+  mostrarVelocidad();
+  void empezar();
+}
+
+function mostrarVelocidad() {
+  s!.motor.poner_velocidad(s!.velocidad);
+  $('velocidad').textContent = `${Math.round(s!.velocidad * 100)}%`;
+  $('metronomo').setAttribute('aria-pressed', String(ajustes.metronomo));
+}
+
+export function pausar() {
+  andando = false;
+  $('tocar').textContent = 'Seguir';
+  void vigilia?.release();
+  vigilia = undefined;
+  if (sinGuardar) sumarPractica(sinGuardar);
+  sinGuardar = 0;
+}
+
+async function empezar() {
+  activarAudio();
+  andando = true;
+  $('tocar').textContent = 'Pausa';
+  vigilia = await navigator.wakeLock?.request('screen').catch(() => undefined);
+  if (!andando) void vigilia?.release();
+}
+
+/** Muestra de nuevo las secciones y libera la canción. */
+export function cerrarPractica() {
+  pausar();
+  s?.motor.free();
+  s = undefined;
+  $('practica').hidden = true;
+  $('app').hidden = false;
+}
+
+const cambiarVelocidad = (d: number) => { s!.velocidad = Math.min(1.5, Math.max(0.3, Math.round((s!.velocidad + d) * 10) / 10)); mostrarVelocidad(); };
+$('lento').onclick = () => cambiarVelocidad(-0.1);
+$('rapido').onclick = () => cambiarVelocidad(0.1);
+$('metronomo').onclick = () => { ajustes.metronomo = !ajustes.metronomo; guardarAjustes(); mostrarVelocidad(); };
+$('volver').onclick = () => { const salir = s!.alSalir; cerrarPractica(); salir(); };
+$('reiniciar').onclick = () => { s!.motor.reiniciar(); racha = 0; posAntes = s!.motor.posicion(); void empezar(); };
+$('tocar').onclick = () => (andando ? pausar() : void empezar());
+document.addEventListener('visibilitychange', () => { if (document.hidden && s) pausar(); });
+
+/** Nota tocada por el alumno, desde cualquier entrada. */
+export function notaTocada(tono: number) {
+  vista.presionadas.add(tono);
+  if (!s || !andando) return;
+  const r = s.motor.tocar(tono);
+  if (r === 3) return;
+  racha = r ? racha + 1 : 0;
+  vista.destello(tono, r > 0);
+}
+/** Notas que el oído debe buscar ahora. */
+export const porOir = () => (s && andando && s.modo !== ESCUCHA ? s.motor.cercanas() : new Uint8Array());
+export const notaSoltada = (tono: number) => void vista.presionadas.delete(tono);
+export const soltarTodo = () => vista.presionadas.clear();
+export const teclaEn = (x: number, y: number) => vista.teclaEn(x, y);
+
+function marcarPulsos(pos: number) {
+  if (pos < posAntes) posAntes = pos; // volvió al inicio del tramo
+  const inicio = s!.tramo ? compases[s!.tramo[0]] : 0;
+  // En modo a tiempo la cuenta previa suena siempre.
+  if (ajustes.metronomo || (s!.modo === RITMO && pos < inicio)) {
+    const paso = pulsos.length > 1 ? pulsos[1] - pulsos[0] : 0.6;
+    for (let k = -8; k < 0; k++) if (k * paso > posAntes && k * paso <= pos) clic(false);
+    for (const p of pulsos) {
+      if (p > pos) break;
+      if (p > posAntes) clic(compases.some(c => Math.abs(c - p) < 0.01));
+    }
+  }
+  posAntes = pos;
+}
+
+let antes = 0;
+export function cuadro(ahora: number) {
+  const dt = Math.min((ahora - antes) / 1000, 0.1);
+  antes = ahora;
+  requestAnimationFrame(cuadro);
+  if (!s) return;
+  const m = s.motor;
+  if (andando) {
+    m.avanzar(dt);
+    if (s.modo !== ESCUCHA) sinGuardar += dt;
+    const auto = m.sacar_automaticas();
+    if (s.acompana || s.modo === ESCUCHA) for (let i = 0; i < auto.length; i += 2) sonar(auto[i], auto[i + 1], s.modo === ESCUCHA ? 0.7 : 0.5);
+    marcarPulsos(m.posicion());
+    if (m.perdidas() > perdidasAntes) racha = 0;
+    perdidasAntes = m.perdidas();
+    $('racha').textContent = racha >= 5 ? `${racha} seguidas` : '';
+    $('cuenta').textContent = s.modo === ESCUCHA ? '' : `${m.aciertos()} bien, ${m.errores() + m.perdidas()} mal`;
+    if (m.terminado()) {
+      pausar();
+      const errores = [...m.errores_por_compas()];
+      s.alTerminar({
+        puntaje: Math.round(m.puntaje()), aciertos: m.aciertos(), precisas: m.precisas(), perdidas: m.perdidas(), errores: m.errores(),
+        compasDificil: errores.some(Boolean) ? errores.indexOf(Math.max(...errores)) + 1 : 0,
+      });
+      if (!s) return;
+    }
+  }
+  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt });
+  const [a, b] = s.tramo ? [compases[s.tramo[0]], compases[s.tramo[1]]] : [0, compases[compases.length - 1]];
+  barra.style.transform = `scaleX(${Math.min(1, Math.max(0, (m.posicion() - a) / (b - a)))})`;
+}

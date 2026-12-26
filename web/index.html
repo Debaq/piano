@@ -3,59 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#1b1322">
+<meta name="theme-color" content="#f3eff9">
 <link rel="icon" href="./icono.svg">
 <link rel="apple-touch-icon" href="./icono-180.png">
 <title>Piano</title>
 </head>
 <body>
-<main id="inicio">
-  <header>
-    <h1>Piano</h1>
-    <div class="midi"><span id="estado-midi" role="status"></span>
-      <button id="conectar">Conectar piano</button></div>
-  </header>
-  <div id="listas"></div>
-  <footer>
-    <label class="boton">Agregar archivo MIDI<input id="archivo" type="file" accept=".mid,.midi,audio/midi" hidden></label>
-    <label class="casilla"><input id="eco" type="checkbox"> Que la app también suene cuando toco el piano</label>
-  </footer>
-  <p id="aviso" role="alert"></p>
-  <p class="creditos">Clásicos de Mutopia Project, en dominio público. Los demás arreglos son propios.</p>
-</main>
+<div id="app">
+  <nav id="menu" aria-label="Secciones">
+    <img src="./icono.svg" alt="" width="52" height="52">
+    <button data-s="aprender"><svg viewBox="0 0 24 24"><path d="M5 20c0-5 14-4 14-9S9 8 9 4"/><circle cx="5" cy="20" r="1.6"/><circle cx="9" cy="4" r="1.6"/></svg>Aprender</button>
+    <button data-s="canciones"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Canciones</button>
+    <button data-s="ajustes"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 12v7M15 12v7M9 5v7M15 5v7"/></svg>Mi piano</button>
+  </nav>
+  <main id="seccion"></main>
+</div>
 
 <main id="practica" hidden>
-  <nav>
-    <button id="volver" aria-label="Volver a las canciones">‹</button>
-    <strong id="titulo"></strong>
-    <div class="grupo" id="modo" role="group" aria-label="Modo">
-      <button data-v="2">Escuchar</button><button data-v="0">Paso a paso</button><button data-v="1">A tiempo</button>
-    </div>
-    <div class="grupo" id="manos" role="group" aria-label="Manos">
-      <button data-v="2">Izq.</button><button data-v="3">Ambas</button><button data-v="1">Der.</button>
-    </div>
-    <div class="grupo" role="group" aria-label="Velocidad">
+  <header>
+    <button id="volver" class="redondo" aria-label="Volver">‹</button>
+    <div id="titulos"><b id="titulo"></b><small id="subtitulo"></small></div>
+    <div id="vista"></div>
+    <div class="segmentos" role="group" aria-label="Velocidad">
       <button id="lento" aria-label="Más lento">−</button><output id="velocidad"></output><button id="rapido" aria-label="Más rápido">+</button>
     </div>
-    <div class="tramo"><span>Compases</span> <select id="desde" aria-label="Desde el compás"></select>–<select id="hasta" aria-label="Hasta el compás"></select></div>
-    <button id="reiniciar" aria-label="Desde el principio">↺</button>
+    <button id="metronomo" aria-pressed="false">Metrónomo</button>
+    <button id="reiniciar" class="redondo" aria-label="Desde el principio">↺</button>
     <button id="tocar" class="principal">Empezar</button>
-  </nav>
+  </header>
   <div id="avance"><i></i></div>
   <div id="escena"><canvas id="lienzo"></canvas><div id="marcador"><span id="racha"></span><span id="cuenta"></span></div></div>
 </main>
-
-<dialog id="final">
-  <p id="final-titulo"></p>
-  <p id="final-estrellas" aria-hidden="true"></p>
-  <p id="final-puntaje"></p>
-  <p id="final-detalle"></p>
-  <div>
-    <button id="final-tramo"></button>
-    <button id="final-volver">Otras canciones</button>
-    <button id="final-otra" class="principal">Otra vez</button>
-  </div>
-</dialog>
+<dialog id="hoja"></dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

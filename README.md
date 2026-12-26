@@ -1,6 +1,6 @@
 # Piano
 
-PWA para aprender piano con un teclado MIDI. Motor de práctica en Rust (WebAssembly), interfaz en TypeScript.
+PWA para aprender piano, por cable MIDI o por micrófono. Motor de práctica en Rust (WebAssembly), interfaz en TypeScript.
 
     cd web
     npm run dev       # desarrollo
@@ -14,13 +14,23 @@ Tests: `cd motor && cargo test`. Requiere Rust con `wasm32-unknown-unknown` y `w
 Con depuración USB activa: `adb reverse tcp:4173 tcp:4173` y abrir `http://localhost:4173` en Chrome.
 Versión publicada: https://debaq.github.io/piano/ (se instala desde el menú de Chrome).
 
+## Cómo está hecho
+
+- `motor/src/lib.rs`: avanza la canción, espera al alumno y evalúa.
+- `motor/src/cancion.rs`: lee la notación propia y archivos MIDI.
+- `motor/src/analisis.rs`: separa manos, mide dificultad y divide en trozos.
+- `motor/src/oido.rs`: reconoce las notas esperadas por micrófono y se entrena con cada piano.
+- `web/src/`: pantallas, partitura, cascada, sonido y entradas.
+
 ## Agregar canciones
 
-Archivo `.txt` o `.mid` en `web/src/canciones/` y su ficha en `web/src/catalogo.ts`. En los `.txt`:
-`D:` derecha, `I:` izquierda, `C4:2` dos pulsos, `C4+E4` acorde, `-` silencio, `|` fin de compás.
+Archivo `.txt` o `.mid` en `web/src/canciones/` y su ficha en `web/src/catalogo.ts`; el nivel se calcula solo.
+Las lecciones van en `web/src/lecciones/`. En los `.txt`: `D:` derecha, `I:` izquierda, `C4:2` dos pulsos,
+`C4+E4` acorde, `C4@1` dedo, `posD=C4` posición de cinco dedos, `-` silencio, `|` fin de compás.
 
-## Origen de la música
+## Origen de la música y los sonidos
 
-Los `.mid` vienen de [Mutopia Project](https://www.mutopiaproject.org/), todos marcados como dominio público:
-minueto (BWV Anh. 114), preludio (BWV 846), candor y arabesca (Burgmüller Op. 100), gimnopedia (Satie),
-elisa (WoO 59), mozart (KV 331) y claro (Debussy). Los `.txt` son arreglos propios de obras en dominio público.
+- Los `.mid` vienen de [Mutopia Project](https://www.mutopiaproject.org/), todos marcados como dominio público.
+- Los `.txt` son arreglos propios de obras en dominio público.
+- Sonido: [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano), de Alexander Holm, CC BY 3.0 (recortado a mono y 6 s).
+- Signos musicales: subconjunto de Bravura, de Steinberg, SIL OFL 1.1 (`web/src/signos-OFL.txt`).

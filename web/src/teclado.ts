@@ -1,0 +1,84 @@
+export const NOMBRES = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+const BEMOLES = ['Do', 'Re♭', 'Re', 'Mi♭', 'Mi', 'Fa', 'Sol♭', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+export const nombre = (t: number, bemoles = false) => (bemoles ? BEMOLES : NOMBRES)[t % 12];
+export const conOctava = (t: number) => `${NOMBRES[t % 12]}${Math.floor(t / 12) - 1}`;
+export const esNegra = (t: number) => [1, 3, 6, 8, 10].includes(t % 12);
+export const LETRA = `'Bricolage Grotesque Variable', system-ui, sans-serif`;
+export const COLOR = ['', '#e8502f', '#5a55d6'];
+export const TINTA = '#2a1a3e';
+export const BIEN = '#13965c';
+export const MAL = '#c81e4a';
+
+export interface Tecla { x: number; ancho: number; negra: boolean }
+export interface Marca { color: string; dedo?: number }
+
+export function medirTeclas(min: number, max: number, ancho: number) {
+  const teclas = new Map<number, Tecla>();
+  if (esNegra(min)) min--;
+  if (esNegra(max)) max++;
+  let blancas = 0;
+  for (let t = min; t <= max; t++) if (!esNegra(t)) blancas++;
+  const w = ancho / blancas;
+  let i = 0;
+  for (let t = min; t <= max; t++) {
+    if (esNegra(t)) teclas.set(t, { x: i * w - w * 0.3, ancho: w * 0.6, negra: true });
+    else teclas.set(t, { x: i++ * w, ancho: w, negra: false });
+  }
+  return { teclas, blanca: w };
+}
+
+export function dibujarTeclado(
+  c: CanvasRenderingContext2D, teclas: Map<number, Tecla>, arriba: number, alto: number,
+  marcas: Map<number, Marca>, presionadas: Set<number>, nombres: boolean,
+) {
+  const pintar = (t: number, k: Tecla) => {
+    const m = marcas.get(t);
+    const baja = presionadas.has(t);
+    const h = k.negra ? alto * 0.62 : alto - (baja ? 1 : 5);
+    c.fillStyle = m?.color ?? (k.negra ? (baja ? '#5b4a70' : TINTA) : baja ? '#ddd5ea' : '#fff');
+    c.beginPath();
+    c.roundRect(k.x + 1, arriba, k.ancho - 2, h, [0, 0, 8, 8]);
+    c.fill();
+    if (k.negra) {
+      if (!m) {
+        c.fillStyle = '#ffffff1f';
+        c.beginPath();
+        c.roundRect(k.x + k.ancho * 0.2, arriba, k.ancho * 0.6, h * 0.86, [0, 0, 5, 5]);
+        c.fill();
+      }
+    }
+    c.textAlign = 'center';
+    const cx = k.x + k.ancho / 2;
+    if (m?.dedo) {
+      const r = Math.min(k.ancho * 0.42, 17);
+      const cy = arriba + h - r - (k.negra ? 8 : nombres ? 32 : 12);
+      c.fillStyle = '#fff';
+      c.beginPath();
+      c.arc(cx, cy, r, 0, 7);
+      c.fill();
+      c.fillStyle = m.color;
+      c.font = `800 ${r * 1.25}px ${LETRA}`;
+      c.fillText(String(m.dedo), cx, cy + r * 0.44);
+    }
+    if (!k.negra && nombres && (k.ancho > 22 || t % 12 === 0)) {
+      c.fillStyle = m ? '#fff' : '#6d5c82';
+      c.font = `650 ${Math.min(Math.max(k.ancho * 0.32, 10), 16)}px ${LETRA}`;
+      c.fillText(NOMBRES[t % 12], cx, arriba + alto - 15);
+    }
+  };
+  c.fillStyle = '#c9bedb';
+  const ultimo = [...teclas.values()].at(-1)!;
+  c.fillRect(0, arriba, ultimo.x + ultimo.ancho, alto);
+  for (const [t, k] of teclas) if (!k.negra) pintar(t, k);
+  for (const [t, k] of teclas) if (k.negra) pintar(t, k);
+}
+
+/** Ajusta un canvas a su tamaño en pantalla y devuelve su contexto en px CSS. */
+export function ajustarLienzo(l: HTMLCanvasElement) {
+  const dpr = Math.min(devicePixelRatio, 2);
+  l.width = l.clientWidth * dpr;
+  l.height = l.clientHeight * dpr;
+  const c = l.getContext('2d')!;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return c;
+}
