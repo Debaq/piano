@@ -45,6 +45,17 @@ Motor de práctica en Rust (WebAssembly), interfaz en TypeScript con Vite. Requi
 
 Tests: `cd motor && cargo test` y `cd oido && cargo test --release`.
 
+### Pruebas de pantalla
+
+Robots que usan la app como una persona: tocan por MIDI y micrófono simulados, abren las lecciones, juegan y restauran respaldos. Están en `web/pruebas/` y requieren Node 22.13 o más, Chromium y ffmpeg.
+
+    npm run build
+    npm run pruebas                  # todas, unos 12 minutos
+    npm run pruebas juegos lectura   # solo esos archivos
+    node pruebas/app.mjs ruta        # un caso, con los servidores ya andando (puertos 4179 y 4183)
+
+Van de a dos para no llenar la memoria. Capturas y registros quedan en `web/pruebas/salida/`. Si Chromium no está en `/usr/bin/chromium`, se indica con la variable `CHROMIUM`. Los tiempos dependen del equipo: una falla con otra carga encima se repite a solas.
+
 Cada push a `main` corre los tests y publica en GitHub Pages. La versión que se ve en la app es el commit.
 
 Para probar en una tablet Android por USB, con depuración activa: `adb reverse tcp:4173 tcp:4173` y abrir `http://localhost:4173` en Chrome.
@@ -96,7 +107,7 @@ Las lecciones y actividades se anotan en `web/src/camino.ts`: una lección puede
 - Reentrenar el Oído avanzado, si hace falta. Etapas y costos en [docs/plan-reentrenar-oido.md](docs/plan-reentrenar-oido.md).
 
 **Mejoras**
-- Pasar al repositorio las pruebas de pantalla (robots que tocan lecciones, juegos y actividades) y correrlas antes de publicar.
+- Correr las pruebas de pantalla en GitHub antes de publicar; hoy se corren a mano.
 - Más canciones populares libres, en especial intermedias.
 - Mostrar matices, staccato, ligaduras y pedal en las partituras de las lecciones; hoy solo se enseñan en «Signos».
 - Lectura a primera vista con ritmo, sin que la app espere.

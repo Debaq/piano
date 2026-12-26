@@ -9,9 +9,11 @@
     "oido": "cd ../oido && cargo build --target wasm32-unknown-unknown --release --target-dir target && cd ../web && wasm-bindgen --target web --out-dir src/wasm ../oido/target/wasm32-unknown-unknown/release/oido.wasm",
     "dev": "npm run motor && vite",
     "build": "npm run motor && tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "pruebas": "node pruebas/correr.mjs"
   },
   "devDependencies": {
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0"
