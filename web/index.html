@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1b1322">
+<link rel="icon" href="./icono.svg">
+<link rel="apple-touch-icon" href="./icono-180.png">
+<title>Piano</title>
+</head>
+<body>
+<main id="inicio">
+  <header>
+    <h1>Piano</h1>
+    <div class="midi"><span id="estado-midi" role="status"></span>
+      <button id="conectar">Conectar piano</button></div>
+  </header>
+  <div id="listas"></div>
+  <footer>
+    <label class="boton">Agregar archivo MIDI<input id="archivo" type="file" accept=".mid,.midi,audio/midi" hidden></label>
+    <label class="casilla"><input id="eco" type="checkbox"> Que la app también suene cuando toco el piano</label>
+  </footer>
+  <p id="aviso" role="alert"></p>
+  <p class="creditos">Clásicos de Mutopia Project, en dominio público. Los demás arreglos son propios.</p>
+</main>
+
+<main id="practica" hidden>
+  <nav>
+    <button id="volver" aria-label="Volver a las canciones">‹</button>
+    <strong id="titulo"></strong>
+    <div class="grupo" id="modo" role="group" aria-label="Modo">
+      <button data-v="2">Escuchar</button><button data-v="0">Paso a paso</button><button data-v="1">A tiempo</button>
+    </div>
+    <div class="grupo" id="manos" role="group" aria-label="Manos">
+      <button data-v="2">Izq.</button><button data-v="3">Ambas</button><button data-v="1">Der.</button>
+    </div>
+    <div class="grupo" role="group" aria-label="Velocidad">
+      <button id="lento" aria-label="Más lento">−</button><output id="velocidad"></output><button id="rapido" aria-label="Más rápido">+</button>
+    </div>
+    <div class="tramo"><span>Compases</span> <select id="desde" aria-label="Desde el compás"></select>–<select id="hasta" aria-label="Hasta el compás"></select></div>
+    <button id="reiniciar" aria-label="Desde el principio">↺</button>
+    <button id="tocar" class="principal">Empezar</button>
+  </nav>
+  <div id="avance"><i></i></div>
+  <div id="escena"><canvas id="lienzo"></canvas><div id="marcador"><span id="racha"></span><span id="cuenta"></span></div></div>
+</main>
+
+<dialog id="final">
+  <p id="final-titulo"></p>
+  <p id="final-estrellas" aria-hidden="true"></p>
+  <p id="final-puntaje"></p>
+  <p id="final-detalle"></p>
+  <div>
+    <button id="final-tramo"></button>
+    <button id="final-volver">Otras canciones</button>
+    <button id="final-otra" class="principal">Otra vez</button>
+  </div>
+</dialog>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

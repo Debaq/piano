@@ -1,0 +1,455 @@
+//! Motor de práctica: avanza la canción, espera al alumno y evalúa lo que toca.
+
+mod cancion;
+use cancion::{Cancion, Nota};
+use wasm_bindgen::prelude::*;
+
+pub const ESPERA: u8 = 0;
+pub const RITMO: u8 = 1;
+pub const ESCUCHA: u8 = 2;
+
+const PENDIENTE: u8 = 0;
+const ACERTADA: u8 = 1;
+const PERDIDA: u8 = 2;
+const AUTOMATICA: u8 = 3;
+
+// Ventanas en segundos reales; se escalan por la velocidad.
+const ACORDE: f64 = 0.05;
+const ANTICIPO_ESPERA: f64 = 1.0;
+const VENTANA_RITMO: f64 = 0.2;
+const PRECISA: f64 = 0.07;
+const ENTRADA: f64 = 2.0;
+
+#[wasm_bindgen]
+pub struct Motor {
+    cancion: Cancion,
+    estados: Vec<u8>,
+    errores_compas: Vec<u32>,
+    pos: f64,
+    velocidad: f64,
+    modo: u8,
+    manos: u8,
+    tramo: Option<(usize, usize)>,
+    cola_auto: Vec<f64>,
+    esperando: bool,
+    sucio: bool,
+    terminado: bool,
+    aciertos: u32,
+    limpios: u32,
+    precisas: u32,
+    perdidas: u32,
+    errores: u32,
+}
+
+impl Motor {
+    fn nuevo(cancion: Cancion) -> Motor {
+        let mut m = Motor {
+            estados: vec![],
+            errores_compas: vec![],
+            cancion,
+            pos: 0.0,
+            velocidad: 1.0,
+            modo: ESPERA,
+            manos: 3,
+            tramo: None,
+            cola_auto: vec![],
+            esperando: false,
+            sucio: false,
+            terminado: false,
+            aciertos: 0,
+            limpios: 0,
+            precisas: 0,
+            perdidas: 0,
+            errores: 0,
+        };
+        m.reiniciar();
+        m
+    }
+
+    fn limites(&self) -> (f64, f64) {
+        let c = &self.cancion.compases;
+        match self.tramo {
+            Some((a, b)) => (c[a], c[b]),
+            None => (0.0, f64::INFINITY),
+        }
+    }
+
+    fn en_tramo(&self, n: &Nota) -> bool {
+        let (a, b) = self.limites();
+        n.inicio >= a - 1e-6 && n.inicio < b - 1e-6
+    }
+
+    fn practicada(&self, n: &Nota) -> bool {
+        self.modo != ESCUCHA && n.mano & self.manos != 0 && self.en_tramo(n)
+    }
+
+    fn pendientes(&self) -> impl Iterator<Item = (usize, &Nota)> + '_ {
+        self.cancion
+            .notas
+            .iter()
+            .enumerate()
+            .filter(|(i, n)| self.estados[*i] == PENDIENTE && self.practicada(n))
+    }
+
+    /// Próxima nota o acorde que debe tocar el alumno.
+    fn grupo(&self) -> Vec<usize> {
+        let Some(t) = self.pendientes().next().map(|(_, n)| n.inicio) else {
+            return vec![];
+        };
+        self.pendientes().take_while(|(_, n)| n.inicio <= t + ACORDE).map(|(i, _)| i).collect()
+    }
+
+    fn compas_de(&self, t: f64) -> usize {
+        let c = &self.cancion.compases;
+        c.partition_point(|x| *x <= t + 1e-6).saturating_sub(1).min(self.errores_compas.len() - 1)
+    }
+
+    fn rebobinar(&mut self) {
+        self.estados = vec![PENDIENTE; self.cancion.notas.len()];
+        self.pos = self.limites().0 - ENTRADA * self.velocidad;
+        self.esperando = false;
+        self.sucio = false;
+        self.terminado = false;
+        self.cola_auto.clear();
+    }
+
+    fn perder_hasta(&mut self, limite: f64) {
+        let ids: Vec<usize> =
+            self.pendientes().take_while(|(_, n)| n.inicio < limite).map(|(i, _)| i).collect();
+        for i in ids {
+            self.estados[i] = PERDIDA;
+            self.perdidas += 1;
+            let c = self.compas_de(self.cancion.notas[i].inicio);
+            self.errores_compas[c] += 1;
+        }
+    }
+
+    fn fallar(&mut self, t: f64) -> u8 {
+        self.errores += 1;
+        self.sucio = true;
+        let c = self.compas_de(t);
+        self.errores_compas[c] += 1;
+        0
+    }
+}
+
+#[wasm_bindgen]
+impl Motor {
+    pub fn desde_texto(texto: &str) -> Result<Motor, String> {
+        Cancion::desde_texto(texto).map(Motor::nuevo)
+    }
+
+    pub fn desde_midi(bytes: &[u8], anacrusa: f64) -> Result<Motor, String> {
+        Cancion::desde_midi(bytes, anacrusa).map(Motor::nuevo)
+    }
+
+    /// Plano: [tono, inicio, duración, mano] por nota.
+    pub fn notas(&self) -> Vec<f64> {
+        self.cancion.notas.iter().flat_map(|n| [n.tono as f64, n.inicio, n.duracion, n.mano as f64]).collect()
+    }
+
+    pub fn compases(&self) -> Vec<f64> {
+        self.cancion.compases.clone()
+    }
+
+    pub fn estados(&self) -> Vec<u8> {
+        self.estados.clone()
+    }
+
+    pub fn errores_por_compas(&self) -> Vec<u32> {
+        self.errores_compas.clone()
+    }
+
+    /// modo: 0 espera, 1 ritmo, 2 escucha. manos: 1 derecha, 2 izquierda, 3 ambas.
+    pub fn configurar(&mut self, modo: u8, manos: u8) {
+        self.modo = modo;
+        self.manos = manos;
+        self.reiniciar();
+    }
+
+    pub fn poner_velocidad(&mut self, v: f64) {
+        self.velocidad = v.clamp(0.1, 2.0);
+    }
+
+    /// Repite los compases [desde, hasta), contados desde 0.
+    pub fn repetir(&mut self, desde: usize, hasta: usize) {
+        let max = self.cancion.compases.len() - 1;
+        let desde = desde.min(max - 1);
+        self.tramo = Some((desde, hasta.clamp(desde + 1, max)));
+        self.reiniciar();
+    }
+
+    pub fn quitar_repeticion(&mut self) {
+        self.tramo = None;
+        self.reiniciar();
+    }
+
+    pub fn reiniciar(&mut self) {
+        self.errores_compas = vec![0; self.cancion.compases.len() - 1];
+        (self.aciertos, self.limpios, self.precisas, self.perdidas, self.errores) = (0, 0, 0, 0, 0);
+        self.rebobinar();
+    }
+
+    /// Avanza `dt` segundos reales.
+    pub fn avanzar(&mut self, dt: f64) {
+        if self.terminado {
+            return;
+        }
+        let mut sig = self.pos + dt * self.velocidad;
+        self.esperando = false;
+        if self.modo == ESPERA {
+            let proxima = self.pendientes().next().map(|(_, n)| n.inicio);
+            if let Some(t) = proxima {
+                if sig >= t {
+                    sig = t;
+                    self.esperando = true;
+                }
+            }
+        }
+        for i in 0..self.cancion.notas.len() {
+            let n = &self.cancion.notas[i];
+            if n.inicio >= sig {
+                break;
+            }
+            if self.estados[i] == PENDIENTE && self.en_tramo(n) && !self.practicada(n) {
+                self.estados[i] = AUTOMATICA;
+                self.cola_auto.extend([n.tono as f64, n.duracion / self.velocidad]);
+            }
+        }
+        self.pos = sig;
+        if self.modo == RITMO {
+            self.perder_hasta(self.pos - VENTANA_RITMO * self.velocidad);
+        }
+        if self.tramo.is_some() {
+            let fin = self.limites().1;
+            if self.pos >= fin {
+                self.perder_hasta(fin);
+                self.rebobinar();
+            }
+        } else if self.pos > self.cancion.notas.iter().map(|n| n.inicio + n.duracion).fold(0.0, f64::max) + 0.5 {
+            self.terminado = true;
+        }
+    }
+
+    /// Tecla presionada. 0 error, 1 acierto, 2 acierto preciso, 3 no se evalúa.
+    pub fn tocar(&mut self, tono: u8) -> u8 {
+        if self.terminado || self.modo == ESCUCHA {
+            return 3;
+        }
+        if self.modo == ESPERA {
+            let grupo = self.grupo();
+            let Some(&primera) = grupo.first() else { return 3 };
+            let t = self.cancion.notas[primera].inicio;
+            if t - self.pos > ANTICIPO_ESPERA * self.velocidad {
+                return 3;
+            }
+            let Some(&i) = grupo.iter().find(|i| self.cancion.notas[**i].tono == tono) else {
+                return self.fallar(t);
+            };
+            self.estados[i] = ACERTADA;
+            self.aciertos += 1;
+            self.limpios += !self.sucio as u32;
+            if grupo.len() == 1 {
+                self.sucio = false;
+            }
+            return 1;
+        }
+        let ventana = VENTANA_RITMO * self.velocidad;
+        let mejor = self
+            .pendientes()
+            .filter(|(_, n)| n.tono == tono)
+            .map(|(i, n)| (i, (n.inicio - self.pos).abs()))
+            .filter(|(_, d)| *d <= ventana)
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((i, d)) = mejor {
+            self.estados[i] = ACERTADA;
+            self.aciertos += 1;
+            if d <= PRECISA * self.velocidad {
+                self.precisas += 1;
+                return 2;
+            }
+            return 1;
+        }
+        if self.pos < self.limites().0 - ventana {
+            return 3; // compás de entrada
+        }
+        self.fallar(self.pos)
+    }
+
+    /// Tonos que el alumno debe tocar ahora.
+    pub fn esperadas(&self) -> Vec<u8> {
+        self.grupo().into_iter().map(|i| self.cancion.notas[i].tono).collect()
+    }
+
+    /// Notas que debe hacer sonar la app: [tono, duración real] por nota.
+    pub fn sacar_automaticas(&mut self) -> Vec<f64> {
+        std::mem::take(&mut self.cola_auto)
+    }
+
+    pub fn posicion(&self) -> f64 {
+        self.pos
+    }
+    pub fn esperando(&self) -> bool {
+        self.esperando
+    }
+    pub fn terminado(&self) -> bool {
+        self.terminado
+    }
+    pub fn aciertos(&self) -> u32 {
+        self.aciertos
+    }
+    pub fn precisas(&self) -> u32 {
+        self.precisas
+    }
+    pub fn perdidas(&self) -> u32 {
+        self.perdidas
+    }
+    pub fn errores(&self) -> u32 {
+        self.errores
+    }
+
+    /// Porcentaje 0–100. En espera: notas acertadas al primer intento.
+    pub fn puntaje(&self) -> f64 {
+        let (bien, total) = if self.modo == ESPERA {
+            (self.limpios, self.aciertos)
+        } else {
+            (self.aciertos, self.aciertos + self.perdidas + self.errores)
+        };
+        if total == 0 { 0.0 } else { 100.0 * bien as f64 / total as f64 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIMPLE: &str = "bpm=60\nD: C4 D4 E4 F4 | G4:4 |\nI: C3+E3:4 | G3:4 |";
+
+    fn correr(m: &mut Motor, seg: f64) {
+        for _ in 0..(seg * 100.0) as usize {
+            m.avanzar(0.01);
+        }
+    }
+
+    #[test]
+    fn notacion() {
+        let c = Cancion::desde_texto(SIMPLE).unwrap();
+        assert_eq!(c.notas.len(), 8);
+        assert_eq!(c.compases, vec![0.0, 4.0, 8.0]);
+        assert_eq!(c.notas.iter().map(|n| n.tono).collect::<Vec<_>>()[..3], [48, 52, 60]);
+        assert!(Cancion::desde_texto("D: C4 D4 |").is_err());
+        assert!(Cancion::desde_texto("D: H4").is_err());
+    }
+
+    #[test]
+    fn canciones_incluidas_cuadran() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../web/src/canciones");
+        let mut n = 0;
+        for f in std::fs::read_dir(dir).unwrap() {
+            let ruta = f.unwrap().path();
+            let bytes = std::fs::read(&ruta).unwrap();
+            let c = if ruta.extension().unwrap() == "mid" {
+                Cancion::desde_midi(&bytes, 0.0)
+            } else {
+                Cancion::desde_texto(std::str::from_utf8(&bytes).unwrap())
+            }
+            .unwrap_or_else(|e| panic!("{ruta:?}: {e}"));
+            let cuenta = |m| c.notas.iter().filter(|n| n.mano == m).count();
+            println!("{:?} der={} izq={} compases={} dur={:.0}s", ruta.file_name().unwrap(), cuenta(1), cuenta(2), c.compases.len() - 1, c.compases.last().unwrap());
+            n += 1;
+        }
+        assert!(n > 0);
+    }
+
+    #[test]
+    fn une_voces_duplicadas() {
+        let c = Cancion::desde_texto("bpm=60\nD: C4 D4\nI: C4:2").unwrap();
+        assert_eq!(c.notas.len(), 2);
+        assert_eq!(c.notas[0].duracion, 2.0);
+    }
+
+    #[test]
+    fn espera_hasta_la_nota_correcta() {
+        let mut m = Motor::desde_texto(SIMPLE).unwrap();
+        m.configurar(ESPERA, 1);
+        correr(&mut m, 5.0);
+        assert!(m.esperando());
+        assert_eq!(m.posicion(), 0.0);
+        assert_eq!(m.esperadas(), vec![60]);
+        assert_eq!(m.tocar(61), 0);
+        assert_eq!(m.tocar(60), 1);
+        correr(&mut m, 5.0);
+        assert_eq!(m.posicion(), 1.0);
+        assert_eq!(m.sacar_automaticas(), vec![48.0, 4.0, 52.0, 4.0]);
+        for t in [62, 64, 65, 67] {
+            assert_eq!(m.tocar(t), 1);
+            correr(&mut m, 5.0);
+        }
+        assert!(m.terminado());
+        assert_eq!(m.puntaje(), 80.0);
+        assert_eq!(m.errores_por_compas(), vec![1, 0]);
+    }
+
+    #[test]
+    fn acorde_pide_todas_las_notas() {
+        let mut m = Motor::desde_texto(SIMPLE).unwrap();
+        correr(&mut m, 3.0);
+        assert_eq!(m.esperadas(), vec![48, 52, 60]);
+        m.tocar(60);
+        m.tocar(48);
+        correr(&mut m, 1.0);
+        assert_eq!(m.posicion(), 0.0);
+        m.tocar(52);
+        correr(&mut m, 0.5);
+        assert!(m.posicion() > 0.4);
+    }
+
+    #[test]
+    fn ritmo_no_espera() {
+        let mut m = Motor::desde_texto(SIMPLE).unwrap();
+        m.configurar(RITMO, 1);
+        correr(&mut m, 2.0);
+        assert_eq!(m.tocar(60), 2);
+        correr(&mut m, 1.15);
+        assert_eq!(m.tocar(62), 1);
+        correr(&mut m, 9.0);
+        assert!(m.terminado());
+        assert_eq!((m.aciertos(), m.perdidas()), (2, 3));
+        assert_eq!(m.puntaje(), 40.0);
+    }
+
+    #[test]
+    fn repite_el_tramo() {
+        let mut m = Motor::desde_texto(SIMPLE).unwrap();
+        m.configurar(ESPERA, 1);
+        m.repetir(1, 2);
+        for _ in 0..3 {
+            correr(&mut m, 3.0);
+            assert_eq!(m.esperadas(), vec![67]);
+            assert_eq!(m.tocar(67), 1);
+            correr(&mut m, 4.1);
+        }
+        assert!(!m.terminado());
+        assert_eq!(m.aciertos(), 3);
+    }
+
+    #[test]
+    fn lee_midi_con_cambio_de_tempo() {
+        // 480 ticks por negra; 120 bpm, luego 60 bpm desde la segunda negra.
+        let pista: &[u8] = &[
+            0, 0x90, 60, 80, 0x83, 0x60, 0x80, 60, 0, // Do, una negra
+            0, 0xFF, 0x51, 3, 0x0F, 0x42, 0x40, // 60 bpm
+            0, 0x90, 40, 80, 0x83, 0x60, 0x90, 40, 0, // Mi grave
+            0, 0xFF, 0x2F, 0,
+        ];
+        let mut b = b"MThd\0\0\0\x06\0\0\0\x01\x01\xE0MTrk".to_vec();
+        b.extend((pista.len() as u32).to_be_bytes());
+        b.extend(pista);
+        let c = Cancion::desde_midi(&b, 0.0).unwrap();
+        assert_eq!(c.notas[0], Nota { tono: 60, inicio: 0.0, duracion: 0.5, mano: 1 });
+        assert_eq!(c.notas[1], Nota { tono: 40, inicio: 0.5, duracion: 1.0, mano: 2 });
+        assert_eq!(c.compases, vec![0.0, 3.5]);
+        assert_eq!(Cancion::desde_midi(&b, 1.0).unwrap().compases, vec![0.0, 0.5, 4.5]);
+        assert!(Cancion::desde_midi(b"basura", 0.0).is_err());
+    }
+}

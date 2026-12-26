@@ -1,0 +1,217 @@
+//! Canciones: desde notación de texto propia o desde archivos MIDI.
+
+use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
+use std::collections::HashMap;
+
+pub const DERECHA: u8 = 1;
+pub const IZQUIERDA: u8 = 2;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Nota {
+    pub tono: u8,
+    /// Segundos a velocidad original.
+    pub inicio: f64,
+    pub duracion: f64,
+    pub mano: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct Cancion {
+    pub notas: Vec<Nota>,
+    /// Inicio de cada compás, más el final del último.
+    pub compases: Vec<f64>,
+}
+
+impl Cancion {
+    fn nueva(mut notas: Vec<Nota>, compases: Vec<f64>) -> Result<Self, String> {
+        if notas.is_empty() {
+            return Err("La canción no tiene notas".into());
+        }
+        notas.sort_by(|a, b| a.inicio.total_cmp(&b.inicio).then(a.tono.cmp(&b.tono)));
+        // Dos voces en la misma tecla a la vez: es una sola pulsación.
+        let mut unicas: Vec<Nota> = Vec::with_capacity(notas.len());
+        for n in notas {
+            match unicas.iter_mut().rev().take_while(|u| n.inicio - u.inicio < 0.01).find(|u| u.tono == n.tono) {
+                Some(u) => u.duracion = u.duracion.max(n.duracion),
+                None => unicas.push(n),
+            }
+        }
+        Ok(Cancion { notas: unicas, compases })
+    }
+
+    /// Formato: `bpm=90`, `pulsos=4`, y líneas `D:` / `I:` con notas.
+    /// `C4` dura un pulso, `C4:2` dos, `C4+E4` es acorde, `-` silencio, `|` cierra compás.
+    pub fn desde_texto(texto: &str) -> Result<Self, String> {
+        let (mut bpm, mut pulsos) = (90.0, 4.0);
+        let mut avance = [0.0f64; 3];
+        let mut notas = Vec::new();
+        for linea in texto.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if let Some((clave, valor)) = linea.split_once('=') {
+                let valor: f64 = valor.trim().parse().map_err(|_| format!("Valor inválido: {linea}"))?;
+                if valor <= 0.0 {
+                    return Err(format!("Valor inválido: {linea}"));
+                }
+                match clave.trim() {
+                    "bpm" => bpm = valor,
+                    "pulsos" => pulsos = valor,
+                    _ => return Err(format!("Clave desconocida: {clave}")),
+                }
+                continue;
+            }
+            let (mano, resto) = match linea.split_at_checked(2) {
+                Some(("D:", r)) => (DERECHA, r),
+                Some(("I:", r)) => (IZQUIERDA, r),
+                _ => return Err(format!("Línea desconocida: {linea}")),
+            };
+            let pos = &mut avance[mano as usize];
+            for ficha in resto.split_whitespace() {
+                if ficha == "|" {
+                    let c = *pos / pulsos;
+                    if (c - c.round()).abs() > 1e-6 {
+                        return Err(format!("Compás descuadrado en el pulso {pos}: {linea}"));
+                    }
+                    continue;
+                }
+                let (tonos, dur) = match ficha.split_once(':') {
+                    Some((t, d)) => (t, d.parse::<f64>().map_err(|_| format!("Duración inválida: {ficha}"))?),
+                    None => (ficha, 1.0),
+                };
+                if tonos != "-" {
+                    for t in tonos.split('+') {
+                        notas.push(Nota {
+                            tono: tono(t)?,
+                            inicio: *pos * 60.0 / bpm,
+                            duracion: dur * 60.0 / bpm,
+                            mano,
+                        });
+                    }
+                }
+                *pos += dur;
+            }
+        }
+        let total = (avance[1].max(avance[2]) / pulsos).ceil() as usize;
+        let compases = (0..=total).map(|c| c as f64 * pulsos * 60.0 / bpm).collect();
+        Cancion::nueva(notas, compases)
+    }
+
+    /// `anacrusa`: negras antes del primer compás completo.
+    pub fn desde_midi(bytes: &[u8], anacrusa: f64) -> Result<Self, String> {
+        let smf = Smf::parse(bytes).map_err(|e| format!("MIDI inválido: {e}"))?;
+        let mut tempos: Vec<(u64, f64)> = vec![(0, 500_000.0)];
+        let mut cifras: Vec<(u64, f64)> = vec![(0, 4.0)]; // negras por compás
+        let mut pistas: Vec<Vec<(u8, u64, u64)>> = Vec::new();
+        let mut fin = 0u64;
+
+        for pista in &smf.tracks {
+            let mut t = 0u64;
+            let mut abiertas: HashMap<(u8, u8), Vec<u64>> = HashMap::new();
+            let mut notas = Vec::new();
+            for ev in pista {
+                t += ev.delta.as_int() as u64;
+                match ev.kind {
+                    TrackEventKind::Meta(MetaMessage::Tempo(us)) => tempos.push((t, us.as_int() as f64)),
+                    TrackEventKind::Meta(MetaMessage::TimeSignature(n, d, _, _)) if n > 0 => {
+                        cifras.push((t, n as f64 * 4.0 / 2f64.powi(d as i32)))
+                    }
+                    TrackEventKind::Midi { channel, message } if channel.as_int() != 9 => {
+                        let (tecla, enciende) = match message {
+                            MidiMessage::NoteOn { key, vel } => (key.as_int(), vel.as_int() > 0),
+                            MidiMessage::NoteOff { key, .. } => (key.as_int(), false),
+                            _ => continue,
+                        };
+                        let pila = abiertas.entry((channel.as_int(), tecla)).or_default();
+                        if enciende {
+                            pila.push(t);
+                        } else if !pila.is_empty() {
+                            notas.push((tecla, pila.remove(0), t));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for ((_, tecla), pila) in abiertas {
+                notas.extend(pila.into_iter().map(|ini| (tecla, ini, t)));
+            }
+            fin = fin.max(notas.iter().map(|n| n.2).max().unwrap_or(0));
+            if !notas.is_empty() {
+                pistas.push(notas);
+            }
+        }
+
+        tempos.sort_by_key(|x| x.0);
+        cifras.sort_by_key(|x| x.0);
+        let (tpq, fijo) = match smf.header.timing {
+            Timing::Metrical(n) => (n.as_int().max(1) as f64, None),
+            Timing::Timecode(fps, sub) => {
+                let por_seg = fps.as_f32() as f64 * sub.max(1) as f64;
+                (por_seg / 2.0, Some(por_seg)) // compases a 120 bpm nominales
+            }
+        };
+        let segundos = |tick: f64| -> f64 {
+            if let Some(por_seg) = fijo {
+                return tick / por_seg;
+            }
+            let mut s = 0.0;
+            for (i, &(ini, us)) in tempos.iter().enumerate() {
+                if ini as f64 >= tick {
+                    break;
+                }
+                let hasta = tempos.get(i + 1).map_or(tick, |x| (x.0 as f64).min(tick));
+                s += (hasta - ini as f64) * us / 1e6 / tpq;
+            }
+            s
+        };
+
+        // Dos o más pistas: la más aguda es la derecha. Una sola: se divide en el Do central.
+        let media = |p: &Vec<(u8, u64, u64)>| p.iter().map(|n| n.0 as f64).sum::<f64>() / p.len() as f64;
+        let aguda = (0..pistas.len()).max_by(|&a, &b| media(&pistas[a]).total_cmp(&media(&pistas[b])));
+        let mut notas = Vec::new();
+        for (i, p) in pistas.iter().enumerate() {
+            for &(tono, ini, f) in p {
+                let derecha = if pistas.len() > 1 { Some(i) == aguda } else { tono >= 60 };
+                let inicio = segundos(ini as f64);
+                notas.push(Nota {
+                    tono,
+                    inicio,
+                    duracion: (segundos(f as f64) - inicio).max(0.05),
+                    mano: if derecha { DERECHA } else { IZQUIERDA },
+                });
+            }
+        }
+
+        let mut compases = vec![0.0];
+        let mut tick = anacrusa * tpq;
+        if tick > 0.0 {
+            compases.push(segundos(tick));
+        }
+        while tick < fin as f64 {
+            let negras = cifras.iter().rev().find(|c| c.0 as f64 <= tick + 0.5).map_or(4.0, |c| c.1);
+            tick += (negras * tpq).max(1.0);
+            compases.push(segundos(tick));
+        }
+        Cancion::nueva(notas, compases)
+    }
+}
+
+fn tono(s: &str) -> Result<u8, String> {
+    let malo = || format!("Nota inválida: {s}");
+    let mut letras = s.chars();
+    let base = match letras.next().ok_or_else(malo)? {
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => return Err(malo()),
+    };
+    let resto = letras.as_str();
+    let (alt, octava) = match resto.chars().next() {
+        Some('#') => (1, &resto[1..]),
+        Some('b') => (-1, &resto[1..]),
+        _ => (0, resto),
+    };
+    let octava: i32 = octava.parse().map_err(|_| malo())?;
+    u8::try_from((octava + 1) * 12 + base + alt).ok().filter(|t| *t < 128).ok_or_else(malo)
+}
