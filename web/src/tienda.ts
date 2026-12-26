@@ -1,5 +1,7 @@
 // Lo que se gana y se gasta: teclas blancas y negras, colecciones por piezas, tienda y Gramola.
 // Lo ganado se calcula del avance; solo se guarda lo comprado, lo sacado y lo que se lleva puesto.
+import { puesta } from './apariencia';
+import { ponerTimbre } from './audio';
 import { LECCIONES, guiaDe } from './camino';
 import { CATALOGO, type Pieza } from './catalogo';
 import type { Traje } from './coleccion';
@@ -28,8 +30,8 @@ export const completa = (c: Coleccion) => piezasDe(c) >= c.piezas.length;
 
 // ---------- Tienda ----------
 
-export type Tipo = 'avatar' | 'marco' | 'teclas' | 'confeti';
-export interface Articulo { id: string; tipo: Tipo; nombre: string; precio: number; negras?: boolean; quien?: Quien; colores?: [string, string]; signos?: string[] }
+export type Tipo = 'avatar' | 'marco' | 'piel' | 'efecto' | 'fondo' | 'sonido' | 'teclas' | 'confeti';
+export interface Articulo { id: string; tipo: Tipo; nombre: string; precio: number; negras?: boolean; /** Solo sale en la Gramola. */ rareza?: 'epica' | 'legendaria'; quien?: Quien; colores?: [string, string]; signos?: string[] }
 const PRECIO: Record<Quien, number> = { tempo: 60, clavelina: 60, grave: 60, ocho: 80, coral: 80, eco: 80, trebol: 80, bemol: 100, pausa: 100, legato: 100, presta: 100, sincopa: 120, cola: 120, memo: 120, chispa: 120 };
 export const TIENDA: Articulo[] = [
   ...QUIENES.map((q): Articulo => ({ id: `avatar-${q}`, tipo: 'avatar', nombre: ELENCO[q].nombre, precio: PRECIO[q], quien: q })),
@@ -39,6 +41,28 @@ export const TIENDA: Articulo[] = [
   { id: 'marco-vinilo', tipo: 'marco', nombre: 'Vinilo', precio: 120 },
   { id: 'marco-arcoiris', tipo: 'marco', nombre: 'Arcoíris', precio: 4, negras: true },
   { id: 'marco-oro', tipo: 'marco', nombre: 'Oro', precio: 8, negras: true },
+  { id: 'piel-madera', tipo: 'piel', nombre: 'Madera', precio: 120 },
+  { id: 'piel-marmol', tipo: 'piel', nombre: 'Mármol', precio: 150 },
+  { id: 'piel-caramelo', tipo: 'piel', nombre: 'Caramelo', precio: 150 },
+  { id: 'piel-neon', tipo: 'piel', nombre: 'Neón nocturno', precio: 8, negras: true },
+  { id: 'piel-galaxia', tipo: 'piel', nombre: 'Galaxia', precio: 0, rareza: 'epica' },
+  { id: 'piel-oro', tipo: 'piel', nombre: 'Oro macizo', precio: 0, rareza: 'legendaria' },
+  { id: 'efecto-notas', tipo: 'efecto', nombre: 'Notas que saltan', precio: 90 },
+  { id: 'efecto-burbujas', tipo: 'efecto', nombre: 'Burbujas', precio: 90 },
+  { id: 'efecto-petalos', tipo: 'efecto', nombre: 'Pétalos', precio: 120 },
+  { id: 'efecto-ondas', tipo: 'efecto', nombre: 'Ondas de agua', precio: 5, negras: true },
+  { id: 'efecto-fuego', tipo: 'efecto', nombre: 'Fuego', precio: 0, rareza: 'epica' },
+  { id: 'efecto-rayos', tipo: 'efecto', nombre: 'Rayos', precio: 0, rareza: 'legendaria' },
+  { id: 'fondo-atardecer', tipo: 'fondo', nombre: 'Atardecer', precio: 100 },
+  { id: 'fondo-bosque', tipo: 'fondo', nombre: 'Bosque', precio: 100 },
+  { id: 'fondo-mar', tipo: 'fondo', nombre: 'Fondo del mar', precio: 140 },
+  { id: 'fondo-noche', tipo: 'fondo', nombre: 'Noche estrellada', precio: 6, negras: true },
+  { id: 'fondo-escenario', tipo: 'fondo', nombre: 'Escenario', precio: 0, rareza: 'epica' },
+  { id: 'sonido-caja', tipo: 'sonido', nombre: 'Caja de música', precio: 120 },
+  { id: 'sonido-electrico', tipo: 'sonido', nombre: 'Piano eléctrico', precio: 150 },
+  { id: 'sonido-8bits', tipo: 'sonido', nombre: '8 bits', precio: 120 },
+  { id: 'sonido-organo', tipo: 'sonido', nombre: 'Órgano', precio: 6, negras: true },
+  { id: 'sonido-campanas', tipo: 'sonido', nombre: 'Campanas', precio: 0, rareza: 'epica' },
   // Mano derecha y mano izquierda. Lejos del verde y del rojo de acierto y error.
   { id: 'teclas-mar', tipo: 'teclas', nombre: 'Mar', precio: 100, colores: ['#0d86b0', '#3a3f8f'] },
   { id: 'teclas-dulce', tipo: 'teclas', nombre: 'Algodón de azúcar', precio: 100, colores: ['#cf4fa8', '#4b83dc'] },
@@ -57,19 +81,20 @@ export type Rareza = 'comun' | 'rara' | 'epica' | 'legendaria';
 export const RAREZAS: Record<Rareza, { nombre: string; traje: Traje; trae: string; color: string; blanco: number; negro: number }> = {
   comun: { nombre: 'Común', traje: 'fiesta', trae: 'Canciones y elenco de fiesta', color: '#2f9e7c', blanco: 60, negro: 0 },
   rara: { nombre: 'Rara', traje: 'lentes', trae: 'Canciones difíciles y elenco con lentes', color: '#2f7fd6', blanco: 27, negro: 68 },
-  epica: { nombre: 'Épica', traje: 'audifonos', trae: 'Compositores y elenco con audífonos', color: '#8a4bd6', blanco: 10, negro: 25 },
-  legendaria: { nombre: 'Legendaria', traje: 'corona', trae: 'Beethoven, Mozart, Bach, Chopin y elenco con corona', color: '#d99400', blanco: 3, negro: 7 },
+  epica: { nombre: 'Épica', traje: 'audifonos', trae: 'Compositores, elenco con audífonos, Galaxia, Fuego, Escenario y Campanas', color: '#8a4bd6', blanco: 10, negro: 25 },
+  legendaria: { nombre: 'Legendaria', traje: 'corona', trae: 'Beethoven, Mozart, Bach, Chopin, elenco con corona, teclado de oro y Rayos', color: '#d99400', blanco: 3, negro: 7 },
 };
 const APODO: Record<string, string> = { fiesta: 'de fiesta', lentes: 'con estilo', audifonos: 'con audífonos', corona: 'con corona' };
 /** Lo que cae de la Gramola: una figurita, que sirve de avatar, o una canción que estaba cerrada. */
-export interface Premio extends Avatar { rareza: Rareza; cancion?: Pieza }
+export interface Premio extends Avatar { rareza: Rareza; cancion?: Pieza; articulo?: Articulo }
 export const FIGURITAS: Premio[] = [...Object.entries(COMPOSITORES).map(([k, c]): Premio => ({ id: `compositor-${k}`, nombre: c.nombre, compositor: k, rareza: c.grande ? 'legendaria' : 'epica' })), ...(Object.keys(RAREZAS) as Rareza[]).flatMap(rareza => QUIENES.map(quien => ({
   id: `${RAREZAS[rareza].traje}-${quien}`, nombre: `${ELENCO[quien].nombre} ${APODO[RAREZAS[rareza].traje]}`, quien, traje: RAREZAS[rareza].traje, rareza,
 })))];
 /** Las canciones cerradas: la mitad fácil del catálogo es común; la otra, rara. */
 const canciones = () => CATALOGO.flatMap((p, i): Premio[] => (abierta(p.id) ? [] : [{ id: `cancion-${p.id}`, nombre: p.nombre, cancion: p, rareza: i < CATALOGO.length / 2 ? 'comun' : 'rara' }]));
+const DE_GRAMOLA = TIENDA.flatMap((a): Premio[] => (a.rareza ? [{ id: a.id, nombre: a.nombre, rareza: a.rareza, articulo: a }] : []));
 /** Lo que queda por salir de una rareza, por familias: cada familia tiene la misma opción. */
-const quedan = (r: Rareza) => [FIGURITAS.filter(f => f.traje), FIGURITAS.filter(f => f.compositor), canciones()].map(x => x.filter(p => p.rareza === r && !sacada(p.id))).filter(x => x.length);
+const quedan = (r: Rareza) => [FIGURITAS.filter(f => f.traje), FIGURITAS.filter(f => f.compositor), canciones(), DE_GRAMOLA].map(x => x.filter(p => p.rareza === r && !sacada(p.id))).filter(x => x.length);
 export const GIRO = { blanco: 25, negro: 3 };
 /** A los diez giros sin épica o legendaria, la siguiente lo es. */
 export const SEGURO = 10;
@@ -93,9 +118,9 @@ export function saldo() {
 }
 export const alcanza = (precio: number, negras = false) => saldo()[negras ? 'negras' : 'blancas'] >= precio;
 
-export const tiene = (a: Articulo) => compras.has(a.id);
+export const tiene = (a: Articulo) => compras.has(a.id) || sacada(a.id);
 export function comprar(a: Articulo) {
-  if (tiene(a) || !alcanza(a.precio, a.negras)) return false;
+  if (a.rareza || tiene(a) || !alcanza(a.precio, a.negras)) return false;
   compras.add(a.id);
   guardar('compras', [...compras]);
   return true;
@@ -145,9 +170,13 @@ export function poner(tipo: Tipo, id?: string) {
   pintarTeclas();
 }
 const DE_FABRICA = [COLOR[1], COLOR[2]];
-/** Colores de cada mano en la partitura, la cascada y el teclado. */
+/** Pone en la práctica lo elegido: colores de cada mano, piel, efecto, fondo y sonido. */
 export function pintarTeclas() {
   [COLOR[1], COLOR[2]] = TIENDA.find(a => a.id === puesto.teclas)?.colores ?? DE_FABRICA;
+  // Solo lo que de verdad tiene.
+  const mio = (tipo: Tipo) => TIENDA.find(a => a.id === puesto[tipo] && tiene(a))?.id;
+  Object.assign(puesta, { piel: mio('piel'), efecto: mio('efecto'), fondo: mio('fondo') });
+  ponerTimbre(mio('sonido'));
 }
 export const signosConfeti = () => TIENDA.find(a => a.id === puesto.confeti)?.signos;
 

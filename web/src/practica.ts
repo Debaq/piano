@@ -187,7 +187,7 @@ export function notaTocada(tono: number) {
     void e.offsetWidth; // reinicia la animación
     e.classList.add('salta');
   }
-  vista.destello(tono, r > 0);
+  vista.destello(tono, r > 0, racha);
 }
 /** Notas que el oído debe buscar ahora. */
 export const porOir = () => (s && andando && s.modo !== ESCUCHA ? s.motor.cercanas() : new Uint8Array());

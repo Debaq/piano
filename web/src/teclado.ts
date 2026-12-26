@@ -1,3 +1,4 @@
+import { PIELES, pielDe } from './apariencia';
 import { ajustes } from './guardado';
 
 const NOMBRES = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
@@ -38,18 +39,30 @@ export function medirTeclas(min: number, max: number, ancho: number) {
   return { teclas, blanca: w };
 }
 
+/** El teclado en reposo de las pieles con dibujo: se pinta una vez y después solo cambian las teclas tocadas. */
+const reposo = new WeakMap<HTMLCanvasElement, { clave: string; copia: HTMLCanvasElement }>();
 export function dibujarTeclado(
   c: CanvasRenderingContext2D, teclas: Map<number, Tecla>, arriba: number, alto: number,
-  marcas: Map<number, Marca>, presionadas: Set<number>, nombres: boolean,
+  marcas: Map<number, Marca>, presionadas: Set<number>, nombres: boolean, piel = pielDe(), directo = false,
 ) {
   const pintar = (t: number, k: Tecla) => {
     const m = marcas.get(t);
     const baja = presionadas.has(t);
     const h = k.negra ? alto * 0.62 : alto - (baja ? 1 : 5);
-    c.fillStyle = m?.color ?? (k.negra ? (baja ? '#5b4a70' : TINTA) : baja ? '#ddd5ea' : '#fff');
+    c.fillStyle = m?.color ?? (k.negra ? (baja ? piel.negraBaja : piel.negra) : baja ? piel.blancaBaja : piel.blanca);
     c.beginPath();
     c.roundRect(k.x + 1, arriba, k.ancho - 2, h, [0, 0, 8, 8]);
     c.fill();
+    if (!m && piel.deco) {
+      c.save();
+      c.clip();
+      piel.deco(c, k.x + 1, arriba, k.ancho - 2, h, k.negra, t);
+      c.restore();
+    } else if (m && piel.oscura) {
+      c.strokeStyle = '#ffffffb0';
+      c.lineWidth = 2;
+      c.stroke();
+    }
     if (k.negra) {
       // Cara de arriba más clara y canto: se ve el relieve
       const canto = baja ? 0.93 : 0.86;
@@ -84,17 +97,43 @@ export function dibujarTeclado(
       c.fillText(String(m.dedo), cx, cy + r * 0.44);
     }
     if (!k.negra && nombres && (k.ancho > 22 || t % 12 === 0)) {
-      c.fillStyle = m ? '#fff' : '#6d5c82';
+      c.fillStyle = m ? '#fff' : piel.letra;
       c.font = `650 ${Math.min(Math.max(k.ancho * 0.32, 10), 16)}px ${LETRA}`;
       c.fillText(nombre(t), cx, arriba + alto - 15);
     }
   };
-  c.fillStyle = '#c9bedb';
   const ultimo = [...teclas.values()].at(-1)!;
-  c.fillRect(0, arriba, ultimo.x + ultimo.ancho, alto);
-  for (const [t, k] of teclas) if (!k.negra) pintar(t, k);
-  for (const [t, k] of teclas) if (k.negra) pintar(t, k);
+  const ancho = ultimo.x + ultimo.ancho;
+  const todo = () => {
+    c.fillStyle = piel.hueco;
+    c.fillRect(0, arriba, ancho, alto);
+    for (const [t, k] of teclas) if (!k.negra) pintar(t, k);
+    for (const [t, k] of teclas) if (k.negra) pintar(t, k);
+  };
+  if (!piel.deco || directo) return todo();
+  const dpr = c.getTransform().a;
+  const clave = [Object.keys(PIELES).find(p => PIELES[p] === piel), ancho, arriba, alto, dpr, nombres, ajustes.cifrado, ...[...teclas.keys()].slice(0, 1), teclas.size].join();
+  let r = reposo.get(c.canvas);
+  if (r?.clave !== clave) {
+    const copia = document.createElement('canvas');
+    copia.width = Math.ceil(ancho * dpr);
+    copia.height = Math.ceil(alto * dpr);
+    const otro = copia.getContext('2d')!;
+    otro.setTransform(dpr, 0, 0, dpr, 0, 0);
+    dibujarTeclado(otro, teclas, 0, alto, NADA, NINGUNA, nombres, piel, true);
+    reposo.set(c.canvas, r = { clave, copia });
+  }
+  c.drawImage(r.copia, 0, arriba, r.copia.width / dpr, r.copia.height / dpr);
+  const cambia = (t: number) => marcas.has(t) || presionadas.has(t);
+  const blancas = [...teclas].filter(([t, k]) => !k.negra && cambia(t));
+  c.fillStyle = piel.hueco;
+  for (const [, k] of blancas) c.fillRect(k.x, arriba, k.ancho, alto);
+  for (const [t, k] of blancas) pintar(t, k);
+  // Las negras vecinas van encima de la blanca que cambió.
+  for (const [t, k] of teclas) if (k.negra && (cambia(t) || cambia(t - 1) || cambia(t + 1))) pintar(t, k);
 }
+
+const NADA = new Map<number, Marca>(), NINGUNA = new Set<number>();
 
 /** Ajusta un canvas a su tamaño en pantalla y devuelve su contexto en px CSS. */
 export function ajustarLienzo(l: HTMLCanvasElement) {

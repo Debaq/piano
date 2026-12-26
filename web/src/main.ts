@@ -14,7 +14,7 @@ import { COLORES_CONFETI, cara, elegirAvatar, fichaSaldo, filasGanadas, panelCol
 import { ELENCO, QUIENES, callarVoz, frase, hablar, puedeHablar, type Animo, type Linea, type Quien } from './elenco';
 import {
   PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
-  guardar, leer, mejor, mejorLeccion, minutosHoy, diasSinTocar, hoy, pasoRuta, quitar, rachaDias, apuntar,
+  guardar, leer, mejor, mejorLeccion, minutosHoy, diasSinTocar, hoy, pasoRuta, quitar, rachaDias, COMODIN_CADA, COMODINES_MAX, apuntar,
   borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Importada, type Usuario,
 } from './guardado';
 import * as microfono from './microfono';
@@ -215,13 +215,27 @@ function estadoMidi() {
 
 // ---------- Aprender ----------
 
+const contar = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+/** Racha de días con sus comodines. Si se cortó, queda a la vista la mejor. */
+function fichaRacha() {
+  const r = rachaDias();
+  if (!r.mejor) return false;
+  const texto = r.dias ? contar(r.dias, 'día seguido', 'días seguidos') : `Tu mejor racha: ${contar(r.mejor, 'día', 'días')}`;
+  return h('button', { class: 'dato', id: 'racha-dias', onclick: () => mostrarHoja('racha', h('h2', {}, texto),
+    r.usados > 0 && h('p', { class: 'texto' }, r.usados === 1 ? 'Un comodín cubrió el día que no tocaste.' : `${r.usados} comodines cubrieron los días que no tocaste.`),
+    h('p', { class: 'texto' }, `Tienes ${contar(r.comodines, 'comodín', 'comodines')}. Cada uno cubre solo un día sin tocar, y puedes guardar ${COMODINES_MAX}.`),
+    r.comodines < COMODINES_MAX && h('p', { class: 'texto' }, `El próximo llega ${r.faltan === 1 ? 'con 1 día más' : `con ${r.faltan} días más`} de práctica (uno cada ${COMODIN_CADA}).`),
+    r.dias > 0 && r.mejor > r.dias && h('p', { class: 'texto' }, `Tu mejor racha: ${contar(r.mejor, 'día', 'días')}.`),
+    h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => hoja.close() }, 'Entendido'))) },
+  texto, r.comodines > 0 && h('span', { class: 'comodines', role: 'img', 'aria-label': contar(r.comodines, 'comodín', 'comodines') }, ...Array.from({ length: r.comodines }, () => h('i', {}))));
+}
+
 function aprender() {
   const actual = siguienteLeccion();
-  const racha = rachaDias();
   const minutos = minutosHoy();
   return [
     h('div', { class: 'cabecera' }, h('h1', {}, usuario.nombre ? `Hola, ${usuario.nombre}` : 'Aprender'), h('div', { class: 'fichas' },
-      fichaEstrellas(), racha > 0 && h('span', { class: 'dato' }, racha === 1 ? '1 día' : `${racha} días seguidos`),
+      fichaEstrellas(), fichaRacha(),
       h('span', { class: 'dato' }, `Hoy ${minutos} de ${ajustes.meta} min`,
         h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
       estadoMidi())),

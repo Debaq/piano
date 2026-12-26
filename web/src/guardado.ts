@@ -141,13 +141,30 @@ export const diasPracticados = () => Object.values(dias).filter(s => s >= 60).le
 /** Días en que cumpliste la meta. Cada uno vale una estrella. */
 export const metasCumplidas = () => metas.length;
 export const minutosHoy = () => Math.floor((dias[dia()] ?? 0) / 60);
-/** Días seguidos con al menos un minuto. Hoy cuenta si ya practicaste. */
+export const COMODIN_CADA = 5, COMODINES_MAX = 2;
+/**
+ * Días seguidos con al menos un minuto; hoy cuenta si ya practicaste.
+ * Cada cinco días de práctica se gana un comodín, que cubre solo un día sin tocar.
+ * Una ausencia más larga que los comodines corta la racha, pero no los gasta.
+ */
 export function rachaDias() {
-  const hubo = (n: number) => (dias[dia(n)] ?? 0) >= 60;
-  let n = hubo(0) ? 0 : 1;
-  const desde = n;
-  while (hubo(n)) n++;
-  return n - desde;
+  const r = { dias: 0, mejor: 0, comodines: 0, faltan: COMODIN_CADA, usados: 0 };
+  const con = Object.keys(dias).filter(k => dias[k] >= 60);
+  if (!con.length) return r;
+  const primero = Math.min(...con.map(k => { const [a, m, d] = k.split('-').map(Number); return new Date(a, m - 1, d, 12).getTime(); }));
+  let hueco = 0;
+  for (let n = Math.max(0, Math.round((new Date().setHours(12, 0, 0, 0) - primero) / 864e5)); n >= 0; n--) {
+    if ((dias[dia(n)] ?? 0) < 60) { if (n) hueco++; continue; }
+    if (hueco > r.comodines) r.dias = 0;
+    else r.comodines -= hueco;
+    hueco = 0;
+    r.mejor = Math.max(r.mejor, ++r.dias);
+    if (!--r.faltan) { r.faltan = COMODIN_CADA; r.comodines = Math.min(COMODINES_MAX, r.comodines + 1); }
+  }
+  // Los días sin tocar hasta ayer: si alcanzan los comodines, la racha sigue viva.
+  if (hueco > r.comodines) r.dias = 0;
+  else { r.comodines -= hueco; r.usados = hueco; }
+  return r;
 }
 
 // ---------- Archivos ----------

@@ -107,7 +107,7 @@ function juntar(clave: string, a: unknown, b: unknown): unknown {
       const sacadas = union(x.sacadas, y.sacadas);
       return { sacadas, negros: Math.min(sacadas.length, Math.max(0, numero(x.negros, 999, 0), numero(y.negros, 999, 0))), seguidas: Math.max(0, numero(x.seguidas, 9, 0), numero(y.seguidas, 9, 0)) };
     }
-    case 'puesto': return a ?? Object.fromEntries(Object.entries(objeto(b)).filter(([k, v]) => ['avatar', 'marco', 'teclas', 'confeti'].includes(k) && typeof v === 'string' && /^[a-z-]{3,40}$/.test(v)));
+    case 'puesto': return a ?? Object.fromEntries(Object.entries(objeto(b)).filter(([k, v]) => ['avatar', 'marco', 'teclas', 'confeti', 'piel', 'efecto', 'fondo', 'sonido'].includes(k) && typeof v === 'string' && /^[a-z0-9-]{3,40}$/.test(v)));
     // Lo elegido en este aparato manda; en una persona nueva, lo que traía.
     case 'ajustes': return a ?? Object.fromEntries(Object.entries(objeto(b)).filter(([k, v]) => k in ajustes && !(k in soloEquipo(ajustes)) && typeof v === typeof ajustes[k as keyof typeof ajustes]
       && (k !== 'nivel' || ['', 'cero', 'algo', 'lee'].includes(v as string)) && (k !== 'meta' || (numero(v, 1e4) >= 5 && numero(v, 1e4) <= 30)) && (k !== 'vista' || v === 'partitura' || v === 'cascada')));

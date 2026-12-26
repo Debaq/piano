@@ -1,5 +1,6 @@
 import type { Motor } from './wasm/motor.js';
 import { ajustes } from './guardado';
+import { Efectos, fondoDe, pielDe, pintarFondo } from './apariencia';
 import { Partitura } from './partitura';
 import { BIEN, COLOR, LETRA, MAL, ajustarLienzo, dibujarTeclado, medirTeclas, nombre, type Marca, type Tecla } from './teclado';
 
@@ -50,8 +51,6 @@ export function dibujarPortada(lienzo: HTMLCanvasElement, notas: Float64Array, t
   c.fill();
 }
 
-interface Chispa { x: number; y: number; vx: number; vy: number; vida: number; color: string }
-
 export interface Aspecto { vista: 'partitura' | 'cascada'; nombres: boolean; nombresTeclas: boolean; dedos: boolean }
 
 export class Vista {
@@ -60,7 +59,7 @@ export class Vista {
   private c!: CanvasRenderingContext2D;
   private teclas = new Map<number, Tecla>();
   private destellos = new Map<number, { hasta: number; bien: boolean }>();
-  private chispas: Chispa[] = [];
+  private efectos = new Efectos();
   private partitura = new Partitura();
   private notas = new Float64Array() as Float64Array;
   private dedos = new Uint8Array() as Uint8Array;
@@ -99,23 +98,16 @@ export class Vista {
     }
     [this.min, this.max] = [lo, hi];
     this.destellos.clear();
-    this.chispas = [];
+    this.efectos.limpiar();
     this.medir();
   }
 
-  destello(tono: number, bien: boolean) {
+  destello(tono: number, bien: boolean, racha = 0) {
     this.destellos.set(tono, { hasta: performance.now() + 350, bien });
     const k = this.teclas.get(tono);
     if (!bien || calma.matches) return;
     const f = this.aspecto.vista === 'partitura' ? this.partitura.foco(this.ancho, this.base) : k && { x: k.x + k.ancho / 2, y: this.base };
-    if (!f) return;
-    const colores = ['#ffb800', BIEN, '#ff8a5c', '#7d79ea'];
-    for (let i = 0; i < 14; i++) {
-      this.chispas.push({
-        x: f.x, y: f.y, vx: (Math.random() - 0.5) * 320, vy: -60 - Math.random() * 280,
-        vida: 0.4 + Math.random() * 0.4, color: colores[i % 4],
-      });
-    }
+    if (f) this.efectos.lanzar(f.x, f.y, racha);
   }
 
   /** Al corregir manos: desplazamiento de la vista en segundos, o undefined si no se corrige. */
@@ -191,20 +183,9 @@ export class Vista {
       c.restore();
     } else this.cascada(pos, estados, esperadas, mias, marcas);
 
-    this.chispas = this.chispas.filter(x => (x.vida -= o.dt) > 0);
-    for (const x of this.chispas) {
-      x.vy += 620 * o.dt;
-      x.x += x.vx * o.dt;
-      x.y += x.vy * o.dt;
-      c.globalAlpha = Math.min(1, x.vida * 3);
-      c.fillStyle = x.color;
-      c.beginPath();
-      c.arc(x.x, x.y, 2 + x.vida * 5, 0, 7);
-      c.fill();
-    }
-    c.globalAlpha = 1;
+    this.efectos.dibujar(c, o.dt);
     dibujarTeclado(c, this.teclas, base, alto - base, marcas, this.presionadas, this.aspecto.nombresTeclas);
-    c.fillStyle = '#b3243f'; // fieltro
+    c.fillStyle = pielDe().fieltro;
     c.fillRect(0, base - 2, ancho, 5);
   }
 
@@ -212,12 +193,9 @@ export class Vista {
     const { c, ancho, base } = this;
     const escala = base / SEGUNDOS_VISIBLES;
     const y = (t: number) => base - (t - pos) * escala;
-    const cielo = c.createLinearGradient(0, 0, 0, base);
-    cielo.addColorStop(0, '#ebe4f7');
-    cielo.addColorStop(1, '#fff');
-    c.fillStyle = cielo;
-    c.fillRect(0, 0, ancho, base);
-    c.fillStyle = '#5a3f8a0d';
+    const fondo = fondoDe();
+    pintarFondo(c, ancho, base, fondo, calma.matches ? 0 : performance.now() / 1000);
+    c.fillStyle = fondo.franja;
     for (const k of this.teclas.values()) if (k.negra) c.fillRect(k.x, 0, k.ancho, base);
     // Luz que sube desde las teclas encendidas
     for (const [t, x] of marcas) {
@@ -235,9 +213,9 @@ export class Vista {
     for (let i = 0; i < this.compases.length; i++) {
       const yc = Math.round(y(this.compases[i]));
       if (yc < -20 || yc > base) continue;
-      c.fillStyle = '#d9d0e6';
+      c.fillStyle = fondo.linea;
       c.fillRect(0, yc, ancho, 1.5);
-      c.fillStyle = '#6d5c82';
+      c.fillStyle = fondo.letra;
       if (i < this.compases.length - 1) c.fillText(String(i + 1), 8, yc - 6);
     }
     c.textAlign = 'center';
@@ -265,6 +243,7 @@ export class Vista {
       const radio = Math.min(12, w / 3, altura / 2);
       c.roundRect(x, abajo - altura, w, altura, radio);
       c.fill();
+      if (fondo.deco) { c.strokeStyle = '#ffffffb8'; c.lineWidth = 1.5; c.stroke(); }
       // Canto inferior, como los botones
       if (s !== 2 && altura > 16) {
         c.save();

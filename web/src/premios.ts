@@ -95,7 +95,7 @@ export const MEDALLAS: Medalla[] = [
     ['estrellas25', 'Puñado de estrellas', 25], ['estrellas75', 'Constelación', 75], ['estrellas150', 'Cielo despejado', 150], ['estrellas300', 'Vía Láctea', 300], ['estrellas500', 'Galaxia', 500], ['estrellas750', 'Supernova', 750], ['estrellas1000', 'Universo', 1000]]),
   ...serie('Precisión', 'trofeo', perfectas, n => (n === 1 ? 'Saca 100 % a tiempo' : `Saca 100 % a tiempo ${n} veces, en piezas distintas`), [
     ['perfecta', 'Sin errores', 1], ['perfectas10', 'Mano de relojero', 10], ['perfectas25', 'Cristalina', 25], ['perfectas50', 'Impecable', 50], ['perfectas100', 'Perfección', 100]]),
-  ...serie('Constancia', 'planta', rachaDias, n => `Practica ${n} días seguidos`, [
+  ...serie('Constancia', 'planta', () => rachaDias().mejor, n => `Practica ${n} días seguidos`, [
     ['dias3', 'Tres seguidos', 3], ['dias7', 'Semana completa', 7], ['dias14', 'Quincena', 14], ['dias30', 'Un mes al piano', 30], ['dias60', 'Dos meses', 60], ['dias100', 'Cien días', 100]]),
   ...serie('Constancia', 'calendario', metasCumplidas, n => `Cumple tu meta diaria ${n} veces`, [
     ['metas5', 'Palabra cumplida', 5], ['metas20', 'Buena costumbre', 20], ['metas50', 'De hierro', 50], ['metas150', 'Ya es tuyo', 150]]),

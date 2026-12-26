@@ -49,7 +49,51 @@ async function cargar(c: AudioContext) {
   }));
 }
 
+/** Otros sonidos, hechos aquí mismo: parciales [razón, volumen, cuánto tarda en apagarse; 0 si se sostiene]. */
+interface Timbre { onda: OscillatorType; parciales: [number, number, number][]; golpe?: [razon: number, indice: number] }
+const TIMBRES: Record<string, Timbre> = {
+  'sonido-caja': { onda: 'sine', parciales: [[1, 0.5, 0.7], [3, 0.12, 0.35], [6.27, 0.1, 0.12]] },
+  'sonido-electrico': { onda: 'sine', parciales: [[1, 0.5, 0.9], [2, 0.08, 0.5]], golpe: [1, 1.8] },
+  'sonido-organo': { onda: 'sine', parciales: [[1, 0.24, 0], [2, 0.15, 0], [3, 0.08, 0], [4, 0.06, 0]] },
+  'sonido-8bits': { onda: 'square', parciales: [[1, 0.16, 0.5]] },
+  'sonido-campanas': { onda: 'sine', parciales: [[1, 0.36, 1.2], [2.76, 0.16, 0.7], [5.4, 0.09, 0.3]] },
+};
+let timbre: Timbre | undefined;
+export const ponerTimbre = (id?: string) => { timbre = TIMBRES[id ?? '']; };
+
+function crearTimbre({ onda, parciales, golpe }: Timbre, tono: number, fuerza: number) {
+  const c = ctx!, t = c.currentTime, f = 440 * 2 ** ((tono - 69) / 12);
+  const vol = c.createGain();
+  vol.gain.setValueAtTime(0, t);
+  // Parejo con el piano grabado, que suena más bajo que un oscilador.
+  vol.gain.linearRampToValueAtTime(0.42 * fuerza, t + 0.006);
+  vol.connect(salida);
+  const osc = parciales.filter(([r]) => f * r < 12_000).map(([r, v, tau]) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = onda;
+    o.frequency.value = f * r;
+    g.gain.setValueAtTime(v, t);
+    if (tau) g.gain.setTargetAtTime(0, t, tau);
+    o.connect(g).connect(vol);
+    return o;
+  });
+  if (golpe) {
+    const m = c.createOscillator(), g = c.createGain();
+    m.frequency.value = f * golpe[0];
+    g.gain.setValueAtTime(f * golpe[1], t);
+    g.gain.setTargetAtTime(f * 0.15, t, 0.18);
+    m.connect(g).connect(osc[0].frequency);
+    osc.push(m);
+  }
+  for (const o of osc) { o.start(t); o.stop(t + 6); }
+  return (fin: number) => {
+    vol.gain.setTargetAtTime(0, fin, 0.07);
+    for (const o of osc) o.stop(fin + 0.6);
+  };
+}
+
 function crear(tono: number, fuerza: number) {
+  if (timbre) return crearTimbre(timbre, tono, fuerza);
   const c = ctx!;
   const t = c.currentTime;
   const vol = c.createGain();
