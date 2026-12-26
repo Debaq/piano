@@ -40,10 +40,22 @@ export function dibujarTeclado(
     c.roundRect(k.x + 1, arriba, k.ancho - 2, h, [0, 0, 8, 8]);
     c.fill();
     if (k.negra) {
-      if (!m) {
-        c.fillStyle = '#ffffff1f';
+      // Cara de arriba más clara y canto: se ve el relieve
+      const canto = baja ? 0.93 : 0.86;
+      c.fillStyle = m ? '#ffffff30' : baja ? '#ffffff14' : '#ffffff24';
+      c.beginPath();
+      c.roundRect(k.x + k.ancho * 0.17, arriba, k.ancho * 0.66, h * canto, [0, 0, 5, 5]);
+      c.fill();
+    } else {
+      const sombra = c.createLinearGradient(0, arriba, 0, arriba + Math.min(26, alto * 0.2));
+      sombra.addColorStop(0, baja ? '#2a1a3e40' : '#2a1a3e26');
+      sombra.addColorStop(1, '#2a1a3e00');
+      c.fillStyle = sombra;
+      c.fillRect(k.x + 1, arriba, k.ancho - 2, Math.min(26, alto * 0.2));
+      if (m && !baja) {
+        c.fillStyle = '#2a1a3e2e';
         c.beginPath();
-        c.roundRect(k.x + k.ancho * 0.2, arriba, k.ancho * 0.6, h * 0.86, [0, 0, 5, 5]);
+        c.roundRect(k.x + 1, arriba + h - 7, k.ancho - 2, 7, [0, 0, 8, 8]);
         c.fill();
       }
     }

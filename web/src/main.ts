@@ -1,6 +1,7 @@
 import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
+import { animarCamino, animarFinal, mascota } from './animar';
 import { activarAudio, ponerVolumen, presionar as sonarTecla, soltar as callarTecla } from './audio';
 import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
 import { $, h, opciones } from './dom';
@@ -63,6 +64,7 @@ hoja.addEventListener('click', e => { if (e.target === hoja && !hoja.classList.c
 // ---------- Marco ----------
 
 async function ir(s: Seccion) {
+  const cambia = seccion !== s || !$('seccion').firstChild;
   seccion = s;
   alTocarTecla = repintarMini = undefined;
   if ($('practica').hidden) microfono.apagar();
@@ -70,7 +72,11 @@ async function ir(s: Seccion) {
     if (b.dataset.s === s) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   const nodos = s === 'aprender' ? aprender() : s === 'canciones' ? await canciones() : s === 'premios' ? premios() : miPiano();
-  if (seccion === s) $('seccion').replaceChildren(...nodos);
+  if (seccion === s) {
+    $('seccion').classList.toggle('entra', cambia);
+    $('seccion').replaceChildren(...nodos);
+    if (cambia) animarCamino($('seccion'));
+  }
   (repintarMini as (() => void) | undefined)?.();
 }
 for (const b of $('menu').querySelectorAll<HTMLButtonElement>('[data-s]')) b.onclick = () => { void ir(b.dataset.s as Seccion); $('seccion').scrollTop = 0; };
@@ -132,11 +138,12 @@ function aprender() {
     preguntaInicial(),
     actual
       ? h('section', { class: 'continuar' },
-        h('div', {}, h('p', {}, unidadDe(actual).nombre), h('h2', {}, actual.nombre)),
-        h('button', { class: 'principal', onclick: () => hojaLeccion(actual) }, LECCIONES[0] === actual ? 'Empezar' : 'Continuar'))
+        h('div', {}, h('p', {}, unidadDe(actual).nombre), h('h2', {}, actual.nombre),
+          h('button', { class: 'principal', onclick: () => hojaLeccion(actual) }, LECCIONES[0] === actual ? 'Empezar' : 'Continuar')),
+        tecladoDe(actual))
       : h('section', { class: 'continuar' }, h('div', {}, h('p', {}, 'Terminaste todas las lecciones'), h('h2', {}, 'Sigue con las canciones')),
         h('button', { class: 'principal', onclick: () => ir('canciones') }, 'Ver canciones')),
-    ...UNIDADES.map(u => bandaUnidad(u, actual)),
+    ...UNIDADES.map(u => (u.lecciones.includes(actual!) || desplegadas.has(u) ? bandaUnidad(u, actual) : filaUnidad(u))),
   ];
 }
 
@@ -153,7 +160,7 @@ function fijarNivel(nivel: 'cero' | 'algo' | 'lee') {
 
 /** Una pregunta a la vez, solo hasta responderlas. */
 function preguntaInicial() {
-  const panel = (titulo: string, texto: string, ...x: Node[]) => h('section', { class: 'panel', id: 'pregunta' }, h('h2', {}, titulo), h('p', {}, texto), ...x);
+  const panel = (titulo: string, texto: string, ...x: Node[]) => h('section', { class: 'panel', id: 'pregunta' }, mascota('hola'), h('div', {}, h('h2', {}, titulo), h('p', {}, texto), ...x));
   if (!usuario.nombre) return panel('¿Cómo te llamas?', 'Tu avance queda guardado en este dispositivo.', h('div', { style: 'margin-top:14px' }, pedirNombre('Listo', '', n => { nombrar(usuario, n); pintarUsuario(); void ir('aprender'); })));
   if (!ajustes.nivel) {
     return panel('¿Has tocado piano antes?', 'Así te muestro solo lo que necesitas.',
@@ -166,6 +173,39 @@ function preguntaInicial() {
       h('button', { onclick: () => { ajustes.avisoFuerza = false; guardarAjustes(); void ir('aprender'); } }, 'Entendido'));
   }
   return document.createDocumentFragment();
+}
+
+/** Unidades que el alumno abrió para mirar; la que está cursando siempre se ve. */
+const desplegadas = new Set<Unidad>();
+function filaUnidad(u: Unidad) {
+  const listas = u.lecciones.filter(hecha).length;
+  const parte = listas / u.lecciones.length;
+  return h('button', { class: 'fila-unidad', style: `--c:${u.color}`, onclick: (e: Event) => { desplegadas.add(u); const banda = bandaUnidad(u, LECCIONES.find(l => !hecha(l))); (e.currentTarget as HTMLElement).replaceWith(banda); animarCamino(banda); } },
+    h('span', { class: 'anillo', style: `background:conic-gradient(var(--c) ${parte * 360}deg, #e7dff2 0)` }, h('i', {}, parte === 1 ? '✓' : String(UNIDADES.indexOf(u) + 1))),
+    h('span', { class: 'que' }, h('b', {}, u.nombre), h('small', {}, u.detalle)), h('span', { class: 'cuantas' }, `${listas} de ${u.lecciones.length}`));
+}
+
+/** Teclas y dedos que usa una lección. */
+async function marcasDe(l: Leccion) {
+  const m = await abrirIncluida(l.archivo ?? l.id);
+  m.ajustar_piano(ajustes.grave, ajustes.agudo);
+  const [notas, dedos] = [m.notas(), m.dedos()];
+  m.free();
+  const marcas = new Map<number, Marca>();
+  for (let i = 0; i < dedos.length; i++) if (!marcas.has(notas[i * 4])) marcas.set(notas[i * 4], { color: COLOR[notas[i * 4 + 3]], dedo: dedos[i] });
+  return marcas;
+}
+
+function tecladoDe(l: Leccion) {
+  const lienzo = h('canvas', { 'aria-hidden': 'true' });
+  void Promise.all([marcasDe(l), document.fonts.ready]).then(([marcas]) => {
+    if (!lienzo.clientWidth) return;
+    const tonos = [...marcas.keys()];
+    const lo = Math.floor(Math.min(...tonos) / 12) * 12;
+    const hi = Math.max(lo + 11, Math.min(Math.max(...tonos), lo + 23));
+    dibujarTeclado(ajustarLienzo(lienzo), medirTeclas(lo, hi, lienzo.clientWidth).teclas, 0, lienzo.clientHeight, marcas, new Set(), true);
+  });
+  return h('div', { class: 'vitrina' }, lienzo);
 }
 
 function bandaUnidad(u: Unidad, actual?: Leccion) {
@@ -193,17 +233,11 @@ function bandaUnidad(u: Unidad, actual?: Leccion) {
 }
 
 async function hojaLeccion(l: Leccion) {
-  const m = await abrirIncluida(l.archivo ?? l.id);
-  m.ajustar_piano(ajustes.grave, ajustes.agudo);
-  const notas = m.notas();
-  const dedos = m.dedos();
-  m.free();
   // Posición de las manos: cada tecla que usa la lección, con su dedo.
-  const marcas = new Map<number, Marca>();
-  for (let i = 0; i < dedos.length; i++) if (!marcas.has(notas[i * 4])) marcas.set(notas[i * 4], { color: COLOR[notas[i * 4 + 3]], dedo: dedos[i] });
+  const marcas = await marcasDe(l);
   const tonos = [...marcas.keys()];
   const lienzo = h('canvas', { class: 'mini', style: 'height:150px', role: 'img', 'aria-label': 'Teclas y dedos de esta lección' });
-  mostrarHoja('', h('h2', {}, l.nombre), h('p', { class: 'texto' }, l.texto), lienzo,
+  mostrarHoja('', h('div', { class: 'explica' }, mascota('hola'), h('div', {}, h('h2', {}, l.nombre), h('p', { class: 'texto' }, l.texto))), lienzo,
     h('div', { class: 'acciones' },
       h('button', { onclick: () => { hoja.close(); void tocarLeccion(l, ESCUCHA); } }, 'Escuchar'),
       h('button', { class: 'principal', onclick: () => { hoja.close(); void tocarLeccion(l, ESPERA); } }, 'Empezar')));
@@ -249,11 +283,12 @@ const detalle = (r: Resultado, modo: number) => (modo === RITMO
 
 function final(titulo: string, r: Resultado, texto: string, premio: string | undefined, acciones: { texto: string; accion: () => unknown }[]) {
   const [papel, ganado] = celebrar() ?? [];
-  mostrarHoja('final', papel, h('h2', {}, titulo),
-    premio !== undefined ? h('p', { class: 'premio', 'aria-hidden': 'true' }, premio) : undefined,
+  mostrarHoja('final', papel, mascota(r.puntaje >= 80 || ganado ? 'feliz' : 'sigue'), h('h2', {}, titulo),
+    premio !== undefined ? h('p', { class: 'premio', 'aria-hidden': 'true' }, ...[...premio].map(x => h('span', { class: x === '★' ? 'llena' : '' }, '★'))) : undefined,
     h('p', { class: 'puntaje' }, `${r.puntaje}%`), h('p', { id: 'final-detalle' }, texto), ganado,
     h('div', { class: 'acciones' }, ...acciones.map((a, i) =>
       h('button', { class: i === acciones.length - 1 ? 'principal' : undefined, onclick: () => { hoja.close(); void a.accion(); } }, a.texto))));
+  animarFinal(hoja, r.puntaje);
 }
 hoja.addEventListener('cancel', e => { if (hoja.classList.contains('final')) e.preventDefault(); });
 
@@ -276,7 +311,7 @@ function tarjeta(pieza: Pieza, abrir: Abrir, d: Datos, borrable = false) {
   if (!abierta(pieza.id)) return tarjetaCerrada(pieza, d);
   const portada = h('canvas');
   dibujarPortada(portada, d.notas, pieza.tono);
-  const mano = (m: number, t: string) => h('i', { class: mejor(pieza.id, m) >= 80 ? 'si' : '' }, mejor(pieza.id, m) >= 0 ? `${t} ${mejor(pieza.id, m)}%` : t);
+  const n = estrellasCancion(pieza.id);
   const borrar = h('button', {
     class: 'quitar', onclick: async () => {
       if (borrar.textContent === 'Quitar') borrar.textContent = '¿Seguro?';
@@ -286,9 +321,8 @@ function tarjeta(pieza: Pieza, abrir: Abrir, d: Datos, borrable = false) {
   return h('div', { class: 'cancion' },
     h('button', { class: 'abrir', onclick: () => hojaCancion(pieza, abrir) }, portada,
       h('span', { class: 'ficha' }, h('b', {}, pieza.nombre), h('small', {}, d.tocable < 0.85 ? 'Parece escrita para varios instrumentos' : pieza.autor),
-        h('span', { class: 'manos' }, mano(2, 'Izq.'), mano(1, 'Der.'), mano(3, 'Ambas')))),
+        h('span', { class: 'logro', 'aria-label': `${n} de 3 estrellas` }, h('b', {}, '★'.repeat(n)), '★'.repeat(3 - n)))),
     h('span', { class: 'nivel' }, `Nivel ${Math.round(d.nivel)}`),
-    !borrable && estrellasCancion(pieza.id) > 0 && h('span', { class: 'ganadas', 'aria-label': `${estrellasCancion(pieza.id)} de 3 estrellas` }, tresEstrellas(estrellasCancion(pieza.id))),
     borrable && borrar);
 }
 
@@ -317,11 +351,18 @@ function ganarEstrellas() {
   return c && { texto: `Tocar ${c.nombre}`, accion: () => hojaCancion(c, () => abrirIncluida(c.id)) };
 }
 
+/** Encabezado de hoja con la portada de la canción a todo el ancho. */
+function portadon(pieza: Pieza, abrir: Abrir, ...extra: Node[]) {
+  const lienzo = h('canvas', { 'aria-hidden': 'true' });
+  void analizar(pieza.id, abrir).then(d => dibujarPortada(lienzo, d.notas, pieza.tono));
+  return h('div', { class: 'portadon' }, lienzo, h('div', {}, h('h2', {}, pieza.nombre), h('p', {}, pieza.autor)), ...extra);
+}
+
 function hojaCerrada(pieza: Pieza) {
   const [total, costo] = [totalEstrellas(), costoDe(pieza.id)];
   const gana = ganarEstrellas();
   const falta = costo - total;
-  mostrarHoja('', h('h2', {}, pieza.nombre), h('p', { class: 'nota', style: 'margin:0' }, pieza.autor),
+  mostrarHoja('', portadon(pieza, () => abrirIncluida(pieza.id)),
     h('p', { class: 'texto', style: 'margin-bottom:10px' }, `Se abre con ${costo} estrellas. ${falta === 1 ? 'Te falta 1' : `Te faltan ${falta}`}.`),
     h('div', { class: 'meta-larga' }, avance(total, costo), h('b', {}, `${total} de ${costo}`)),
     h('div', { class: 'acciones' },
@@ -369,7 +410,7 @@ function celebrar() {
     ...g.canciones.slice(0, 3).map(c => {
       const lienzo = h('canvas');
       void analizar(c.id, () => abrirIncluida(c.id)).then(d => dibujarPortada(lienzo, d.notas, c.tono));
-      return h('div', { class: 'gana-fila' }, lienzo, h('span', {}, h('small', {}, 'Canción nueva'), h('b', {}, c.nombre)));
+      return h('div', { class: 'gana-fila' }, h('span', { class: 'se-abre' }, lienzo, candado()), h('span', {}, h('small', {}, 'Canción nueva'), h('b', {}, c.nombre)));
     }),
     g.canciones.length > 3 && h('p', {}, `Y ${g.canciones.length - 3} canciones más`),
     !g.canciones.length && p && h('p', {}, `Te faltan ${costoDe(p.id) - g.total} ★ para abrir ${p.nombre}`));
@@ -406,7 +447,7 @@ async function canciones(error = '') {
   };
   const grupo = (titulo: string, cartas: Node[]) => h('section', { class: 'seccion-canciones' }, h('h2', {}, titulo), h('div', { class: 'lista' }, ...cartas));
   return [
-    h('div', { class: 'cabecera' }, h('h1', {}, 'Canciones'), h('div', { class: 'fichas' }, fichaEstrellas(), estadoMidi(), h('label', { class: 'boton' }, 'Agregar archivos MIDI', archivo))),
+    h('div', { class: 'cabecera' }, h('h1', {}, 'Canciones'), h('div', { class: 'fichas' }, fichaEstrellas(), estadoMidi(), h('label', { class: 'boton' }, 'Agregar MIDI', archivo))),
     bandaProxima(),
     ...(error ? [h('p', { class: 'error', role: 'alert' }, error)] : []),
     ...(propias.length ? [grupo('Tu música', propias)] : []),
@@ -510,7 +551,7 @@ async function hojaCancion(pieza: Pieza, abrir: Abrir, previo?: Plan, libre = fa
           tocar(plan);
         },
       }, 'Empezar')));
-  mostrarHoja('', h('div', { class: 'fila' }, h('div', { style: 'flex:1' }, h('h2', {}, pieza.nombre), h('p', { class: 'nota', style: 'margin:0' }, pieza.autor)),
+  mostrarHoja('', portadon(pieza, abrir,
     opciones('Forma de practicar', [{ valor: false, texto: 'Ruta' }, { valor: true, texto: 'Libre' }], libre, v => { panelRuta.hidden = v; panelLibre.hidden = !v; })),
     fuera ? h('p', { class: 'nota' }, `${fuera} de ${total} notas no caben en tu piano. Esas las toca la app.`) : undefined,
     panelRuta, panelLibre);

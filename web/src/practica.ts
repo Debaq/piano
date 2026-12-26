@@ -155,6 +155,12 @@ export function notaTocada(tono: number) {
   const r = s.motor.tocar(tono);
   if (r === 3) return;
   racha = r ? racha + 1 : 0;
+  if (racha && racha % 10 === 0) {
+    const e = $('racha');
+    e.classList.remove('salta');
+    void e.offsetWidth; // reinicia la animación
+    e.classList.add('salta');
+  }
   vista.destello(tono, r > 0);
 }
 /** Notas que el oído debe buscar ahora. */

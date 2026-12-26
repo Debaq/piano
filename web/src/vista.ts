@@ -6,31 +6,48 @@ import { BIEN, COLOR, LETRA, MAL, ajustarLienzo, dibujarTeclado, medirTeclas, no
 const SEGUNDOS_VISIBLES = 4;
 const calma = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** Portada: los primeros segundos de la canción, dibujados como rollo de pianola. */
+/** Portada: la canción entera como un disco. El giro es el tiempo y lo lejos del centro, la altura de la nota. */
 export function dibujarPortada(lienzo: HTMLCanvasElement, notas: Float64Array, tono: number) {
-  const [w, h] = [420, 240];
+  const [w, h] = [480, 280];
   lienzo.width = w;
   lienzo.height = h;
   const c = lienzo.getContext('2d')!;
-  c.fillStyle = `hsl(${tono} 62% 46%)`;
+  const fondo = c.createLinearGradient(0, 0, w, h);
+  fondo.addColorStop(0, `oklch(0.47 0.15 ${tono})`);
+  fondo.addColorStop(1, `oklch(0.58 0.17 ${tono + 25})`);
+  c.fillStyle = fondo;
   c.fillRect(0, 0, w, h);
-  c.fillStyle = `hsl(${tono + 18} 68% 54%)`;
+  const [x, y, centro, borde] = [w * 0.66, h * 0.56, 40, 200];
+  c.fillStyle = `oklch(0.38 0.12 ${tono} / .55)`;
   c.beginPath();
-  c.arc(w * 0.82, h * 0.2, h * 0.75, 0, 7);
+  c.arc(x, y, borde + 12, 0, 7);
   c.fill();
-  const inicio = notas[1];
-  const vistas = [];
-  for (let i = 0; i < notas.length && notas[i + 1] < inicio + 9; i += 4) vistas.push(notas.subarray(i, i + 4));
-  const lo = Math.min(...vistas.map(n => n[0]));
-  const hi = Math.max(...vistas.map(n => n[0]));
-  const alto = Math.min(20, (h - 60) / (hi - lo + 1));
-  const arriba = h / 2 + (alto * (hi - lo)) / 2;
-  for (const [t, ini, dur, mano] of vistas) {
-    c.fillStyle = mano === 1 ? '#fff' : '#ffffff8c';
-    c.beginPath();
-    c.roundRect(18 + ((ini - inicio) / 9) * w, arriba - (t - lo) * alto - alto / 2, Math.max((dur / 9) * w - 4, 7), Math.max(alto - 2, 6), 5);
-    c.fill();
+  let [lo, hi, fin] = [127, 0, 0];
+  const desde = notas[1];
+  // Las piezas largas muestran su primer minuto: más notas ya no se distinguen.
+  const n = notas.length;
+  for (let i = 0; i < n && notas[i + 1] < desde + 60; i += 4) {
+    lo = Math.min(lo, notas[i]);
+    hi = Math.max(hi, notas[i]);
+    fin = Math.max(fin, notas[i + 1] + notas[i + 2]);
   }
+  const paso = (borde - centro - 14) / Math.max(hi - lo, 12);
+  c.lineCap = 'round';
+  c.lineWidth = Math.min(Math.max(paso * 1.5, 5), 11);
+  for (let i = 0; i < n && notas[i + 1] < desde + 60; i += 4) {
+    const r = centro + 14 + (notas[i] - lo) * paso;
+    const a = ((notas[i + 1] - desde) / (fin - desde)) * Math.PI * 2 - Math.PI * 0.75;
+    c.strokeStyle = notas[i + 3] === 1 ? '#fff' : `oklch(0.86 0.12 ${tono + 60})`;
+    c.beginPath();
+    c.arc(x, y, r, a, a + Math.max((notas[i + 2] / (fin - desde)) * Math.PI * 2 - (c.lineWidth + 3) / r, 0.01));
+    c.stroke();
+  }
+  c.fillStyle = `oklch(0.86 0.12 ${tono + 60})`;
+  c.beginPath();
+  c.arc(x, y, centro - 8, 0, Math.PI * 2);
+  c.moveTo(x + 7, y);
+  c.arc(x, y, 7, 0, Math.PI * 2, true);
+  c.fill();
 }
 
 interface Chispa { x: number; y: number; vx: number; vy: number; vida: number; color: string }
@@ -172,7 +189,7 @@ export class Vista {
       c.clip();
       this.partitura.dibujar(c, ancho, base, pos, estados, esperadas, mias, this.aspecto.nombres, this.aspecto.dedos);
       c.restore();
-    } else this.cascada(pos, estados, esperadas, mias);
+    } else this.cascada(pos, estados, esperadas, mias, marcas);
 
     this.chispas = this.chispas.filter(x => (x.vida -= o.dt) > 0);
     for (const x of this.chispas) {
@@ -191,14 +208,27 @@ export class Vista {
     c.fillRect(0, base - 2, ancho, 5);
   }
 
-  private cascada(pos: number, estados: Uint8Array, esperadas: Set<number>, mias: (m: number, t: number) => boolean) {
+  private cascada(pos: number, estados: Uint8Array, esperadas: Set<number>, mias: (m: number, t: number) => boolean, marcas: Map<number, Marca>) {
     const { c, ancho, base } = this;
     const escala = base / SEGUNDOS_VISIBLES;
     const y = (t: number) => base - (t - pos) * escala;
-    c.fillStyle = '#fff';
+    const cielo = c.createLinearGradient(0, 0, 0, base);
+    cielo.addColorStop(0, '#ebe4f7');
+    cielo.addColorStop(1, '#fff');
+    c.fillStyle = cielo;
     c.fillRect(0, 0, ancho, base);
-    c.fillStyle = '#f5f1fb';
+    c.fillStyle = '#5a3f8a0d';
     for (const k of this.teclas.values()) if (k.negra) c.fillRect(k.x, 0, k.ancho, base);
+    // Luz que sube desde las teclas encendidas
+    for (const [t, x] of marcas) {
+      const k = this.teclas.get(t);
+      if (!k || x.color === '#ab9fbd') continue;
+      const luz = c.createLinearGradient(0, base - 110, 0, base);
+      luz.addColorStop(0, `${x.color}00`);
+      luz.addColorStop(1, `${x.color}55`);
+      c.fillStyle = luz;
+      c.fillRect(k.x, base - 110, k.ancho, 110);
+    }
     c.textAlign = 'left';
     c.textBaseline = 'alphabetic';
     c.font = `600 13px ${LETRA}`;
@@ -232,8 +262,19 @@ export class Vista {
       }
       c.fillStyle = s === 1 ? BIEN : s === 2 ? `${MAL}66` : mias(mano, tono) ? COLOR[mano] : '#c3b8d3';
       c.beginPath();
-      c.roundRect(x, abajo - altura, w, altura, Math.min(10, w / 3));
+      const radio = Math.min(12, w / 3, altura / 2);
+      c.roundRect(x, abajo - altura, w, altura, radio);
       c.fill();
+      // Canto inferior, como los botones
+      if (s !== 2 && altura > 16) {
+        c.save();
+        c.clip();
+        c.fillStyle = '#2a1a3e33';
+        c.fillRect(x, abajo - 5, w, 5);
+        c.fillStyle = '#ffffff40';
+        c.fillRect(x, abajo - altura, w, 3);
+        c.restore();
+      }
       if (k.ancho <= 18) continue;
       c.fillStyle = '#fff';
       const cy = Math.min(abajo, base) - 9;
