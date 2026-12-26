@@ -10,6 +10,7 @@ const leer = <T>(clave: string, base: T): T => {
 };
 
 export const ajustes = {
+  nivel: '' as '' | 'cero' | 'algo' | 'lee', parejo: true, avisoFuerza: true,
   grave: 36, agudo: 96, pianoElegido: false, pianoCompleto: false,
   eco: false, nombres: true, dedos: true, metronomo: false,
   entrada: ('requestMIDIAccess' in navigator ? 'midi' : 'microfono') as 'midi' | 'microfono', perfil: [] as number[],

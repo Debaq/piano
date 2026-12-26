@@ -3,7 +3,7 @@ import { activarAudio, clic, sonar } from './audio';
 import { $, opciones } from './dom';
 import { ajustes, guardarAjustes, sumarPractica } from './guardado';
 import * as microfono from './microfono';
-import { Vista } from './vista';
+import { Vista, type Aspecto } from './vista';
 
 export const ESPERA = 0, RITMO = 1, ESCUCHA = 2;
 
@@ -13,6 +13,8 @@ export interface Sesion {
   tramo?: [number, number];
   /** Repite el tramo sin fin. */
   bucle?: boolean;
+  /** Qué se ve en una lección; en las canciones manda lo que elija el alumno. */
+  aspecto?: Aspecto;
   /** La app toca lo que no practicas. */
   acompana: boolean;
   /** Si existe, se puede corregir qué mano toca cada nota. */
@@ -33,11 +35,16 @@ let pulsos = new Float64Array() as Float64Array;
 let compases = new Float64Array() as Float64Array;
 let vigilia: WakeLockSentinel | undefined;
 
-$('vista').append(opciones('Vista', [{ valor: 'partitura' as const, texto: 'Partitura' }, { valor: 'cascada' as const, texto: 'Cascada' }], ajustes.vista, v => {
-  ajustes.vista = v;
-  guardarAjustes();
-  vista.medir();
-}));
+function elegirVista() {
+  $('vista').replaceChildren(opciones('Vista', [{ valor: 'partitura' as const, texto: 'Partitura' }, { valor: 'cascada' as const, texto: 'Cascada' }], vista.aspecto.vista, v => {
+    vista.aspecto = { ...vista.aspecto, vista: v };
+    if (!s?.aspecto) {
+      ajustes.vista = v;
+      guardarAjustes();
+    }
+    vista.medir();
+  }));
+}
 
 export function practicar(nueva: Sesion) {
   if (s && s.motor !== nueva.motor) s.motor.free();
@@ -69,6 +76,8 @@ export function practicar(nueva: Sesion) {
   racha = perdidasAntes = 0;
   posAntes = m.posicion();
   $('racha').textContent = $('cuenta').textContent = '';
+  vista.aspecto = s.aspecto ?? { vista: ajustes.vista, nombres: ajustes.nombres, nombresTeclas: ajustes.nombres, dedos: ajustes.dedos };
+  elegirVista();
   vista.cargar(m);
   mostrarVelocidad();
   void empezar();

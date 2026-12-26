@@ -69,47 +69,55 @@ export const CATALOGO: Pieza[] = [
   p('vals-brahms', 'Vals n.º 15', 'Brahms', 300),
 ];
 
-export interface Leccion { id: string; nombre: string; texto: string; cancion?: boolean }
-export interface Unidad { nombre: string; detalle: string; color: string; lecciones: Leccion[] }
+/** Cuánta ayuda se ve: de las notas que caen sobre las teclas a la partitura sola. */
+export enum Ayuda { Cascada, ConNombres, SoloTeclas, Ninguna }
+export interface Leccion { id: string; nombre: string; texto: string; cancion?: boolean; ayuda?: Ayuda; archivo?: string }
+export interface Unidad { nombre: string; detalle: string; color: string; ayuda: Ayuda; lecciones: Leccion[] }
 const l = (id: string, nombre: string, texto: string): Leccion => ({ id, nombre, texto });
 const c = (id: string, nombre: string, texto: string): Leccion => ({ id, nombre, texto, cancion: true });
 
 export const UNIDADES: Unidad[] = [
-  { nombre: 'Tu mano derecha', detalle: 'Cinco notas y tus dos primeras canciones', color: '#d8431f', lecciones: [
+  { nombre: 'Tu mano derecha', detalle: 'Cinco teclas y tus dos primeras canciones', color: '#d8431f', ayuda: Ayuda.Cascada, lecciones: [
     l('do-central', 'El Do central', 'Las teclas negras van en grupos de dos y de tres. El Do está justo a la izquierda de cada grupo de dos. Busca el del medio del piano y tócalo con el pulgar, el dedo 1.'),
     l('do-re-mi', 'Do, Re, Mi', 'Pulgar en Do, índice en Re, medio en Mi. Un dedo por tecla: la mano no se mueve.'),
     l('cinco-dedos', 'Cinco dedos', 'Agrega Fa con el anular y Sol con el meñique. Deja los dedos curvos, como si sostuvieras una pelota.'),
     c('corderito', 'Corderito', 'Tu primera canción. Usa los mismos cinco dedos.'),
     c('alegria-derecha', 'Himno a la alegría', 'La melodía de Beethoven cabe entera en cinco teclas.'),
   ] },
-  { nombre: 'Tu mano izquierda', detalle: 'La clave de Fa y los graves', color: '#4f49cf', lecciones: [
-    l('menique', 'El Do grave', 'En la izquierda el pulgar también es el dedo 1, así que el Do queda bajo el meñique, el 5. Estas notas se leen en la clave de Fa.'),
-    l('cinco-dedos-izq', 'Cinco dedos', 'Do, Re, Mi, Fa, Sol, del meñique al pulgar.'),
+  { nombre: 'Leer notas', detalle: 'La partitura, con lo que ya sabes tocar', color: '#a8570a', ayuda: Ayuda.ConNombres, lecciones: [
+    l('lineas', 'Arriba y abajo', 'Esto es una partitura. Se lee de izquierda a derecha, y mientras más arriba está la nota, más a la derecha está la tecla. El Do central es el que lleva su propia rayita.'),
+    l('escalones', 'Pasos y saltos', 'De una línea al espacio de al lado hay un paso: la tecla vecina. De línea a línea hay un salto: te saltas una tecla.'),
+    l('figuras', 'Cuánto dura', 'Rellena con palito dura un pulso. Hueca con palito, dos. Hueca sin palito, cuatro. Cuenta en voz alta.'),
+    { ...c('corderito-leer', 'Corderito, leyendo', 'Ya la sabes tocar. Ahora los nombres están solo en las teclas: mira si la nota sube o baja.'), archivo: 'corderito', ayuda: Ayuda.SoloTeclas },
+  ] },
+  { nombre: 'Tu mano izquierda', detalle: 'Los graves y la clave de Fa', color: '#4f49cf', ayuda: Ayuda.ConNombres, lecciones: [
+    { ...l('menique', 'El Do grave', 'En la izquierda el pulgar también es el dedo 1, así que el Do queda bajo el meñique, el 5.'), ayuda: Ayuda.Cascada },
+    l('cinco-dedos-izq', 'Cinco dedos', 'Do, Re, Mi, Fa, Sol, del meñique al pulgar. Los graves se escriben en otra pauta, la de la clave de Fa: el signo de los dos puntos.'),
     l('saltos', 'Saltos', 'De Do a Sol sin mirar la mano: el meñique y el pulgar ya están sobre su tecla.'),
     c('corderito-izq', 'Corderito', 'La misma canción, ahora con la izquierda.'),
   ] },
-  { nombre: 'Las dos manos', detalle: 'Primero por turnos, después juntas', color: '#0b7f6d', lecciones: [
+  { nombre: 'Las dos manos', detalle: 'Primero por turnos, después juntas', color: '#0b7f6d', ayuda: Ayuda.ConNombres, lecciones: [
     l('turnos', 'Por turnos', 'Una mano toca y la otra espera en su lugar.'),
     l('notas-largas', 'Notas largas', 'La izquierda sostiene una nota mientras la derecha canta la melodía.'),
     l('a-la-vez', 'A la vez', 'Las dos manos se mueven juntas. Si se enreda, baja la velocidad.'),
     c('alegria-dos', 'Himno a la alegría', 'La melodía que ya conoces, con acompañamiento.'),
   ] },
-  { nombre: 'Acordes', detalle: 'Tres notas a la vez', color: '#b3246b', lecciones: [
-    l('acorde-do', 'Do mayor', 'Do, Mi y Sol a la vez, con los dedos 5, 3 y 1. Baja los tres juntos, con el peso del brazo.'),
+  { nombre: 'Acordes', detalle: 'Tres notas a la vez', color: '#b3246b', ayuda: Ayuda.ConNombres, lecciones: [
+    l('acorde-do', 'Do mayor', 'Do, Mi y Sol a la vez, con los dedos 5, 3 y 1. Baja los tres juntos, con el peso del brazo. Si apagaste la sensibilidad de tu teclado, este es buen momento para volver a encenderla.'),
     l('acorde-sol', 'Sol mayor', 'Desde Do mayor, el Sol se queda y los otros dos dedos bajan a Si y Re.'),
     l('acorde-fa', 'Fa mayor', 'Desde Do mayor, el Do se queda y los otros suben a Fa y La.'),
     c('estrellita-acordes', 'Estrellita', 'Con esos tres acordes se acompañan cientos de canciones.'),
   ] },
-  { nombre: 'Ritmo', detalle: 'Corcheas, vals y puntillo', color: '#1f63b8', lecciones: [
+  { nombre: 'Ritmo', detalle: 'Corcheas, vals y puntillo', color: '#1f63b8', ayuda: Ayuda.SoloTeclas, lecciones: [
     l('corcheas', 'Corcheas', 'Dos corcheas caben en un pulso. Cuenta «uno y dos y».'),
     l('vals', 'Vals', 'Tres pulsos por compás: grave, acorde, acorde.'),
     l('puntillo', 'El puntillo', 'El punto alarga la nota la mitad de su valor. La siguiente llega corta.'),
     c('canon-facil', 'Canon', 'El Canon de Pachelbel, con todo lo que ya sabes.'),
   ] },
-  { nombre: 'Teclas negras', detalle: 'Sostenidos y bemoles', color: '#7a35a8', lecciones: [
+  { nombre: 'Teclas negras', detalle: 'Sostenidos y bemoles', color: '#7a35a8', ayuda: Ayuda.ConNombres, lecciones: [
     l('fa-sostenido', 'Fa sostenido', 'El sostenido sube a la tecla negra de la derecha. Tócalo con el medio.'),
     l('si-bemol', 'Si bemol', 'El bemol baja a la tecla negra de la izquierda. Tócalo con el anular.'),
-    c('minueto', 'Minueto en Sol', 'Del cuaderno que Bach le regaló a Anna Magdalena.'),
-    c('canon-re', 'Canon en Re', 'En su tono original y con las variaciones rápidas.'),
+    { ...c('minueto', 'Minueto en Sol', 'Del cuaderno que Bach le regaló a Anna Magdalena.'), ayuda: Ayuda.SoloTeclas },
+    { ...c('canon-re', 'Canon en Re', 'En su tono original y con las variaciones rápidas.'), ayuda: Ayuda.SoloTeclas },
   ] },
 ];

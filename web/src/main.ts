@@ -2,7 +2,7 @@ import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
 import { activarAudio, ponerVolumen, presionar as sonarTecla, soltar as callarTecla } from './audio';
-import { CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
+import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
 import { $, h, opciones } from './dom';
 import {
   PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
@@ -12,7 +12,7 @@ import * as microfono from './microfono';
 import { conectarMidi, hayMidi } from './midi';
 import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
 import { COLOR, ajustarLienzo, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
-import { dibujarPortada } from './vista';
+import { dibujarPortada, type Aspecto } from './vista';
 
 type Seccion = 'aprender' | 'canciones' | 'ajustes';
 const hoja = $<HTMLDialogElement>('hoja');
@@ -94,7 +94,7 @@ function aprender() {
       h('span', { class: 'dato' }, `Hoy ${minutos} de ${ajustes.meta} min`,
         h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
       estadoMidi())),
-    ...(ajustes.pianoElegido ? [] : [h('section', { class: 'panel' }, h('h2', {}, '¿Cuántas teclas tiene tu piano?'), h('p', {}, 'Así las canciones se acomodan a él.'), elegirTeclas(() => ir('aprender')))]),
+    preguntaInicial(),
     actual
       ? h('section', { class: 'continuar' },
         h('div', {}, h('p', {}, unidadDe(actual).nombre), h('h2', {}, actual.nombre)),
@@ -103,6 +103,32 @@ function aprender() {
         h('button', { class: 'principal', onclick: () => ir('canciones') }, 'Ver canciones')),
     ...UNIDADES.map(u => bandaUnidad(u, actual)),
   ];
+}
+
+const NIVEL = [
+  { valor: 'cero' as const, texto: 'Desde cero', detalle: 'Nunca he tocado' },
+  { valor: 'algo' as const, texto: 'Algo sé', detalle: 'Toco un poco, leo lento' },
+  { valor: 'lee' as const, texto: 'Leo partitura', detalle: 'Sin nombres ni dedos' },
+];
+function fijarNivel(nivel: 'cero' | 'algo' | 'lee') {
+  Object.assign(ajustes, { nivel, vista: nivel === 'cero' ? 'cascada' : 'partitura', nombres: nivel !== 'lee', dedos: nivel !== 'lee' });
+  guardarAjustes();
+}
+
+/** Una pregunta a la vez, solo hasta responderlas. */
+function preguntaInicial() {
+  const panel = (titulo: string, texto: string, ...x: Node[]) => h('section', { class: 'panel', id: 'pregunta' }, h('h2', {}, titulo), h('p', {}, texto), ...x);
+  if (!ajustes.nivel) {
+    return panel('¿Has tocado piano antes?', 'Así te muestro solo lo que necesitas.',
+      h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, undefined, v => { fijarNivel(v); void ir('aprender'); }, 'tarjetas')));
+  }
+  if (!ajustes.pianoElegido) return panel('¿Cuántas teclas tiene tu piano?', 'Así las canciones se acomodan a él.', elegirTeclas(() => ir('aprender')));
+  if (ajustes.avisoFuerza && ajustes.nivel === 'cero') {
+    return panel('¿Unas teclas te suenan más fuerte que otras?',
+      'Muchos teclados suenan según la fuerza con que tocas. Para empezar puedes apagarlo: en tu teclado se llama «Touch», «Touch Response» o «Sensibilidad». Más adelante te aviso cuándo encenderlo.',
+      h('button', { onclick: () => { ajustes.avisoFuerza = false; guardarAjustes(); void ir('aprender'); } }, 'Entendido'));
+  }
+  return document.createDocumentFragment();
 }
 
 function bandaUnidad(u: Unidad, actual?: Leccion) {
@@ -130,7 +156,7 @@ function bandaUnidad(u: Unidad, actual?: Leccion) {
 }
 
 async function hojaLeccion(l: Leccion) {
-  const m = await abrirIncluida(l.id);
+  const m = await abrirIncluida(l.archivo ?? l.id);
   m.ajustar_piano(ajustes.grave, ajustes.agudo);
   const notas = m.notas();
   const dedos = m.dedos();
@@ -151,10 +177,18 @@ async function hojaLeccion(l: Leccion) {
   dibujarTeclado(c, medirTeclas(lo, hi, lienzo.clientWidth).teclas, 0, lienzo.clientHeight, marcas, new Set(), true);
 }
 
+/** Las ayudas se retiran de a poco para quien parte de cero. */
+function aspectoDe(l: Leccion): Aspecto {
+  const unidad = UNIDADES.find(u => u.lecciones.includes(l))!;
+  const pide = l.ayuda ?? unidad.ayuda;
+  const a = ajustes.nivel === 'lee' ? Ayuda.Ninguna : ajustes.nivel === 'algo' ? Math.max(pide, Ayuda.ConNombres) : pide;
+  return { vista: a === Ayuda.Cascada ? 'cascada' : 'partitura', nombres: a <= Ayuda.ConNombres, nombresTeclas: a <= Ayuda.SoloTeclas, dedos: a !== Ayuda.Ninguna };
+}
+
 async function tocarLeccion(l: Leccion, modo: number) {
   activarAudio();
   void empezarSesion({
-    titulo: l.nombre, motor: await abrirIncluida(l.id), modo, manos: 3, velocidad: modo === RITMO ? 0.8 : 1, acompana: true,
+    titulo: l.nombre, motor: await abrirIncluida(l.archivo ?? l.id), modo, manos: 3, velocidad: modo === RITMO ? 0.8 : 1, acompana: true, aspecto: aspectoDe(l),
     alSalir: () => ir('aprender'),
     alTerminar: r => {
       if (modo === ESCUCHA) { cerrarPractica(); void ir('aprender'); return void hojaLeccion(l); }
@@ -434,7 +468,7 @@ function miPiano() {
       };
     },
   }, 'Detectar teclas');
-  type Bandera = 'pianoCompleto' | 'eco' | 'nombres' | 'dedos' | 'metronomo';
+  type Bandera = 'parejo' | 'pianoCompleto' | 'eco' | 'nombres' | 'dedos' | 'metronomo';
   const interruptor = (clave: Bandera, texto: string, ayuda: string) => {
     const i = h('input', { type: 'checkbox', checked: ajustes[clave] });
     i.onchange = () => { ajustes[clave] = i.checked; guardarAjustes(); };
@@ -463,13 +497,16 @@ function miPiano() {
     h('section', { class: 'panel' }, h('h2', {}, 'Teclado'),
       h('p', { id: 'rango' }, `${ajustes.agudo - ajustes.grave + 1} teclas, de ${conOctava(ajustes.grave)} a ${conOctava(ajustes.agudo)} (${octavas.toLocaleString('es', { maximumFractionDigits: 1 })} octavas)`),
       elegirTeclas(() => ir('ajustes')), mini, detectar, aviso),
-    h('section', { class: 'panel' }, h('h2', {}, 'Pantalla'),
+    h('section', { class: 'panel' }, h('h2', {}, 'Tu nivel'), h('p', {}, 'Decide cuánta ayuda ves. Desde cero, las lecciones parten sin partitura y la suman de a poco.'),
+      h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, ajustes.nivel || undefined, v => { fijarNivel(v); void ir('ajustes'); }, 'tarjetas'))),
+    h('section', { class: 'panel' }, h('h2', {}, 'Pantalla en las canciones'),
       interruptor('nombres', 'Nombres de las notas', 'Do, Re, Mi junto a cada nota'),
       interruptor('dedos', 'Dedos', 'En las lecciones y canciones fáciles'),
       interruptor('pianoCompleto', 'Mostrar todas mis teclas', 'Si no, solo las octavas que usa la canción')),
     h('section', { class: 'panel' }, h('h2', {}, 'Sonido'),
       h('label', { class: 'interruptor' }, h('span', {}, 'Volumen de la app'), volumen),
       interruptor('eco', 'La app suena cuando toco', 'Para teclados MIDI sin sonido propio'),
+      interruptor('parejo', 'Volumen parejo', 'Todas las teclas suenan igual en la app, sin importar la fuerza'),
       interruptor('metronomo', 'Metrónomo', 'Marca el pulso mientras practicas')),
     h('section', { class: 'panel' }, h('h2', {}, 'Meta diaria'),
       opciones('Meta diaria', [5, 10, 15, 20, 30].map(v => ({ valor: v, texto: `${v} min` })), ajustes.meta, v => { ajustes.meta = v; guardarAjustes(); })),
@@ -525,7 +562,7 @@ function soltar(tono: number) {
 }
 
 const conectar = () => conectarMidi({
-  presionar: (t, f) => presionar(t, f, ajustes.eco),
+  presionar: (t, f) => presionar(t, ajustes.parejo ? 0.7 : f, ajustes.eco),
   soltar,
   estado: (texto, conectado) => {
     midi = { texto, conectado };

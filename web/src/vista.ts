@@ -35,7 +35,10 @@ export function dibujarPortada(lienzo: HTMLCanvasElement, notas: Float64Array, t
 
 interface Chispa { x: number; y: number; vx: number; vy: number; vida: number; color: string }
 
+export interface Aspecto { vista: 'partitura' | 'cascada'; nombres: boolean; nombresTeclas: boolean; dedos: boolean }
+
 export class Vista {
+  aspecto: Aspecto = { vista: 'partitura', nombres: true, nombresTeclas: true, dedos: true };
   presionadas = new Set<number>();
   private c!: CanvasRenderingContext2D;
   private teclas = new Map<number, Tecla>();
@@ -87,7 +90,7 @@ export class Vista {
     this.destellos.set(tono, { hasta: performance.now() + 350, bien });
     const k = this.teclas.get(tono);
     if (!bien || calma.matches) return;
-    const f = ajustes.vista === 'partitura' ? this.partitura.foco(this.ancho, this.base) : k && { x: k.x + k.ancho / 2, y: this.base };
+    const f = this.aspecto.vista === 'partitura' ? this.partitura.foco(this.ancho, this.base) : k && { x: k.x + k.ancho / 2, y: this.base };
     if (!f) return;
     const colores = ['#ffb800', BIEN, '#ff8a5c', '#7d79ea'];
     for (let i = 0; i < 14; i++) {
@@ -127,7 +130,7 @@ export class Vista {
     [this.ancho, this.alto] = [this.lienzo.clientWidth, this.lienzo.clientHeight];
     const { teclas, blanca } = medirTeclas(this.min, this.max, this.ancho);
     this.teclas = teclas;
-    this.base = this.alto - Math.min(this.alto * (ajustes.vista === 'partitura' ? 0.32 : 0.36), Math.max(blanca * 4.6, 84), 220);
+    this.base = this.alto - Math.min(this.alto * (this.aspecto.vista === 'partitura' ? 0.32 : 0.36), Math.max(blanca * 4.6, 84), 220);
   }
 
   dibujar(m: Motor, o: { guiar: boolean; manos: number; modo: number; dt: number }) {
@@ -151,9 +154,9 @@ export class Vista {
       if (ini > pos + SEGUNDOS_VISIBLES) break;
       const s = estados[i];
       if (s === 0 && esperadas.has(tono) && !marcas.has(tono) && mias(mano, tono)) {
-        marcas.set(tono, { color: COLOR[mano], dedo: ajustes.dedos ? this.dedos[i] : 0 });
+        marcas.set(tono, { color: COLOR[mano], dedo: this.aspecto.dedos ? this.dedos[i] : 0 });
       } else if (s === 3 && ini <= pos && pos < ini + dur * 0.9) {
-        marcas.set(tono, { color: mias(mano, tono) ? COLOR[mano] : '#ab9fbd', dedo: o.modo === 2 && ajustes.dedos ? this.dedos[i] : 0 });
+        marcas.set(tono, { color: mias(mano, tono) ? COLOR[mano] : '#ab9fbd', dedo: o.modo === 2 && this.aspecto.dedos ? this.dedos[i] : 0 });
       }
     }
     const ahora = performance.now();
@@ -162,12 +165,12 @@ export class Vista {
       else marcas.set(t, { color: d.bien ? BIEN : MAL });
     }
 
-    if (ajustes.vista === 'partitura' || corrige) {
+    if (this.aspecto.vista === 'partitura' || corrige) {
       c.save();
       c.beginPath();
       c.rect(0, 0, ancho, base);
       c.clip();
-      this.partitura.dibujar(c, ancho, base, pos, estados, esperadas, mias, ajustes.nombres, ajustes.dedos);
+      this.partitura.dibujar(c, ancho, base, pos, estados, esperadas, mias, this.aspecto.nombres, this.aspecto.dedos);
       c.restore();
     } else this.cascada(pos, estados, esperadas, mias);
 
@@ -183,7 +186,7 @@ export class Vista {
       c.fill();
     }
     c.globalAlpha = 1;
-    dibujarTeclado(c, this.teclas, base, alto - base, marcas, this.presionadas, ajustes.nombres);
+    dibujarTeclado(c, this.teclas, base, alto - base, marcas, this.presionadas, this.aspecto.nombresTeclas);
     c.fillStyle = '#b3243f'; // fieltro
     c.fillRect(0, base - 2, ancho, 5);
   }
@@ -234,14 +237,14 @@ export class Vista {
       if (k.ancho <= 18) continue;
       c.fillStyle = '#fff';
       const cy = Math.min(abajo, base) - 9;
-      const dedo = ajustes.dedos && mias(mano, tono) ? this.dedos[i] : 0;
-      if (ajustes.nombres && altura > 22) {
+      const dedo = this.aspecto.dedos && mias(mano, tono) ? this.dedos[i] : 0;
+      if (this.aspecto.nombres && altura > 22) {
         c.font = `750 ${Math.min(k.ancho * 0.36, 18)}px ${LETRA}`;
         c.fillText(nombre(tono, this.bemoles), k.x + k.ancho / 2, cy);
       }
-      if (dedo && altura > (ajustes.nombres ? 46 : 22)) {
+      if (dedo && altura > (this.aspecto.nombres ? 46 : 22)) {
         c.font = `800 ${Math.min(k.ancho * 0.44, 22)}px ${LETRA}`;
-        c.fillText(String(dedo), k.x + k.ancho / 2, cy - (ajustes.nombres ? 21 : 0));
+        c.fillText(String(dedo), k.x + k.ancho / 2, cy - (this.aspecto.nombres ? 21 : 0));
       }
     }
     c.restore();
