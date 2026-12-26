@@ -2,7 +2,7 @@ import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
 import { trasActualizar, vigilarVersion } from './actualizar';
-import { abrirActividad, dibujarMuestra, enActividad, teclaEnActividad, type Actividad } from './actividades';
+import { abrirActividad, dibujarMuestra, enActividad, esperadasEnActividad, teclaEnActividad, type Actividad } from './actividades';
 import { animarCamino, animarFinal, mascota } from './animar';
 import { activarAudio, ponerVolumen, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla } from './audio';
 import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
@@ -40,7 +40,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = 
 addEventListener('appinstalled', () => { instalador = undefined; if (seccion === 'ajustes') void ir('ajustes'); });
 
 const oyente = {
-  esperadas: porOir,
+  esperadas: () => (enActividad() ? esperadasEnActividad() : porOir()),
   nota: (t: number) => { presionar(t, 0.7, false); setTimeout(() => soltar(t), 250); },
 };
 /** Enciende el micrófono si corresponde. Devuelve false si no se pudo. */
@@ -307,6 +307,7 @@ const DIBUJOS = {
   tempo: '<path d="M9 3h6l4 18H5zM12 15l5-9M7 15h10"/>',
   voz: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
   leer: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
+  dictado: '<path d="M6.500 9.500a5.500 5.500 0 0 1 11 0c0 4-3.500 4.500-3.500 8a3 3 0 0 1-5.500 1.500M9.500 10a2.500 2.500 0 0 1 5 0c0 1.800-2 2-2 3.800"/>',
   dedos: '<path d="M8 13V5.500a1.500 1.500 0 0 1 3 0V11M11 11V4a1.500 1.500 0 0 1 3 0v7M14 11V5.500a1.500 1.500 0 0 1 3 0V14c0 4-2.500 7-6 7-3 0-4.500-1.500-6-4l-2-3.500a1.500 1.500 0 0 1 2.500-1.500L8 14"/>',
 };
 function icono(tipo: keyof typeof DIBUJOS) {

@@ -117,6 +117,7 @@ export const UNIDADES: Unidad[] = [
     a('dedos-izquierda', 'Dedos de la izquierda', 'La mano que menos usas necesita más cariño. Suelta el hombro y toca liviano.', { tipo: 'dedos', mano: 2, series: ['5 4 3 2 1 2 3 4 5', '5 3 4 2 3 1 2 4 5', '1 5 2 4 3 3 4 2 5 1'] }),
     l('cinco-dedos-izq', 'Cinco dedos', 'Do, Re, Mi, Fa, Sol, del meñique al pulgar. Los graves se escriben en otra pauta, la de la clave de Fa: el signo de los dos puntos.'),
     a('leer-fa', 'Lee la clave de Fa', 'El Fa está en la línea que pasa entre los dos puntos. El Do grave, en el segundo espacio.', { tipo: 'leer', notas: [48, 50, 52, 53, 55], cuantas: 10 }),
+    a('dictado-vecinas', '¿Sube o baja?', 'Ahora trabaja el oído. Te toco dos notas vecinas y te digo la primera. Escucha si la otra sube o baja, y toca las dos.', { tipo: 'dictado', teclas: [60, 62, 64, 65, 67], largo: 2, salto: 1, cuantas: 6 }),
     l('saltos', 'Saltos', 'De Do a Sol sin mirar la mano: el meñique y el pulgar ya están sobre su tecla.'),
     c('corderito-izq', 'Corderito', 'La misma canción, ahora con la izquierda.'),
   ] },
@@ -126,6 +127,7 @@ export const UNIDADES: Unidad[] = [
     l('notas-largas', 'Notas largas', 'La izquierda sostiene una nota mientras la derecha canta la melodía.'),
     l('a-la-vez', 'A la vez', 'Las dos manos se mueven juntas. Si se enreda, baja la velocidad.'),
     a('leer-dos', 'Las dos claves', 'Mira primero la clave y después la nota: el mismo lugar tiene otro nombre.', { tipo: 'leer', notas: [48, 50, 52, 53, 55, 60, 62, 64, 65, 67], cuantas: 12 }),
+    a('dictado-tres', 'Dictado de tres notas', 'Escucha, cántala por dentro y tócala. Entre una nota y otra hay un paso o un salto.', { tipo: 'dictado', teclas: [60, 62, 64, 65, 67], largo: 3, salto: 2, cuantas: 6 }),
     c('alegria-dos', 'Himno a la alegría', 'La melodía que ya conoces, con acompañamiento.'),
   ] },
   { nombre: 'Manos independientes', detalle: 'Cada una con lo suyo', color: '#2f6b1f', ayuda: Ayuda.ConNombres, lecciones: [
@@ -142,6 +144,7 @@ export const UNIDADES: Unidad[] = [
     a('canta-acorde', 'Canta el acorde', 'Do, Mi, Sol: las mismas tres notas, una tras otra. Así el oído reconoce el acorde antes que los dedos.', { tipo: 'voz', notas: [60, 64, 67, 64, 60], ayuda: true }),
     l('acorde-sol', 'Sol mayor', 'Desde Do mayor, el Sol se queda y los otros dos dedos bajan a Si y Re.'),
     l('acorde-fa', 'Fa mayor', 'Desde Do mayor, el Do se queda y los otros suben a Fa y La.'),
+    a('dictado-acorde', 'El acorde, de oído', 'Do, Mi y Sol, en cualquier orden. Ya las cantaste: ahora reconócelas.', { tipo: 'dictado', teclas: [60, 64, 67], largo: 3, salto: 2, cuantas: 6 }),
     c('estrellita-acordes', 'Estrellita', 'Con esos tres acordes se acompañan cientos de canciones.'),
   ] },
   { nombre: 'Ritmo', detalle: 'Corcheas, vals y puntillo', color: '#1f63b8', ayuda: Ayuda.SoloTeclas, lecciones: [
@@ -160,6 +163,7 @@ export const UNIDADES: Unidad[] = [
     l('escala-do', 'Escala de Do', 'Ocho teclas con cinco dedos: 1 2 3, pasa el pulgar, 1 2 3 4 5. De bajada, el medio cruza por encima.'),
     a('canta-escala', 'Canta la escala', 'De Do a Do. Cada nota es un peldaño; entre Mi y Fa, y entre Si y Do, el peldaño es más chico.', { tipo: 'voz', notas: [60, 62, 64, 65, 67, 69, 71, 72], ayuda: true }),
     a('leer-octava', 'Hasta el La agudo', 'Ahora todo el pentagrama. En los espacios, de abajo arriba: Fa, La, Do, Mi.', { tipo: 'leer', notas: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81], cuantas: 14 }),
+    a('dictado-escala', 'Dictado en la escala', 'Las siete notas y saltos más grandes. Si te pierdes, canta la escala desde la primera nota.', { tipo: 'dictado', teclas: [60, 62, 64, 65, 67, 69, 71], largo: 3, salto: 4, cuantas: 8 }),
     l('escala-izq', 'Escala, izquierda', 'Sube del meñique al pulgar y ahí el medio cruza por encima para llegar al La.'),
     c('santos', 'When the Saints', 'La izquierda ahora cambia de lugar con cada acorde.'),
   ] },
@@ -168,6 +172,7 @@ export const UNIDADES: Unidad[] = [
     a('leer-sostenidos', 'Con sostenido', 'El signo va antes de la nota y cambia su nombre: Fa sostenido no es Fa.', { tipo: 'leer', notas: [62, 64, 65, 66, 67, 69, 60, 61], cuantas: 10 }),
     l('si-bemol', 'Si bemol', 'El bemol baja a la tecla negra de la izquierda. Tócalo con el anular.'),
     l('escala-sol', 'Escala de Sol', 'Igual que la de Do, partiendo en Sol. El Fa va con sostenido para que suene bien.'),
+    a('dictado-negras', '¿Fa o Fa sostenido?', 'Entre Mi y Fa hay medio tono. Entre Mi y Fa sostenido, uno entero: suena más abierto.', { tipo: 'dictado', teclas: [62, 64, 65, 66, 67], largo: 3, salto: 2, cuantas: 8 }),
     c('mananitas', 'Las mañanitas', 'En Sol mayor: todos los Fa son sostenidos.'),
   ] },
   { nombre: 'Acompañar', detalle: 'La izquierda se mueve sola', color: '#0a6a8a', ayuda: Ayuda.ConNombres, lecciones: [

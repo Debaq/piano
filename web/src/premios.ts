@@ -51,6 +51,7 @@ export const MEDALLAS: Medalla[] = [
   { id: 'pulso', signo: '♩', nombre: 'Buen pulso', como: 'Pasa 4 actividades de palmas o tempo', van: actividades('palmas', 'tempo'), de: 4 },
   { id: 'voz', signo: '♭♯', nombre: 'A viva voz', como: 'Pasa 3 actividades cantando', van: actividades('voz'), de: 3 },
   { id: 'lectura', signo: 'ABC', nombre: 'Lector', como: 'Pasa 4 actividades de lectura', van: actividades('leer'), de: 4 },
+  { id: 'oido', signo: '♪?', nombre: 'Buen oído', como: 'Pasa 3 dictados', van: actividades('dictado'), de: 3 },
   { id: 'retos7', signo: '✦', nombre: 'Siete retos', como: 'Completa el reto del día 7 veces', van: retosCompletos, de: 7 },
   { id: 'dias3', signo: '3', nombre: 'Tres seguidos', como: 'Practica 3 días seguidos', van: rachaDias, de: 3 },
   { id: 'dias7', signo: '7', nombre: 'Semana completa', como: 'Practica 7 días seguidos', van: rachaDias, de: 7 },

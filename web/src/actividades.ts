@@ -1,12 +1,12 @@
-// Actividades sin piano: palmas, voz, lectura, tempo y gimnasia de dedos.
+// Actividades: palmas, voz, lectura, dictado, tempo y gimnasia de dedos. Todas se pueden hacer sin piano.
 // Ritmo con sílabas y solfeo cantado al modo de Kodály; el resto usa lo que trae el teléfono.
 import { Palmas, Voz } from './wasm/motor.js';
 import { activarAudio, clic, contexto, palma, sonar, sonoHace } from './audio';
 import { $, h } from './dom';
-import { guardar, leer as leerGuardado, sumarPractica } from './guardado';
+import { ajustes, guardar, leer as leerGuardado, sumarPractica } from './guardado';
 import * as microfono from './microfono';
 import { BASE, CLAVE, SIGNO, SIGNOS, pasoDe } from './partitura';
-import { BIEN, COLOR, LETRA, MAL, TINTA, ajustarLienzo, esNegra, nombre } from './teclado';
+import { BIEN, COLOR, LETRA, MAL, TINTA, ajustarLienzo, dibujarTeclado, esNegra, medirTeclas, nombre, type Marca } from './teclado';
 
 export type Actividad =
   /** Un signo por figura: r redonda, t blanca con punto, b blanca, p negra con punto, n negra, c corchea, d semicorchea, s silencio. */
@@ -15,6 +15,8 @@ export type Actividad =
   | { tipo: 'tempo'; tempos: [string, number][] }
   | { tipo: 'voz'; notas: number[]; ayuda: boolean }
   | { tipo: 'leer'; notas: number[]; cuantas: number }
+  /** Escuchar y repetir. `salto`: cuántos lugares de `teclas` puede haber entre una nota y la otra. */
+  | { tipo: 'dictado'; teclas: number[]; largo: number; salto: number; cuantas: number }
   /** Series de dedos; «1=» es un dedo que se queda apoyado. */
   | { tipo: 'dedos'; mano: 1 | 2; series: string[] };
 
@@ -97,7 +99,7 @@ function dibujarRitmo(c: CanvasRenderingContext2D, ancho: number, alto: number, 
 }
 
 /** Pentagrama con notas repartidas a lo ancho. */
-function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, notas: { tono: number; color: string; texto?: string }[]) {
+function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, notas: { tono: number; color: string; texto?: string; oculta?: boolean }[]) {
   c.clearRect(0, 0, ancho, alto);
   const e = Math.min(alto / 13, 17, ancho / 22);
   const clave = notas[0].tono < 60 && notas.every(n => n.tono < 62) ? 1 : 0;
@@ -111,6 +113,12 @@ function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, 
   c.textAlign = 'center';
   notas.forEach((n, i) => {
     const x = 6.5 * e + ((ancho - 8 * e) * (i + 0.5)) / notas.length;
+    if (n.oculta) {
+      c.fillStyle = n.color;
+      c.font = `800 ${3.4 * e}px ${LETRA}`;
+      c.fillText('?', x, linea - 0.8 * e);
+      return;
+    }
     const y = linea - ((pasoDe(n.tono) - BASE[clave]) * e) / 2;
     c.fillStyle = LINEA;
     for (let l = linea + e; l <= y + 1; l += e) c.fillRect(x - e, l, 2 * e, 1.4);
@@ -146,6 +154,7 @@ export function dibujarMuestra(lienzo: HTMLCanvasElement, a: Actividad) {
   if (a.tipo === 'palmas') { const fs = leerRitmo(a.ritmo); dibujarRitmo(c, w, alto, fs.filter(f => f.t < a.compas * 2), a.compas, []); }
   else if (a.tipo === 'tempo') dibujarRitmo(c, w, alto, leerRitmo('nnnnnnnn'), 4, ['', '', '', '', ...Array(4).fill('#cbbfd9')].map(x => x || TINTA));
   else if (a.tipo === 'dedos') manoAbierta(a.mano).forEach(([x, y], i) => circulo(c, x * w, 8 + y * alto, Math.min(alto / 6, 34), COLOR[a.mano], String(i + 1)));
+  else if (a.tipo === 'dictado') dibujarNotas(c, w, alto, Array.from({ length: a.largo }, (_, i) => ({ tono: a.teclas[0], color: i ? COLOR[1] : TINTA, oculta: i > 0 })));
   else dibujarNotas(c, w, alto, a.notas.slice(0, 5).map(tono => ({ tono, color: TINTA })));
 }
 
@@ -177,6 +186,9 @@ let cerrar: (() => void) | undefined;
 /** Tecla del piano tocada durante una actividad. */
 let alTocar: ((tono: number) => void) | undefined;
 export const teclaEnActividad = (tono: number) => alTocar?.(tono);
+/** Lo que el micrófono debe esperar del piano durante una actividad. */
+let porTocar: () => number[] = () => [];
+export const esperadasEnActividad = () => new Uint8Array(porTocar());
 export const enActividad = () => !!cerrar;
 
 export function abrirActividad(p: Pedido) {
@@ -191,6 +203,7 @@ export function abrirActividad(p: Pedido) {
   cerrar = () => {
     viva = false;
     cerrar = alTocar = undefined;
+    porTocar = () => [];
     limpiar.forEach(f => f());
     microfono.oirCrudo();
     sumarPractica(Math.min(600, (performance.now() - desde) / 1000));
@@ -215,6 +228,7 @@ export function abrirActividad(p: Pedido) {
   else if (a.tipo === 'tempo') ritmo(m, a.tempos.map(([n, bpm]) => ({ fs: leerRitmo('nnnnnnnnnnnn'), compas: 4, bpm, mudo: 4, nombre: `${n}, ${bpm} pulsos por minuto` })), true);
   else if (a.tipo === 'voz') void cantar(m, a.notas, a.ayuda);
   else if (a.tipo === 'leer') leer(m, a.notas, a.cuantas);
+  else if (a.tipo === 'dictado') void dictado(m, a);
   else gimnasia(m, a.mano, a.series);
 }
 
@@ -472,6 +486,134 @@ function leer(m: Marco, notas: number[], cuantas: number) {
   addEventListener('resize', repinta);
   m.limpiar(() => removeEventListener('resize', repinta));
   otra();
+}
+
+// ---------- Dictado ----------
+
+/** Melodía corta al azar, sin repetir la misma nota dos veces seguidas. */
+function inventar({ teclas, largo, salto }: { teclas: number[]; largo: number; salto: number }) {
+  let i = Math.floor(Math.random() * teclas.length);
+  return Array.from({ length: largo }, (_, k) => {
+    if (k) {
+      const van = teclas.map((_, j) => j).filter(j => j !== i && Math.abs(j - i) <= salto);
+      i = van[Math.floor(Math.random() * van.length)];
+    }
+    return teclas[i];
+  });
+}
+
+async function dictado(m: Marco, a: Extract<Actividad, { tipo: 'dictado' }>) {
+  const lienzo = lienzoDe('Notas que has acertado');
+  const teclado = h('canvas', { class: 'act-teclado', role: 'img', 'aria-label': 'Teclado para responder' });
+  const lo = Math.floor(Math.min(...a.teclas) / 12) * 12;
+  const rango = [lo, Math.max(lo + 11, ...a.teclas)] as const;
+  /** `k`: nota que toca; `suena`: la que toca la app en este momento. */
+  let [n, bien, k, errores, fallos, libre, suena, ultimaBien] = [0, 0, 0, 0, 0, false, -1, 0];
+  let notas = inventar(a);
+  const marcas = new Map<number, Marca>();
+
+  const pinta = () => {
+    if (!lienzo.clientWidth) return;
+    dibujarNotas(ajustarLienzo(lienzo), lienzo.clientWidth, lienzo.clientHeight, notas.map((tono, i) => ({
+      tono, oculta: i > 0 && i >= k, texto: i === 0 || i < k ? nombre(tono) : undefined, color: i === suena ? COLOR[1] : i < k ? BIEN : i === 0 ? TINTA : '#ab9fbd',
+    })));
+    dibujarTeclado(ajustarLienzo(teclado), medirTeclas(...rango, teclado.clientWidth).teclas, 0, teclado.clientHeight, marcas, new Set(), true);
+  };
+  /** Toca esas notas; mientras, no se responde. */
+  const tocar = async (desde: number, hasta: number) => {
+    libre = false;
+    repetir.disabled = true;
+    for (suena = desde; suena < hasta; suena++) {
+      pinta();
+      sonar(notas[suena], 0.6);
+      await espera(700);
+      if (!m.viva()) return;
+    }
+    suena = -1;
+    repetir.disabled = false;
+    libre = true;
+    pinta();
+  };
+  const turno = () => m.aviso(k ? 'Ahora la que sigue' : `Tu turno. Empieza en ${nombre(notas[0])}`);
+  const escucha = async () => {
+    k = 0;
+    marcas.clear();
+    m.aviso(`Escucha, ${n + 1} de ${a.cuantas}`);
+    await tocar(0, notas.length);
+    if (m.viva()) turno();
+  };
+  const repetir = h('button', { onclick: () => { if (libre) void escucha(); } }, 'Oír de nuevo');
+
+  const responder = async (tono: number) => {
+    if (!libre) return;
+    const debe = notas[k];
+    // Vale en cualquier octava del piano.
+    const d = (tono % 12) - (debe % 12);
+    // Una tecla que rebota no es una respuesta nueva.
+    if (d && k && tono % 12 === notas[k - 1] % 12 && performance.now() - ultimaBien < 400) return;
+    const enPantalla = debe - (debe % 12) + (tono % 12);
+    marcas.clear();
+    if (d) {
+      marcas.set(enPantalla, { color: MAL });
+      if (!k) { m.aviso(`Empieza en ${nombre(debe)}`); return pinta(); }
+      errores++;
+      if (++fallos > 1) {
+        marcas.set(debe, { color: BIEN });
+        m.aviso(`Es ${nombre(debe)}. Tócala`);
+        return pinta();
+      }
+      m.aviso(d > 0 ? 'Más abajo. Escucha otra vez' : 'Más arriba. Escucha otra vez');
+      libre = false;
+      repetir.disabled = true;
+      pinta();
+      await espera(600);
+      if (!m.viva()) return;
+      await tocar(k - 1, k + 1);
+      if (m.viva()) m.aviso(`Más ${d > 0 ? 'abajo' : 'arriba'} que ${nombre(enPantalla)}. Prueba otra vez`);
+      return;
+    }
+    marcas.set(debe, { color: BIEN });
+    ultimaBien = performance.now();
+    fallos = 0;
+    k++;
+    if (k < notas.length) { turno(); return pinta(); }
+    libre = false;
+    repetir.disabled = true;
+    if (!errores) bien++;
+    m.aviso(errores ? `Era ${notas.map(t => nombre(t)).join(', ')}` : `Eso es: ${notas.map(t => nombre(t)).join(', ')}`);
+    pinta();
+    await espera(1300);
+    if (!m.viva()) return;
+    if (++n >= a.cuantas) {
+      return m.fin(Math.round((100 * bien) / a.cuantas), `${bien} de ${a.cuantas} a la primera.${bien < a.cuantas * 0.8 ? ' Cántala en voz baja antes de buscarla: el oído guía a la mano.' : ''}`);
+    }
+    const antes = notas.join();
+    for (let v = 0; v < 9 && notas.join() === antes; v++) notas = inventar(a);
+    errores = 0;
+    void escucha();
+  };
+
+  alTocar = t => void responder(t);
+  teclado.onpointerdown = e => {
+    e.preventDefault();
+    const caja = teclado.getBoundingClientRect();
+    const [x, y] = [e.clientX - caja.left, e.clientY - caja.top];
+    const debajo = [...medirTeclas(...rango, caja.width).teclas].filter(([, t]) => x >= t.x && x < t.x + t.ancho && (!t.negra || y < caja.height * 0.62));
+    const tono = (debajo.find(([, t]) => t.negra) ?? debajo[0])?.[0];
+    if (tono === undefined || !libre) return;
+    sonar(tono, 0.5);
+    void responder(tono);
+  };
+  if (ajustes.entrada === 'microfono') {
+    m.aviso('Preparando el micrófono');
+    await m.p.mic(); // si no se puede, quedan las teclas de la pantalla
+    if (!m.viva()) return;
+    porTocar = () => (libre ? [notas[k]] : []);
+  }
+  m.poner(lienzo, teclado, h('div', { class: 'acciones' }, repetir));
+  addEventListener('resize', pinta);
+  m.limpiar(() => removeEventListener('resize', pinta));
+  void escucha();
 }
 
 // ---------- Gimnasia de dedos ----------

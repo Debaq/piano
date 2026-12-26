@@ -14,6 +14,7 @@ const DEDOS = [
 ];
 const COMPASES = [['nnnn', 'nnns', 'nsnn', 'nnb', 'bnn', 'nsns', 'bb'], ['nccnn', 'ccnccn', 'ccccnn', 'nnccs', 'bccn', 'snccn'], ['pcnn', 'cncnn', 'nddddnn', 'ccddddnn', 'pcb', 'nccpc']];
 const LECTURA = [[60, 62, 64, 65, 67], [48, 50, 52, 53, 55, 60, 62, 64, 65, 67, 69, 71, 72], [43, 45, 47, 48, 50, 52, 53, 55, 57, 60, 62, 64, 65, 66, 67, 69, 71, 72, 74, 76, 77, 79]];
+const DICTADO = [{ teclas: [60, 62, 64, 65, 67], largo: 2, salto: 2 }, { teclas: [60, 62, 64, 65, 67], largo: 3, salto: 2 }, { teclas: [60, 62, 64, 65, 67, 69, 71], largo: 4, salto: 3 }];
 const TEMPOS: [string, number][] = [['Andante', 76], ['Moderato', 100], ['Adagio', 60], ['Allegro', 126], ['Allegretto', 112]];
 
 /** Azar que depende solo de la fecha. */
@@ -38,7 +39,7 @@ export function retosDe(fecha: string): Reto[] {
     { nombre: mano === 1 ? 'Dedos, derecha' : 'Dedos, izquierda', act: { tipo: 'dedos', mano, series: sacar(hasta(DEDOS), 3) } },
     azar(3) ? { nombre: 'Ritmo', act: { tipo: 'palmas', ritmo: sacar(hasta(COMPASES), 4).join(' '), compas: 4, bpm: 72 + 4 * azar(4) } }
       : { nombre: 'Tempo', act: { tipo: 'tempo', tempos: sacar(TEMPOS.slice(0, 3 + nivel), 1) } },
-    azar(2) ? { nombre: 'Canta', act: { tipo: 'voz', notas: canta(), ayuda: nivel < 2 } } : { nombre: 'Lee', act: { tipo: 'leer', notas: LECTURA[nivel], cuantas: 8 } },
+    [{ nombre: 'Canta', act: { tipo: 'voz', notas: canta(), ayuda: nivel < 2 } } as const, { nombre: 'Oído', act: { tipo: 'dictado', ...DICTADO[nivel], cuantas: 5 } } as const][azar(3)] ?? { nombre: 'Lee', act: { tipo: 'leer', notas: LECTURA[nivel], cuantas: 8 } },
   ];
 }
 
