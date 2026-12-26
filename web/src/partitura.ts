@@ -1,16 +1,20 @@
 import type { Motor } from './wasm/motor.js';
 import { BIEN, COLOR, LETRA, MAL, TINTA, esNegra, nombre } from './teclado';
 
-const SIGNOS = 'SignosPiano';
+export const SIGNOS = 'SignosPiano';
 // Códigos SMuFL
-const CLAVE = ['\uE050', '\uE062'];
+export const CLAVE = ['\uE050', '\uE062'];
 const [REDONDA, BLANCA, NEGRA, SOSTENIDO, BEMOL] = ['\uE0A2', '\uE0A3', '\uE0A4', '\uE262', '\uE260'];
 const CORCHETE = { arriba: ['\uE240', '\uE242'], abajo: ['\uE241', '\uE243'] };
 const FIGURAS = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25];
 const SOL = 0, FA = 1;
-const BASE = [30, 18]; // Paso diatónico de la línea inferior: Mi4 y Sol2
+export const BASE = [30, 18]; // Paso diatónico de la línea inferior: Mi4 y Sol2
 const GRADO_SOST = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
 const GRADO_BEM = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+
+/** Signos para dibujar fuera de la partitura. */
+export const SIGNO = { redonda: REDONDA, blanca: BLANCA, negra: NEGRA, sostenido: SOSTENIDO, corchete: CORCHETE.arriba[0], silencio: '\uE4E5' };
+export const pasoDe = (tono: number, bemoles = false) => Math.floor(tono / 12) * 7 - 7 + (bemoles ? GRADO_BEM : GRADO_SOST)[tono % 12];
 
 interface Nota { i: number; tono: number; paso: number; dedo: number; mano: number }
 interface Grupo { inicio: number; fin: number; figura: number; penta: number; notas: Nota[]; arriba: boolean; barra?: Barra }
@@ -47,7 +51,7 @@ export class Partitura {
       const [tono, inicio, dur, mano] = datos.subarray(i * 4, i * 4 + 4);
       // Cada mano en su pentagrama, salvo que se vaya muy lejos.
       const penta = mano === 1 ? (tono < 53 ? FA : SOL) : tono > 67 ? SOL : FA;
-      const paso = Math.floor(tono / 12) * 7 - 7 + (this.bemoles ? GRADO_BEM : GRADO_SOST)[tono % 12];
+      const paso = pasoDe(tono, this.bemoles);
       const n = negras[i];
       if (n > 0) razones.push(dur / n);
       const figura = FIGURAS.reduce((a, b) => (Math.abs(Math.log(b / n)) < Math.abs(Math.log(a / n)) ? b : a));

@@ -14,6 +14,9 @@ interface Oyente {
 let oido: Oido | undefined;
 let pista: MediaStream | undefined;
 let nodos: AudioNode[] = [];
+/** Mientras hay una actividad, el audio va a ella y no al oído del piano. */
+let crudo: ((audio: Float32Array) => void) | undefined;
+export const oirCrudo = (f?: typeof crudo) => { crudo = f; };
 let prueba: { tono: number; lista(): void; otra(): void } | undefined;
 
 export const activo = () => !!pista;
@@ -32,6 +35,7 @@ export async function encender(o: Oyente) {
     const fuente = c.createMediaStreamSource(s);
     const captura = new AudioWorkletNode(c, 'captura', { numberOfOutputs: 0 });
     captura.port.onmessage = ({ data }) => {
+      if (crudo) return crudo(data as Float32Array);
       if (!oido) return;
       const quiere = prueba ? new Uint8Array([prueba.tono]) : o.esperadas().filter(t => sonoHace(t) > 0.6);
       for (const t of oido.escuchar(data as Float32Array, quiere)) {

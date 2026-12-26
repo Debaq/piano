@@ -1,3 +1,4 @@
+import type { Actividad } from './actividades';
 import { Motor } from './wasm/motor.js';
 
 const textos = import.meta.glob<string>(['./canciones/*.txt', './lecciones/*.txt'], { query: '?raw', import: 'default', eager: true });
@@ -82,65 +83,89 @@ export const CATALOGO: Pieza[] = [
 
 /** Cuánta ayuda se ve: de las notas que caen sobre las teclas a la partitura sola. */
 export enum Ayuda { Cascada, ConNombres, SoloTeclas, Ninguna }
-export interface Leccion { id: string; nombre: string; texto: string; cancion?: boolean; ayuda?: Ayuda; archivo?: string }
+export interface Leccion { id: string; nombre: string; texto: string; cancion?: boolean; ayuda?: Ayuda; archivo?: string; actividad?: Actividad }
 export interface Unidad { nombre: string; detalle: string; color: string; ayuda: Ayuda; lecciones: Leccion[] }
 const l = (id: string, nombre: string, texto: string): Leccion => ({ id, nombre, texto });
 const c = (id: string, nombre: string, texto: string): Leccion => ({ id, nombre, texto, cancion: true });
+/** Actividad sin piano. */
+const a = (id: string, nombre: string, texto: string, actividad: Actividad): Leccion => ({ id, nombre, texto, actividad });
+const palmas = (ritmo: string, bpm = 76, compas = 4): Actividad => ({ tipo: 'palmas', ritmo, compas, bpm });
 
 export const UNIDADES: Unidad[] = [
   { nombre: 'Tu mano derecha', detalle: 'Cinco teclas y tus dos primeras canciones', color: '#d8431f', ayuda: Ayuda.Cascada, lecciones: [
     l('do-central', 'El Do central', 'Las teclas negras van en grupos de dos y de tres. El Do está justo a la izquierda de cada grupo de dos. Busca el del medio del piano y tócalo con el pulgar, el dedo 1.'),
+    a('dedos-derecha', 'Despierta los dedos', 'Cada dedo tiene un número: pulgar 1, índice 2, medio 3, anular 4, meñique 5. Apoya la tablet en la mesa y toca los círculos con la mano curva, sin apretar.', { tipo: 'dedos', mano: 1, series: ['1 2 3 4 5 4 3 2 1', '1 3 2 4 3 5 4 2 1', '1 5 2 4 3 3 4 2 5 1'] }),
     l('do-re-mi', 'Do, Re, Mi', 'Pulgar en Do, índice en Re, medio en Mi. Un dedo por tecla: la mano no se mueve.'),
+    a('palmas-pulso', 'Aplaude el pulso', 'La música late, como el corazón. La negra dura un latido y se dice «ta». Di «ta» y aplaude a la vez. El signo del silencio también dura un latido: ahí abres las manos y no suena nada.', palmas('nnnn nnns nnnn nsns')),
     l('cinco-dedos', 'Cinco dedos', 'Agrega Fa con el anular y Sol con el meñique. Deja los dedos curvos, como si sostuvieras una pelota.'),
+    a('canta-primeras', 'Canta Do, Re, Mi', 'Escucha la nota y cántala con su nombre. No importa si tu voz es más grave o más aguda que el piano: vale en cualquier altura.', { tipo: 'voz', notas: [60, 62, 64, 62, 60], ayuda: true }),
     c('corderito', 'Corderito', 'Tu primera canción. Usa los mismos cinco dedos.'),
     c('alegria-derecha', 'Himno a la alegría', 'La melodía de Beethoven cabe entera en cinco teclas.'),
   ] },
   { nombre: 'Leer notas', detalle: 'La partitura, con lo que ya sabes tocar', color: '#a8570a', ayuda: Ayuda.ConNombres, lecciones: [
     l('lineas', 'Arriba y abajo', 'Esto es una partitura. Se lee de izquierda a derecha, y mientras más arriba está la nota, más a la derecha está la tecla. El Do central es el que lleva su propia rayita.'),
+    a('leer-tres', '¿Qué nota es?', 'El Do lleva su propia rayita. El Re cuelga bajo la primera línea. El Mi se sienta en ella. Elige el nombre o toca la tecla.', { tipo: 'leer', notas: [60, 62, 64], cuantas: 8 }),
     l('escalones', 'Pasos y saltos', 'De una línea al espacio de al lado hay un paso: la tecla vecina. De línea a línea hay un salto: te saltas una tecla.'),
+    a('leer-cinco', 'Lee cinco notas', 'El Fa va en el primer espacio y el Sol en la segunda línea, donde se enrosca la clave.', { tipo: 'leer', notas: [60, 62, 64, 65, 67], cuantas: 10 }),
     l('figuras', 'Cuánto dura', 'Rellena con palito dura un pulso. Hueca con palito, dos. Hueca sin palito, cuatro. Cuenta en voz alta.'),
+    a('palmas-figuras', 'Ta, ta-a', 'La blanca dura dos latidos: aplaude una vez y deja las manos juntas mientras dices «ta-a». La redonda dura cuatro.', palmas('nnb nnb bb r')),
+    a('canta-leyendo', 'Canta lo que lees', 'Esta vez solo te doy la primera nota. Mira si la siguiente sube o baja, imagínala y cántala.', { tipo: 'voz', notas: [60, 62, 64, 65, 67, 64, 60], ayuda: false }),
     { ...c('corderito-leer', 'Corderito, leyendo', 'Ya la sabes tocar. Ahora los nombres están solo en las teclas: mira si la nota sube o baja.'), archivo: 'corderito', ayuda: Ayuda.SoloTeclas },
   ] },
   { nombre: 'Tu mano izquierda', detalle: 'Los graves y la clave de Fa', color: '#4f49cf', ayuda: Ayuda.ConNombres, lecciones: [
     { ...l('menique', 'El Do grave', 'En la izquierda el pulgar también es el dedo 1, así que el Do queda bajo el meñique, el 5.'), ayuda: Ayuda.Cascada },
+    a('dedos-izquierda', 'Dedos de la izquierda', 'La mano que menos usas necesita más cariño. Suelta el hombro y toca liviano.', { tipo: 'dedos', mano: 2, series: ['5 4 3 2 1 2 3 4 5', '5 3 4 2 3 1 2 4 5', '1 5 2 4 3 3 4 2 5 1'] }),
     l('cinco-dedos-izq', 'Cinco dedos', 'Do, Re, Mi, Fa, Sol, del meñique al pulgar. Los graves se escriben en otra pauta, la de la clave de Fa: el signo de los dos puntos.'),
+    a('leer-fa', 'Lee la clave de Fa', 'El Fa está en la línea que pasa entre los dos puntos. El Do grave, en el segundo espacio.', { tipo: 'leer', notas: [48, 50, 52, 53, 55], cuantas: 10 }),
     l('saltos', 'Saltos', 'De Do a Sol sin mirar la mano: el meñique y el pulgar ya están sobre su tecla.'),
     c('corderito-izq', 'Corderito', 'La misma canción, ahora con la izquierda.'),
   ] },
   { nombre: 'Las dos manos', detalle: 'Primero por turnos, después juntas', color: '#0b7f6d', ayuda: Ayuda.ConNombres, lecciones: [
     l('turnos', 'Por turnos', 'Una mano toca y la otra espera en su lugar.'),
+    a('tempo-andante', 'Lleva el pulso', 'Tempo es la velocidad de la música. Andante es el paso de alguien que camina tranquilo. Marca el pulso con palmas, con el dedo o moviendo el teléfono como un director.', { tipo: 'tempo', tempos: [['Andante', 76]] }),
     l('notas-largas', 'Notas largas', 'La izquierda sostiene una nota mientras la derecha canta la melodía.'),
     l('a-la-vez', 'A la vez', 'Las dos manos se mueven juntas. Si se enreda, baja la velocidad.'),
+    a('leer-dos', 'Las dos claves', 'Mira primero la clave y después la nota: el mismo lugar tiene otro nombre.', { tipo: 'leer', notas: [48, 50, 52, 53, 55, 60, 62, 64, 65, 67], cuantas: 12 }),
     c('alegria-dos', 'Himno a la alegría', 'La melodía que ya conoces, con acompañamiento.'),
   ] },
   { nombre: 'Manos independientes', detalle: 'Cada una con lo suyo', color: '#2f6b1f', ayuda: Ayuda.ConNombres, lecciones: [
     l('una-espera', 'Una sostiene', 'Una mano deja la tecla abajo mientras la otra camina. Después cambian los papeles.'),
+    a('dedos-firmes', 'Un dedo quieto', 'Deja un dedo apoyado mientras los otros trabajan. El anular y el meñique se quejan al principio: es normal.', { tipo: 'dedos', mano: 1, series: ['1= 2 3 4 5 4 3 2', '5= 1 2 3 4 3 2 1', '3= 1 2 4 5 4 2 1'] }),
     l('eco-manos', 'Eco', 'La izquierda repite lo que acaba de decir la derecha.'),
+    a('palmas-silencios', 'El silencio suena', 'Los silencios se cuentan igual que las notas. Di «sh» en cada uno.', palmas('nsnn snns nnsn bsn', 84)),
     l('dos-por-una', 'Dos por una', 'La derecha toca dos notas por cada una de la izquierda. Caen juntas la primera y la tercera.'),
     l('juntas', 'Hacia el mismo lado', 'Las dos tocan lo mismo, pero con dedos distintos: donde la derecha parte con el pulgar, la izquierda parte con el meñique.'),
     c('puente', 'El puente de Londres', 'La derecha no para y la izquierda sostiene.'),
   ] },
   { nombre: 'Acordes', detalle: 'Tres notas a la vez', color: '#b3246b', ayuda: Ayuda.ConNombres, lecciones: [
     l('acorde-do', 'Do mayor', 'Do, Mi y Sol a la vez, con los dedos 5, 3 y 1. Baja los tres juntos, con el peso del brazo. Si apagaste la sensibilidad de tu teclado, este es buen momento para volver a encenderla.'),
+    a('canta-acorde', 'Canta el acorde', 'Do, Mi, Sol: las mismas tres notas, una tras otra. Así el oído reconoce el acorde antes que los dedos.', { tipo: 'voz', notas: [60, 64, 67, 64, 60], ayuda: true }),
     l('acorde-sol', 'Sol mayor', 'Desde Do mayor, el Sol se queda y los otros dos dedos bajan a Si y Re.'),
     l('acorde-fa', 'Fa mayor', 'Desde Do mayor, el Do se queda y los otros suben a Fa y La.'),
     c('estrellita-acordes', 'Estrellita', 'Con esos tres acordes se acompañan cientos de canciones.'),
   ] },
   { nombre: 'Ritmo', detalle: 'Corcheas, vals y puntillo', color: '#1f63b8', ayuda: Ayuda.SoloTeclas, lecciones: [
+    a('palmas-corcheas', 'Ti-ti', 'La corchea dura medio latido y se dice «ti». Dos caben en un «ta»: ti-ti.', palmas('nnccn ccccnn ccnccn ccccb')),
     l('corcheas', 'Corcheas', 'Dos corcheas caben en un pulso. Cuenta «uno y dos y».'),
+    a('palmas-vals', 'Palmas de vals', 'Tres latidos por compás. El primero, más fuerte.', palmas('nnn bn nccn t', 100, 3)),
     l('vals', 'Vals', 'Tres pulsos por compás: grave, acorde, acorde.'),
+    a('palmas-puntillo', 'Ta-i, ti', 'La negra con punto dura un latido y medio. La corchea entra justo antes del pulso que sigue.', palmas('pcnn pcb nnpc r', 72)),
     l('puntillo', 'El puntillo', 'El punto alarga la nota la mitad de su valor. La siguiente llega corta.'),
+    a('tempo-tres', 'Adagio, Andante, Allegro', 'Lento y calmado, caminando, rápido y alegre. En cada uno el metrónomo te da un compás y se calla.', { tipo: 'tempo', tempos: [['Adagio', 60], ['Andante', 84], ['Allegro', 126]] }),
     c('canon-facil', 'Canon', 'El Canon de Pachelbel, con todo lo que ya sabes.'),
   ] },
   { nombre: 'La mano viaja', detalle: 'Más allá de las cinco teclas', color: '#8a4b08', ayuda: Ayuda.ConNombres, lecciones: [
     l('cambio', 'Cambiar de lugar', 'La mano se muda de Do a Sol y vuelve. Usa los silencios para moverte.'),
     l('pulgar', 'El pulgar pasa', 'Después del medio, el pulgar pasa por debajo de la mano y toca el Fa. La muñeca no gira.'),
     l('escala-do', 'Escala de Do', 'Ocho teclas con cinco dedos: 1 2 3, pasa el pulgar, 1 2 3 4 5. De bajada, el medio cruza por encima.'),
+    a('canta-escala', 'Canta la escala', 'De Do a Do. Cada nota es un peldaño; entre Mi y Fa, y entre Si y Do, el peldaño es más chico.', { tipo: 'voz', notas: [60, 62, 64, 65, 67, 69, 71, 72], ayuda: true }),
+    a('leer-octava', 'Hasta el La agudo', 'Ahora todo el pentagrama. En los espacios, de abajo arriba: Fa, La, Do, Mi.', { tipo: 'leer', notas: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81], cuantas: 14 }),
     l('escala-izq', 'Escala, izquierda', 'Sube del meñique al pulgar y ahí el medio cruza por encima para llegar al La.'),
     c('santos', 'When the Saints', 'La izquierda ahora cambia de lugar con cada acorde.'),
   ] },
   { nombre: 'Teclas negras', detalle: 'Sostenidos y bemoles', color: '#7a35a8', ayuda: Ayuda.ConNombres, lecciones: [
     l('fa-sostenido', 'Fa sostenido', 'El sostenido sube a la tecla negra de la derecha. Tócalo con el medio.'),
+    a('leer-sostenidos', 'Con sostenido', 'El signo va antes de la nota y cambia su nombre: Fa sostenido no es Fa.', { tipo: 'leer', notas: [62, 64, 65, 66, 67, 69, 60, 61], cuantas: 10 }),
     l('si-bemol', 'Si bemol', 'El bemol baja a la tecla negra de la izquierda. Tócalo con el anular.'),
     l('escala-sol', 'Escala de Sol', 'Igual que la de Do, partiendo en Sol. El Fa va con sostenido para que suene bien.'),
     c('mananitas', 'Las mañanitas', 'En Sol mayor: todos los Fa son sostenidos.'),
@@ -148,12 +173,15 @@ export const UNIDADES: Unidad[] = [
   { nombre: 'Acompañar', detalle: 'La izquierda se mueve sola', color: '#0a6a8a', ayuda: Ayuda.ConNombres, lecciones: [
     l('bajo-quebrado', 'Bajo quebrado', 'En vez de tocar el acorde junto, la izquierda alterna grave y agudo.'),
     l('alberti', 'Bajo de Alberti', 'Grave, agudo, medio, agudo. Mozart lo usó en medio mundo. Tócalo suave, para que se oiga la melodía.'),
+    a('dedos-alberti', 'Vaivén', 'El movimiento del bajo de Alberti, sin teclas: la muñeca acompaña y los dedos descansan.', { tipo: 'dedos', mano: 2, series: ['5 1 3 1 5 1 3 1', '5 1 2 1 5 1 2 1', '5= 1 3 1 2 1 3 1'] }),
     l('arpegio', 'Arpegios', 'El acorde se abre hasta la octava: 5, 2, 1, 2. La mano salta en cada compás.'),
     l('terceras', 'Dos notas en la derecha', 'La melodía con una compañera debajo. Que bajen exactamente a la vez.'),
     c('lago', 'El lago de los cisnes', 'En la segunda vuelta la izquierda hace arpegios.'),
   ] },
   { nombre: 'Rumbo a las intermedias', detalle: 'Lo último antes de volar', color: '#9c2f2f', ayuda: Ayuda.SoloTeclas, lecciones: [
+    a('palmas-semis', 'Ti-ri-ti-ri', 'Cuatro golpes por latido. Si no alcanzas con palmas, usa dos dedos en la mesa.', palmas('nddddnn ccddddnn ddddnddddn ccccb', 60)),
     l('semicorcheas', 'Semicorcheas', 'Cuatro notas por pulso. Parte lento: parejas valen más que rápidas.'),
+    a('palmas-sincopa', 'Ti-ta-ti', 'La nota larga queda entre dos pulsos. Marca el pulso con el pie y deja que las palmas caigan al medio.', palmas('cncnn cncb nncnc r', 72)),
     l('sincopa', 'Síncopa', 'La nota larga cae entre dos pulsos. La izquierda marca el pulso; apóyate en ella.'),
     c('francesa', 'Vieja canción francesa', 'Chaikovski, del Álbum para la juventud. Tu primera pieza original.'),
     { ...c('minueto', 'Minueto en Sol', 'Del cuaderno que Bach le regaló a Anna Magdalena.'), ayuda: Ayuda.SoloTeclas },

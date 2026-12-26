@@ -36,6 +36,7 @@ export function rango(total = totalEstrellas()) {
 export interface Medalla { id: string; signo: string; nombre: string; como: string; van: () => number; de: number }
 const canciones = (n: number) => () => CATALOGO.filter(p => estrellasCancion(p.id) >= n).length;
 const lecciones = () => LECCIONES.filter(hecha).length;
+const actividades = (...tipos: string[]) => () => LECCIONES.filter(l => l.actividad && tipos.includes(l.actividad.tipo) && hecha(l)).length;
 export const MEDALLAS: Medalla[] = [
   { id: 'primera', signo: '1', nombre: 'Primer paso', como: 'Pasa tu primera lección', van: lecciones, de: 1 },
   { id: 'unidad', signo: '✓', nombre: 'Unidad completa', como: 'Termina todas las lecciones de una unidad', van: () => Number(UNIDADES.some(u => u.lecciones.every(hecha))), de: 1 },
@@ -45,7 +46,10 @@ export const MEDALLAS: Medalla[] = [
   { id: 'canciones20', signo: '♬', nombre: 'Gran repertorio', como: 'Toca 20 canciones completas', van: canciones(1), de: 20 },
   { id: 'dominada', signo: '★', nombre: 'Dominada', como: 'Gana las 3 estrellas de una canción', van: canciones(3), de: 1 },
   { id: 'dominadas10', signo: '★10', nombre: 'Diez dominadas', como: 'Gana las 3 estrellas en 10 canciones', van: canciones(3), de: 10 },
-  { id: 'perfecta', signo: '100', nombre: 'Sin errores', como: 'Saca 100 % a tiempo', van: () => Number(LECCIONES.some(l => mejorLeccion(l.id) >= 100) || CATALOGO.some(p => pasoRuta(p.id, 'todo:ritmo') >= 100)), de: 1 },
+  { id: 'perfecta', signo: '100', nombre: 'Sin errores', como: 'Saca 100 % a tiempo', van: () => Number(LECCIONES.some(l => !l.actividad && mejorLeccion(l.id) >= 100) || CATALOGO.some(p => pasoRuta(p.id, 'todo:ritmo') >= 100)), de: 1 },
+  { id: 'pulso', signo: '♩', nombre: 'Buen pulso', como: 'Pasa 4 actividades de palmas o tempo', van: actividades('palmas', 'tempo'), de: 4 },
+  { id: 'voz', signo: '♭♯', nombre: 'A viva voz', como: 'Pasa 3 actividades cantando', van: actividades('voz'), de: 3 },
+  { id: 'lectura', signo: 'ABC', nombre: 'Lector', como: 'Pasa 4 actividades de lectura', van: actividades('leer'), de: 4 },
   { id: 'dias3', signo: '3', nombre: 'Tres seguidos', como: 'Practica 3 días seguidos', van: rachaDias, de: 3 },
   { id: 'dias7', signo: '7', nombre: 'Semana completa', como: 'Practica 7 días seguidos', van: rachaDias, de: 7 },
   { id: 'dias30', signo: '30', nombre: 'Un mes al piano', como: 'Practica 30 días seguidos', van: rachaDias, de: 30 },

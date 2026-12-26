@@ -6,7 +6,7 @@ const LETRAS: Record<string, string> = { Do: 'C', Re: 'D', Mi: 'E', Fa: 'F', Sol
 /** Pasa las notas de un texto a cifrado americano, si está elegido. «La» y «Si» solo cuando son notas. */
 export const conCifra = (texto: string) => !ajustes.cifrado ? texto : texto
   .replace(/(clave de )?\b(Do|Re|Mi|Fa|Sol)\b/g, (todo, clave, n) => clave ? todo : LETRAS[n])
-  .replace(/\b(al|y) La\b/g, '$1 A')
+  .replace(/(\b(?:al|el|y)|,) La\b/g, '$1 A')
   .replace(/\bSi( bemol| y [A-G]\b)/g, 'B$1');
 export const nombre = (t: number, bemoles = false) => {
   const n = (bemoles ? BEMOLES : NOMBRES)[t % 12];

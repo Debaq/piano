@@ -271,3 +271,20 @@ dialog h3 { font-size: 1rem; font-weight: 700; margin: 18px 0 8px; }
 .version { display: block; width: fit-content; margin: -14px 0 6px auto; font-size: .78rem; font-variant-numeric: tabular-nums; } .version, footer, footer a { color: var(--suave); } .version { text-decoration: none; }
 footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--linea); text-align: center; font-size: .875rem; }
 @media (max-height: 500px), (max-width: 700px) { .version { margin: -8px 0 2px auto; } }
+
+/* Actividades sin piano */
+.sendero.doble { height: 316px; } .sendero .paso svg { position: static; width: 34px; height: 34px; } .sendero .paso svg * { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-dasharray: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: none; }
+.vitrina .hoja-muestra { background: #fff; border-radius: 14px; }
+#actividad { height: 100%; display: flex; flex-direction: column; background: var(--papel); padding: 0 max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+#actividad header { display: flex; align-items: center; gap: 12px; padding: 10px 0; } #act-titulo { font-size: 1.15rem; font-weight: 750; }
+#act-aviso { font-size: clamp(1.15rem, 2.6vw, 1.7rem); font-weight: 750; text-align: center; line-height: 1.25; min-height: 2.5em; display: grid; place-content: center; max-width: 46ch; margin: 0 auto; }
+#act-cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; width: 100%; max-width: 1100px; margin: 0 auto; }
+.act-lienzo { flex: 1; min-height: 0; width: 100%; touch-action: none; } #act-cuerpo .acciones { justify-content: center; margin-top: 10px; }
+.act-pad { width: 100%; height: 30%; min-height: 96px; border: 0; border-radius: 26px; background: var(--accion); color: #fff; font-size: 1.5rem; font-weight: 800; touch-action: none; } .act-pad:active { background: var(--accion-borde); }
+.act-notas { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 10px; } .act-notas button { min-height: 68px; padding: 0; font-size: 1.25rem; font-weight: 750; }
+.act-notas .mal { background: #fbdbe3; border-color: #e9a1b4; color: #9c1238; } .act-notas .bien { background: #d5f1e2; border-color: #a5dcc0; color: #0b6a40; }
+.aguja { position: absolute; right: 0; top: 0; bottom: 84px; width: 84px; border-radius: 24px; background: #f3eff9; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 10px 0; }
+.aguja small { color: var(--suave); font-size: .75rem; font-weight: 650; z-index: 1; } .aguja i { position: absolute; left: 8px; right: 8px; top: 45%; height: 10%; min-height: 34px; border-radius: 12px; background: linear-gradient(90deg, #7fd3a9 calc(var(--lleno, 0) * 100%), #d5f1e2 0); }
+.aguja b { position: absolute; top: 50%; width: 26px; height: 26px; margin-top: -13px; border-radius: 50%; background: var(--accion); transition: top .08s linear; } #act-cuerpo:has(.aguja) .act-lienzo { width: calc(100% - 96px); }
+@media (max-height: 500px) { #actividad header { padding: 4px 0; } #act-aviso { min-height: 1.6em; font-size: 1.05rem; max-width: 80ch; } .act-notas button { min-height: 48px; } .act-pad { min-height: 70px; } #act-cuerpo .acciones { margin-top: 4px; } .aguja { bottom: 62px; } .sendero.doble { height: 290px; } }
+@media (max-width: 700px) { .act-notas { grid-template-columns: repeat(4, 1fr); } }

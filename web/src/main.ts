@@ -2,6 +2,7 @@ import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
 import { trasActualizar, vigilarVersion } from './actualizar';
+import { abrirActividad, dibujarMuestra, enActividad, teclaEnActividad } from './actividades';
 import { animarCamino, animarFinal, mascota } from './animar';
 import { activarAudio, ponerVolumen, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla } from './audio';
 import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Leccion, type Pieza, type Unidad } from './catalogo';
@@ -226,6 +227,12 @@ async function marcasDe(l: Leccion) {
 
 function tecladoDe(l: Leccion) {
   const lienzo = h('canvas', { 'aria-hidden': 'true' });
+  const a = l.actividad;
+  if (a) {
+    lienzo.className = 'hoja-muestra';
+    void document.fonts.ready.then(() => { if (lienzo.clientWidth) dibujarMuestra(lienzo, a); });
+    return h('div', { class: 'vitrina' }, lienzo);
+  }
   void Promise.all([marcasDe(l), document.fonts.ready]).then(([marcas]) => {
     if (!lienzo.clientWidth) return;
     const tonos = [...marcas.keys()];
@@ -236,9 +243,29 @@ function tecladoDe(l: Leccion) {
   return h('div', { class: 'vitrina' }, lienzo);
 }
 
+const DIBUJOS = {
+  palmas: '<path d="M8 13 5.6 8.8a1.4 1.4 0 0 1 2.4-1.4l2.6 4.4M10.6 11.800 7.700 6.700a1.400 1.400 0 0 1 2.400-1.400l3 5.100M13.100 10.400l-2.100-3.700a1.400 1.400 0 0 1 2.400-1.400l3.600 6.200c1.800 3.200.8 6.500-1.800 8s-5.700.8-7.200-1.800L5.500 14.200a1.400 1.400 0 0 1 2.500-1.200M17.500 3.500l-.6 1.900M21 6.200l-1.800.9"/>',
+  tempo: '<path d="M9 3h6l4 18H5zM12 15l5-9M7 15h10"/>',
+  voz: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
+  leer: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
+  dedos: '<path d="M8 13V5.500a1.500 1.500 0 0 1 3 0V11M11 11V4a1.500 1.500 0 0 1 3 0v7M14 11V5.500a1.500 1.500 0 0 1 3 0V14c0 4-2.500 7-6 7-3 0-4.500-1.500-6-4l-2-3.500a1.500 1.500 0 0 1 2.500-1.500L8 14"/>',
+};
+function icono(tipo: keyof typeof DIBUJOS) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  e.setAttribute('viewBox', '0 0 24 24');
+  e.innerHTML = DIBUJOS[tipo];
+  return e;
+}
+
 function bandaUnidad(u: Unidad, actual?: Leccion) {
   const n = u.lecciones.length;
-  const punto = (i: number) => [((i + 0.5) / n) * 100, i % 2 ? 52 : 26];
+  // Con muchos pasos, el camino da la vuelta y sigue abajo.
+  const filas = n > 5 ? 2 : 1;
+  const porFila = Math.ceil(n / filas);
+  const punto = (i: number) => {
+    const [f, k] = [Math.floor(i / porFila), i % porFila];
+    return [(((f ? porFila - 1 - k : k) + 0.5) / porFila) * 100, (f * 100 + (k % 2 ? 52 : 26)) / filas];
+  };
   let d = '';
   for (let i = 0; i < n; i++) {
     const [x, y] = punto(i);
@@ -253,14 +280,20 @@ function bandaUnidad(u: Unidad, actual?: Leccion) {
   svg.innerHTML = `<path d="${d}"/>`;
   return h('section', { class: 'unidad', style: `background:${u.color};--c:${u.color}` },
     h('div', {}, h('h2', {}, u.nombre), h('p', {}, u.detalle), h('p', { class: 'hechas' }, `${u.lecciones.filter(hecha).length} de ${n}`)),
-    h('div', { class: 'sendero' }, svg, ...u.lecciones.map((l, i) => {
+    h('div', { class: filas > 1 ? 'sendero doble' : 'sendero' }, svg, ...u.lecciones.map((l, i) => {
       const [x, y] = punto(i);
       return h('button', { class: `paso ${hecha(l) ? 'hecho' : l === actual ? 'actual' : ''}`, style: `left:${x}%;top:${y}%`, onclick: () => hojaLeccion(l) },
-        h('span', {}, hecha(l) ? '★'.repeat(estrellas(mejorLeccion(l.id))) : l.cancion ? '♫' : String(i + 1)), titulo(l));
+        h('span', {}, hecha(l) ? '★'.repeat(estrellas(mejorLeccion(l.id))) : l.cancion ? '♫' : l.actividad ? icono(l.actividad.tipo) : String(i + 1)), titulo(l));
     })));
 }
 
 async function hojaLeccion(l: Leccion) {
+  if (l.actividad) {
+    const lienzo = h('canvas', { class: 'mini', style: 'height:150px', 'aria-hidden': 'true' });
+    mostrarHoja('', h('div', { class: 'explica' }, mascota('hola'), h('div', {}, h('h2', {}, titulo(l)), h('p', { class: 'texto' }, conCifra(l.texto)))), lienzo,
+      h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => { hoja.close(); tocarActividad(l); } }, 'Empezar')));
+    return dibujarMuestra(lienzo, l.actividad);
+  }
   // Posición de las manos: cada tecla que usa la lección, con su dedo.
   const marcas = await marcasDe(l);
   const tonos = [...marcas.keys()];
@@ -295,21 +328,38 @@ async function tocarLeccion(l: Leccion, modo: number) {
       if (modo === ESPERA) {
         return final(titulo(l), r, 'Ya la tienes en los dedos. Ahora con el pulso, un poco más lenta.', undefined, [otra, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }]);
       }
-      anotarLeccion(l.id, r.puntaje);
-      const siguiente = LECCIONES[LECCIONES.indexOf(l) + 1];
-      const paso = r.puntaje >= 50;
-      const fin = { texto: 'Volver al camino', accion: () => { cerrarPractica(); void ir('aprender'); } };
-      final(titulo(l), r, paso ? detalle(r, modo) : 'Con 50 % pasas a la siguiente. Prueba más lento, con el botón −.', dibujoEstrellas(r.puntaje),
-        paso ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { cerrarPractica(); void ir('aprender'); void hojaLeccion(siguiente); } } : fin] : [fin, otra]);
+      cerrarLeccion(l, r.puntaje, r.puntaje >= 50 ? detalle(r, modo) : 'Con 50 % pasas a la siguiente. Prueba más lento, con el botón −.', otra.accion);
     },
   });
+}
+
+function tocarActividad(l: Leccion) {
+  abrirActividad({
+    titulo: titulo(l), act: l.actividad!,
+    mic: () => microfono.encender(oyente).then(() => true, () => false),
+    alSalir: () => { dejarDeOir(); void ir('aprender'); },
+    alTerminar: (puntaje, texto) => { dejarDeOir(); void ir('aprender'); cerrarLeccion(l, puntaje, texto, () => tocarActividad(l)); },
+  });
+}
+/** Quien toca por USB solo usa el micrófono dentro de la actividad. */
+const dejarDeOir = () => { if (ajustes.entrada !== 'microfono') microfono.apagar(); };
+
+/** Anota el puntaje y ofrece lo que sigue. */
+function cerrarLeccion(l: Leccion, puntaje: number, texto: string, repetir: () => unknown) {
+  anotarLeccion(l.id, puntaje);
+  const siguiente = LECCIONES[LECCIONES.indexOf(l) + 1];
+  const otra = { texto: 'Otra vez', accion: repetir };
+  const volver = () => { cerrarPractica(); void ir('aprender'); };
+  const fin = { texto: 'Volver al camino', accion: volver };
+  final(titulo(l), { puntaje }, texto, dibujoEstrellas(puntaje),
+    puntaje >= 50 ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { volver(); void hojaLeccion(siguiente); } } : fin] : [fin, otra]);
 }
 
 const detalle = (r: Resultado, modo: number) => (modo === RITMO
   ? `${r.aciertos} aciertos, ${r.precisas} justo a tiempo. Sin tocar: ${r.perdidas}. Equivocadas: ${r.errores}.`
   : `${r.aciertos} notas. Equivocadas: ${r.errores}.`);
 
-function final(titulo: string, r: Resultado, texto: string, premio: string | undefined, acciones: { texto: string; accion: () => unknown }[]) {
+function final(titulo: string, r: Pick<Resultado, 'puntaje'>, texto: string, premio: string | undefined, acciones: { texto: string; accion: () => unknown }[]) {
   const [papel, ganado] = celebrar() ?? [];
   mostrarHoja('final', papel, mascota(r.puntaje >= 80 || ganado ? 'feliz' : 'sigue'), h('h2', {}, titulo),
     premio !== undefined ? h('p', { class: 'premio', 'aria-hidden': 'true' }, ...[...premio].map(x => h('span', { class: x === '★' ? 'llena' : '' }, '★'))) : undefined,
@@ -758,6 +808,7 @@ function presionar(tono: number, fuerza: number, suena: boolean) {
   notaTocada(tono);
   (repintarMini as (() => void) | undefined)?.();
   alTocarTecla?.(tono);
+  teclaEnActividad(tono);
 }
 function soltar(tono: number) {
   apretadas.delete(tono);
@@ -827,4 +878,4 @@ if (usuarios.length > 1 && !sessionStorage.getItem('elegido')) hojaUsuarios();
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void conectar(); }, () => {});
 void navigator.storage?.persist?.();
 requestAnimationFrame(cuadro);
-void vigilarVersion(() => !$('practica').hidden || hoja.open, () => seccion);
+void vigilarVersion(() => !$('practica').hidden || enActividad() || hoja.open, () => seccion);

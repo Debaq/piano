@@ -112,3 +112,21 @@ export function clic(fuerte: boolean) {
   o.start(t);
   o.stop(t + 0.07);
 }
+
+/** Una palma, para mostrar un ritmo. */
+export function palma() {
+  if (ctx?.state !== 'running') return;
+  const t = ctx.currentTime;
+  const datos = ctx.createBuffer(1, ctx.sampleRate * 0.12, ctx.sampleRate);
+  const x = datos.getChannelData(0);
+  for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.exp((-i / ctx.sampleRate) * 45);
+  const f = ctx.createBufferSource();
+  f.buffer = datos;
+  const filtro = ctx.createBiquadFilter();
+  Object.assign(filtro, { type: 'bandpass' });
+  filtro.frequency.value = 1500;
+  filtro.Q.value = 0.8;
+  f.connect(filtro).connect(salida);
+  f.start(t);
+  anotarSonido(-1, t + 0.12);
+}

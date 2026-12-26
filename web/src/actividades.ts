@@ -1,0 +1,550 @@
+// Actividades sin piano: palmas, voz, lectura, tempo y gimnasia de dedos.
+// Ritmo con sílabas y solfeo cantado al modo de Kodály; el resto usa lo que trae el teléfono.
+import { Palmas, Voz } from './wasm/motor.js';
+import { activarAudio, clic, contexto, palma, sonar, sonoHace } from './audio';
+import { $, h } from './dom';
+import { sumarPractica } from './guardado';
+import * as microfono from './microfono';
+import { BASE, CLAVE, SIGNO, SIGNOS, pasoDe } from './partitura';
+import { BIEN, COLOR, LETRA, MAL, TINTA, ajustarLienzo, esNegra, nombre } from './teclado';
+
+export type Actividad =
+  /** Un signo por figura: r redonda, t blanca con punto, b blanca, p negra con punto, n negra, c corchea, d semicorchea, s silencio. */
+  | { tipo: 'palmas'; ritmo: string; compas: number; bpm: number }
+  /** El metrónomo se calla después del primer compás. */
+  | { tipo: 'tempo'; tempos: [string, number][] }
+  | { tipo: 'voz'; notas: number[]; ayuda: boolean }
+  | { tipo: 'leer'; notas: number[]; cuantas: number }
+  /** Series de dedos; «1=» es un dedo que se queda apoyado. */
+  | { tipo: 'dedos'; mano: 1 | 2; series: string[] };
+
+interface Pedido {
+  titulo: string; act: Actividad;
+  /** Enciende el micrófono; false si no se pudo. */
+  mic(): Promise<boolean>;
+  alSalir(): void;
+  alTerminar(puntaje: number, texto: string): void;
+}
+
+const LINEA = '#8d7da3';
+const DURA: Record<string, number> = { r: 4, t: 3, b: 2, p: 1.5, n: 1, c: 0.5, d: 0.25, s: 1 };
+const SILABA: Record<string, string> = { r: 'ta-a-a-a', t: 'ta-a-a', b: 'ta-a', p: 'ta-i', n: 'ta', c: 'ti', s: 'sh' };
+
+interface Figura { signo: string; t: number; silaba: string }
+function leerRitmo(ritmo: string): Figura[] {
+  let [t, menudas] = [0, 0];
+  return [...ritmo.replace(/[\s|]/g, '')].map(signo => {
+    const f = { signo, t, silaba: signo === 'd' ? ['ti', 'ri'][menudas++ % 2] : SILABA[signo] };
+    t += DURA[signo];
+    return f;
+  });
+}
+const largo = (fs: Figura[]) => { const u = fs.at(-1)!; return u.t + DURA[u.signo]; };
+
+// ---------- Dibujo ----------
+
+const signo = (c: CanvasRenderingContext2D, s: string, e: number, x: number, y: number) => { c.font = `${4 * e}px ${SIGNOS}`; c.fillText(s, x, y); };
+
+/** Ritmo sobre una línea, con las sílabas debajo. `bola` es el pulso en que vamos. */
+function dibujarRitmo(c: CanvasRenderingContext2D, ancho: number, alto: number, fs: Figura[], compas: number, colores: string[], bola?: number) {
+  c.clearRect(0, 0, ancho, alto);
+  const total = largo(fs);
+  const filas = total / compas > 2 && ancho / total < 74 && alto > 190 ? 2 : 1;
+  const porFila = Math.ceil(total / compas / filas) * compas;
+  const e = Math.min(alto / filas / 9.5, 15, ancho / porFila / 2.6);
+  const px = (ancho - 3 * e) / porFila;
+  const x = (t: number) => 2.4 * e + (t % porFila) * px;
+  const y = (t: number) => ((Math.floor(t / porFila) + 0.55) * alto) / filas;
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = LINEA;
+  for (let k = 0; k <= total; k += compas) {
+    if (k % porFila === 0 && k < total) c.fillRect(e * 0.8, y(k), ancho - 1.6 * e, 1.5);
+    const fin = k > 0 && k % porFila === 0;
+    c.fillRect(fin ? ancho - 0.8 * e : x(k) - 1.3 * e, y(fin ? k - 1 : Math.min(k, total - 0.1)) - 2 * e, 1.5, 4 * e);
+  }
+  fs.forEach((f, i) => {
+    const [fx, fy] = [x(f.t), y(f.t)];
+    c.fillStyle = colores[i] ?? TINTA;
+    if (f.signo === 's') signo(c, SIGNO.silencio, e, fx, fy);
+    else {
+      signo(c, f.signo === 'r' ? SIGNO.redonda : 'bt'.includes(f.signo) ? SIGNO.blanca : SIGNO.negra, e, fx, fy);
+      if ('pt'.includes(f.signo)) { c.beginPath(); c.arc(fx + 1.1 * e, fy - 0.5 * e, 0.24 * e, 0, 7); c.fill(); }
+      if (f.signo !== 'r') c.fillRect(fx + 0.5 * e, fy - 3.5 * e, 1.8, 3.5 * e);
+      if ('cd'.includes(f.signo)) {
+        const [antes, sig] = [fs[i - 1], fs[i + 1]];
+        const une = (g?: Figura) => !!g && 'cd'.includes(g.signo) && Math.floor(g.t) === Math.floor(f.t);
+        if (une(sig)) {
+          c.fillRect(fx + 0.5 * e, fy - 3.5 * e, x(sig.t) - fx + 1.8, 0.5 * e);
+          if (f.signo === 'd') c.fillRect(fx + 0.5 * e, fy - 2.7 * e, (x(sig.t) - fx) * (sig.signo === 'd' ? 1 : 0.4) + 1.8, 0.5 * e);
+        } else if (!une(antes)) {
+          c.textAlign = 'left';
+          signo(c, SIGNO.corchete, e, fx + 0.5 * e, fy - 3.5 * e);
+          c.textAlign = 'center';
+        }
+      }
+    }
+    c.font = `700 ${Math.max(12, Math.min(1.35 * e, px * 0.34))}px ${LETRA}`;
+    c.fillText(f.silaba, fx, fy + 3.2 * e);
+  });
+  if (bola !== undefined && bola >= 0 && bola < total) {
+    const salto = Math.abs(Math.sin(Math.PI * (bola % 1)));
+    c.fillStyle = '#ffb800';
+    c.beginPath();
+    c.arc(x(bola), y(bola) - 4.6 * e - salto * 0.9 * e, 0.6 * e, 0, 7);
+    c.fill();
+  }
+}
+
+/** Pentagrama con notas repartidas a lo ancho. */
+function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, notas: { tono: number; color: string; texto?: string }[]) {
+  c.clearRect(0, 0, ancho, alto);
+  const e = Math.min(alto / 13, 17, ancho / 22);
+  const clave = notas[0].tono < 60 && notas.every(n => n.tono < 62) ? 1 : 0;
+  const linea = alto / 2 + 2 * e;
+  c.fillStyle = LINEA;
+  for (let l = 0; l < 5; l++) c.fillRect(e, linea - l * e, ancho - 2 * e, 1.4);
+  c.fillStyle = TINTA;
+  c.textBaseline = 'alphabetic';
+  c.textAlign = 'left';
+  signo(c, CLAVE[clave], e, 1.8 * e, linea - (clave ? 3 : 1) * e);
+  c.textAlign = 'center';
+  notas.forEach((n, i) => {
+    const x = 6.5 * e + ((ancho - 8 * e) * (i + 0.5)) / notas.length;
+    const y = linea - ((pasoDe(n.tono) - BASE[clave]) * e) / 2;
+    c.fillStyle = LINEA;
+    for (let l = linea + e; l <= y + 1; l += e) c.fillRect(x - e, l, 2 * e, 1.4);
+    for (let l = linea - 5 * e; l >= y - 1; l -= e) c.fillRect(x - e, l, 2 * e, 1.4);
+    c.fillStyle = n.color;
+    signo(c, SIGNO.negra, e, x, y);
+    const arriba = y > linea - 2 * e;
+    c.fillRect(x + (arriba ? 0.5 : -0.58) * e, arriba ? y - 3.5 * e : y, 1.8, 3.5 * e);
+    if (esNegra(n.tono)) signo(c, SIGNO.sostenido, e, x - 1.4 * e, y);
+    if (n.texto) { c.font = `750 ${Math.max(14, 1.2 * e)}px ${LETRA}`; c.fillText(n.texto, x, Math.max(linea, y) + 3 * e); }
+  });
+}
+
+/** Una mano abierta: dónde cae cada dedo, en partes del ancho y del alto. */
+const MANO = [[0.16, 0.74], [0.35, 0.36], [0.51, 0.24], [0.67, 0.32], [0.84, 0.54]];
+const manoAbierta = (mano: 1 | 2) => MANO.map(([x, y]) => [mano === 1 ? x : 1 - x, y]);
+function circulo(c: CanvasRenderingContext2D, x: number, y: number, r: number, fondo: string, texto: string, letra = '#fff') {
+  c.fillStyle = fondo;
+  c.beginPath();
+  c.arc(x, y, r, 0, 7);
+  c.fill();
+  c.fillStyle = letra;
+  c.font = `800 ${r}px ${LETRA}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(texto, x, y + r * 0.06);
+}
+
+/** Vista previa para la portada y la explicación. */
+export function dibujarMuestra(lienzo: HTMLCanvasElement, a: Actividad) {
+  const c = ajustarLienzo(lienzo);
+  const [w, alto] = [lienzo.clientWidth, lienzo.clientHeight];
+  if (a.tipo === 'palmas') { const fs = leerRitmo(a.ritmo); dibujarRitmo(c, w, alto, fs.filter(f => f.t < a.compas * 2), a.compas, []); }
+  else if (a.tipo === 'tempo') dibujarRitmo(c, w, alto, leerRitmo('nnnnnnnn'), 4, ['', '', '', '', ...Array(4).fill('#cbbfd9')].map(x => x || TINTA));
+  else if (a.tipo === 'dedos') manoAbierta(a.mano).forEach(([x, y], i) => circulo(c, x * w, 8 + y * alto, Math.min(alto / 6, 34), COLOR[a.mano], String(i + 1)));
+  else dibujarNotas(c, w, alto, a.notas.slice(0, 5).map(tono => ({ tono, color: TINTA })));
+}
+
+// ---------- Puntaje de un ritmo ----------
+
+/** Compara golpes y notas (en segundos). El atraso del aparato es parejo, así que se busca y se descuenta. */
+export function calificar(golpes: number[], notas: number[], margen: number, atraso: [number, number]) {
+  let mejor = { valor: -Infinity, dadas: notas.map(() => false), sobran: golpes.length };
+  for (let d = atraso[0]; d <= atraso[1] + 1e-6; d += 0.01) {
+    const libres = new Set(golpes);
+    let desvio = 0;
+    const dadas = notas.map(n => {
+      let cual: number | undefined;
+      for (const g of libres) if (Math.abs(g - n - d) <= margen && (cual === undefined || Math.abs(g - n - d) < Math.abs(cual - n - d))) cual = g;
+      if (cual === undefined) return false;
+      libres.delete(cual);
+      return (desvio += Math.abs(cual - n - d)) >= 0;
+    });
+    const valor = dadas.filter(Boolean).length - 0.5 * libres.size - desvio * 0.01;
+    if (valor > mejor.valor) mejor = { valor, dadas, sobran: libres.size };
+  }
+  const bien = mejor.dadas.filter(Boolean).length;
+  return { ...mejor, bien, puntaje: Math.round(Math.max(0, (100 * (bien - 0.5 * mejor.sobran)) / notas.length)) };
+}
+
+// ---------- Pantalla ----------
+
+let cerrar: (() => void) | undefined;
+/** Tecla del piano tocada durante una actividad. */
+let alTocar: ((tono: number) => void) | undefined;
+export const teclaEnActividad = (tono: number) => alTocar?.(tono);
+export const enActividad = () => !!cerrar;
+
+export function abrirActividad(p: Pedido) {
+  cerrar?.();
+  activarAudio();
+  $('app').hidden = true;
+  $('actividad').hidden = false;
+  $('act-titulo').textContent = p.titulo;
+  const desde = performance.now();
+  const limpiar: (() => void)[] = [];
+  let viva = true;
+  cerrar = () => {
+    viva = false;
+    cerrar = alTocar = undefined;
+    limpiar.forEach(f => f());
+    microfono.oirCrudo();
+    sumarPractica(Math.min(600, (performance.now() - desde) / 1000));
+    $('actividad').hidden = true;
+    $('app').hidden = false;
+  };
+  $('act-volver').onclick = () => { cerrar?.(); p.alSalir(); };
+  const m: Marco = {
+    p,
+    viva: () => viva,
+    limpiar: f => limpiar.push(f),
+    fin: (puntaje, texto) => { if (viva) { cerrar?.(); p.alTerminar(puntaje, texto); } },
+    cuadro: f => {
+      const paso = () => { if (!viva) return; f(); requestAnimationFrame(paso); };
+      requestAnimationFrame(paso);
+    },
+    poner: (...nodos) => $('act-cuerpo').replaceChildren(...nodos),
+    aviso: t => { $('act-aviso').textContent = t; },
+  };
+  const a = p.act;
+  if (a.tipo === 'palmas') ritmo(m, [{ fs: leerRitmo(a.ritmo), compas: a.compas, bpm: a.bpm, mudo: Infinity, nombre: '' }], false);
+  else if (a.tipo === 'tempo') ritmo(m, a.tempos.map(([n, bpm]) => ({ fs: leerRitmo('nnnnnnnnnnnn'), compas: 4, bpm, mudo: 4, nombre: `${n}, ${bpm} pulsos por minuto` })), true);
+  else if (a.tipo === 'voz') void cantar(m, a.notas, a.ayuda);
+  else if (a.tipo === 'leer') leer(m, a.notas, a.cuantas);
+  else gimnasia(m, a.mano, a.series);
+}
+
+interface Marco {
+  p: Pedido;
+  viva(): boolean;
+  limpiar(f: () => void): void;
+  fin(puntaje: number, texto: string): void;
+  cuadro(f: () => void): void;
+  poner(...nodos: Node[]): void;
+  aviso(t: string): void;
+}
+const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
+const lienzoDe = (etiqueta: string) => h('canvas', { class: 'act-lienzo', role: 'img', 'aria-label': etiqueta });
+
+// ---------- Palmas y tempo ----------
+
+interface Ronda { fs: Figura[]; compas: number; bpm: number; mudo: number; nombre: string }
+type Modo = 'demo' | 'dedo' | 'palmas' | 'mover';
+
+function ritmo(m: Marco, rondas: Ronda[], conMovimiento: boolean) {
+  const lienzo = lienzoDe('Ritmo por tocar');
+  const pad = h('button', { class: 'act-pad' }, 'Toca aquí');
+  const botones = h('div', { class: 'acciones' });
+  let [ronda, colores, puntos] = [0, [] as string[], [] as number[]];
+  let tocando: { modo: Modo; t0: number; pulso: number; golpes: number[]; dicho: number; sonada: number } | undefined;
+  const actual = () => rondas[ronda];
+  const ahora = () => contexto().currentTime;
+
+  const golpe = (t = ahora()) => {
+    if (!tocando || tocando.modo === 'demo') return;
+    const r = t - tocando.t0;
+    if (r < -0.35 * tocando.pulso) return; // todavía es la cuenta previa
+    tocando.golpes.push(r);
+    // Color provisorio; el definitivo sale al final, ya descontado el atraso del aparato.
+    const atraso = tocando.modo === 'dedo' ? 0.03 : 0.1;
+    const i = actual().fs.findIndex((f, k) => f.signo !== 's' && !colores[k] && Math.abs(f.t * tocando!.pulso + atraso - r) < 0.2);
+    if (i >= 0) colores[i] = BIEN;
+    lienzo.animate([{ transform: 'scale(1.015)' }, { transform: 'none' }], 120);
+  };
+  pad.onpointerdown = e => { e.preventDefault(); golpe(); };
+  alTocar = () => golpe();
+  const tecla = (e: KeyboardEvent) => { if (e.code === 'Space' && tocando && !e.repeat) { e.preventDefault(); golpe(); } };
+  addEventListener('keydown', tecla);
+  m.limpiar(() => removeEventListener('keydown', tecla));
+
+  function empezar(modo: Modo) {
+    colores = [];
+    botones.hidden = true;
+    pad.hidden = modo !== 'dedo';
+    const pulso = 60 / actual().bpm;
+    tocando = { modo, pulso, t0: ahora() + 0.4 + actual().compas * pulso, golpes: [], dicho: -actual().compas - 1, sonada: -1 };
+  }
+
+  async function elegir(modo: Modo) {
+    if (modo === 'palmas') {
+      if (!(await m.p.mic())) return m.aviso('No pude usar el micrófono. Marca el ritmo con el dedo.');
+      if (!m.viva()) return;
+      const oido = new Palmas(contexto().sampleRate);
+      microfono.oirCrudo(audio => {
+        const fin = ahora() - audio.length / contexto().sampleRate;
+        for (const s of oido.escuchar(audio)) golpe(fin + s);
+      });
+      m.limpiar(() => { microfono.oirCrudo(); oido.free(); });
+    }
+    if (modo === 'mover' && !(await sentirMovimiento(m, golpe))) return m.aviso('No pude leer el sensor de movimiento. Marca el pulso con el dedo.');
+    if (m.viva()) empezar(modo);
+  }
+
+  const alInicio = () => {
+    pad.hidden = true;
+    botones.hidden = false;
+    botones.replaceChildren(
+      h('button', { onclick: () => empezar('demo') }, 'Escuchar'),
+      h('button', { onclick: () => elegir('dedo') }, 'Con el dedo'),
+      ...(conMovimiento && 'DeviceMotionEvent' in window && navigator.maxTouchPoints > 0 ? [h('button', { onclick: () => elegir('mover') }, 'Moviendo el teléfono')] : []),
+      h('button', { class: 'principal', onclick: () => elegir('palmas') }, 'Con palmas'));
+    m.aviso(conMovimiento ? `${actual().nombre}. El metrónomo suena un compás y después se calla: sigue tú, igual de parejo.` : 'Primero dilo en voz alta: ta, ti-ti, ta-a. En «sh» no suena nada.');
+  };
+
+  async function terminar(modo: Modo, golpes: number[], pulso: number) {
+    if (modo === 'demo') { colores = []; return alInicio(); }
+    const suenan = actual().fs.map((f, i) => [f, i] as const).filter(([f]) => f.signo !== 's');
+    const menor = Math.min(...suenan.map(([f]) => DURA[f.signo])) * pulso;
+    const r = calificar(golpes, suenan.map(([f]) => f.t * pulso), Math.min(0.14, menor * 0.45), modo === 'dedo' ? [-0.06, 0.12] : [-0.04, 0.34]);
+    colores = [];
+    suenan.forEach(([, i], k) => { colores[i] = r.dadas[k] ? BIEN : MAL; });
+    puntos.push(r.puntaje);
+    pad.hidden = true;
+    m.aviso(`${r.bien} de ${suenan.length} en su lugar${r.sobran ? `, ${r.sobran} de más` : ''}.`);
+    await espera(1700);
+    if (!m.viva()) return;
+    if (ronda + 1 < rondas.length) {
+      ronda++;
+      m.aviso(`Ahora ${actual().nombre}`);
+      return empezar(modo);
+    }
+    const nota = Math.round(puntos.reduce((a, b) => a + b) / puntos.length);
+    m.fin(nota, conMovimiento
+      ? (nota >= 80 ? 'Llevas el pulso por dentro. Eso sostiene todo lo demás.' : 'Cuenta en voz baja mientras el metrónomo calla: uno, dos, tres, cuatro.')
+      : (nota >= 80 ? 'Ese ritmo ya es tuyo. En el piano se lee igual.' : 'Di las sílabas en voz alta mientras lo marcas: ayuda mucho.'));
+  }
+
+  m.poner(lienzo, pad, botones);
+  alInicio();
+  m.cuadro(() => {
+    const { fs, compas, mudo } = actual();
+    let bola: number | undefined;
+    if (tocando) {
+      const pos = (ahora() - tocando.t0) / tocando.pulso;
+      const pulso = Math.floor(pos);
+      if (pulso > tocando.dicho && pulso >= -compas && pulso < largo(fs)) {
+        tocando.dicho = pulso;
+        if (pulso < mudo || tocando.modo === 'demo') clic(((pulso % compas) + compas) % compas === 0);
+        if (pulso < 0) m.aviso(String(pulso + compas + 1));
+        else if (pulso === 0) m.aviso(tocando.modo === 'demo' ? 'Escucha y sigue la bolita' : tocando.modo === 'mover' ? 'Baja la mano en cada pulso' : 'Ahora tú');
+        else if (pulso === mudo) m.aviso('Sigue sin metrónomo');
+      }
+      if (tocando.modo === 'demo') {
+        const i = fs.findLastIndex(f => f.t <= pos);
+        if (i > tocando.sonada) { tocando.sonada = i; if (fs[i].signo !== 's') { palma(); colores[i] = BIEN; } }
+      }
+      if (pos < mudo || tocando.modo === 'demo') bola = pos;
+      if (pos > largo(fs) - (tocando.modo === 'demo' ? 0 : 0.5) + (tocando.modo === 'demo' ? 0 : 0.35 / tocando.pulso)) {
+        const { modo, golpes, pulso: p } = tocando;
+        tocando = undefined;
+        void terminar(modo, golpes, p);
+      }
+    }
+    if (lienzo.clientWidth) dibujarRitmo(ajustarLienzo(lienzo), lienzo.clientWidth, lienzo.clientHeight, fs, compas, colores, bola);
+  });
+}
+
+/** Cada sacudida hacia abajo es un golpe, como al dirigir. */
+async function sentirMovimiento(m: Marco, golpe: () => void) {
+  const D = DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?(): Promise<string> };
+  if (D.requestPermission && (await D.requestPermission().catch(() => 'denied')) !== 'granted') return false;
+  let [ultima, hay, quieto] = [0, false, 9.8];
+  const mueve = (e: DeviceMotionEvent) => {
+    const con = e.accelerationIncludingGravity;
+    const a = e.acceleration?.x != null ? e.acceleration : undefined;
+    if (!a && con?.x == null) return;
+    hay = true;
+    let fuerza = Math.hypot(a?.x ?? con!.x!, a?.y ?? con!.y!, a?.z ?? con!.z!);
+    if (!a) { quieto += (fuerza - quieto) * 0.02; fuerza = Math.abs(fuerza - quieto); }
+    if (fuerza > 8 && performance.now() - ultima > 280) { ultima = performance.now(); golpe(); }
+  };
+  addEventListener('devicemotion', mueve);
+  m.limpiar(() => removeEventListener('devicemotion', mueve));
+  // El sensor puede tardar en despertar.
+  for (let i = 0; i < 15 && !hay; i++) await espera(100);
+  return hay;
+}
+
+// ---------- Voz ----------
+
+async function cantar(m: Marco, notas: number[], ayuda: boolean) {
+  const lienzo = lienzoDe('Notas por cantar');
+  const aguja = h('div', { class: 'aguja' }, h('small', {}, 'Más agudo'), h('i', {}), h('b', {}), h('small', {}, 'Más grave'));
+  const [bola, zona] = [aguja.querySelector('b')!, aguja.querySelector('i')!];
+  const estado = notas.map(() => '');
+  let [i, firme, fallada] = [0, 0, false];
+  const oir = () => { sonar(notas[i], 1); };
+  const pinta = () => {
+    if (lienzo.clientWidth) dibujarNotas(ajustarLienzo(lienzo), lienzo.clientWidth, lienzo.clientHeight,
+      notas.map((tono, k) => ({ tono, color: estado[k] || (k === i ? COLOR[1] : '#ab9fbd'), texto: nombre(tono) })));
+  };
+  const pasar = async (cantada: boolean) => {
+    if (i >= notas.length) return;
+    estado[i++] = cantada ? BIEN : MAL;
+    firme = 0;
+    pinta();
+    if (i < notas.length) { pide(); return; }
+    const bien = estado.filter(e => e === BIEN).length;
+    await espera(700);
+    m.fin(Math.round(((conMic ? 100 : 60) * bien) / notas.length), bien === notas.length ? 'Lo que se canta, después se toca solo.' : 'Escucha la nota, imagínala un segundo y recién ahí canta.');
+  };
+  const pide = () => { m.aviso(`Canta ${nombre(notas[i])}`); if (ayuda || i === 0) oir(); };
+  const conMic = await m.p.mic();
+  if (!m.viva()) return;
+  m.poner(lienzo, ...(conMic ? [aguja] : []), h('div', { class: 'acciones' },
+    h('button', { onclick: oir }, 'Oír la nota'),
+    h('button', { class: conMic ? undefined : 'principal', onclick: () => pasar(!conMic) }, conMic ? 'Saltar' : 'Ya la canté')));
+  pinta();
+  addEventListener('resize', pinta);
+  m.limpiar(() => removeEventListener('resize', pinta));
+  pide();
+  if (!conMic) return m.aviso(`Sin micrófono no te oigo. Canta ${nombre(notas[0])} y avísame.`);
+
+  const voz = new Voz(contexto().sampleRate);
+  m.limpiar(() => voz.free());
+  const ultimas: number[] = [];
+  microfono.oirCrudo(audio => {
+    const t = voz.escuchar(audio);
+    if (i >= notas.length || sonoHace() < 0.25) return;
+    ultimas.push(t);
+    if (ultimas.length > 5) ultimas.shift();
+    const tono = [...ultimas].sort((a, b) => a - b)[ultimas.length >> 1];
+    const paso = audio.length / contexto().sampleRate;
+    bola.hidden = !tono;
+    if (!tono) { firme = Math.max(0, firme - paso); return; }
+    // Vale en cualquier octava: cada voz tiene la suya.
+    const d = ((((tono - notas[i] + 6) % 12) + 12) % 12) - 6;
+    const bien = Math.abs(d) < 0.6;
+    firme = bien ? firme + paso : Math.max(0, firme - paso * 2);
+    fallada = !bien;
+    bola.style.top = `${50 - (Math.max(-6, Math.min(6, d)) / 6) * 42}%`;
+    bola.style.background = fallada ? COLOR[1] : BIEN;
+    zona.style.setProperty('--lleno', String(Math.min(1, firme / 0.6)));
+    if (firme >= 0.6) void pasar(true);
+  });
+  m.limpiar(() => microfono.oirCrudo());
+}
+
+// ---------- Lectura ----------
+
+function leer(m: Marco, notas: number[], cuantas: number) {
+  const lienzo = lienzoDe('Nota por leer');
+  const grados = [...new Set(notas.map(t => t % 12))].sort((a, b) => a - b);
+  let [n, bien, errores, tono, libre] = [0, 0, 0, 0, true];
+  const pinta = (color = TINTA, texto?: string) => { if (lienzo.clientWidth) dibujarNotas(ajustarLienzo(lienzo), lienzo.clientWidth, lienzo.clientHeight, [{ tono, color, texto }]); };
+  const otra = () => {
+    const antes = tono;
+    do tono = notas[Math.floor(Math.random() * notas.length)]; while (tono === antes);
+    [errores, libre] = [0, true];
+    botones.forEach(b => b.classList.remove('mal', 'bien'));
+    m.aviso(`Nota ${n + 1} de ${cuantas}. ¿Cuál es?`);
+    pinta();
+  };
+  const responder = async (grado: number) => {
+    if (!libre) return;
+    const b = botones[grados.indexOf(grado)] as HTMLElement | undefined;
+    if (grado !== tono % 12) {
+      errores++;
+      b?.classList.add('mal');
+      const d = grado - (tono % 12);
+      m.aviso(errores > 1 ? `Es ${nombre(tono)}` : d > 0 ? 'Más abajo' : 'Más arriba');
+      if (errores > 1) botones[grados.indexOf(tono % 12)].classList.add('bien');
+      return;
+    }
+    libre = false;
+    if (!errores) bien++;
+    b?.classList.add('bien');
+    sonar(tono, 0.6);
+    pinta(BIEN, nombre(tono));
+    await espera(errores ? 1100 : 600);
+    if (!m.viva()) return;
+    if (++n < cuantas) return otra();
+    m.fin(Math.round((100 * bien) / cuantas), `${bien} de ${cuantas} a la primera.${bien < cuantas * 0.8 ? ' No cuentes cada línea: ubica una nota que ya sepas y mira cuánto sube o baja.' : ''}`);
+  };
+  const botones = grados.map(g => h('button', { onclick: () => responder(g) }, nombre(g)));
+  alTocar = t => void responder(t % 12);
+  m.poner(lienzo, h('div', { class: 'act-notas' }, ...botones));
+  const repinta = () => pinta();
+  addEventListener('resize', repinta);
+  m.limpiar(() => removeEventListener('resize', repinta));
+  otra();
+}
+
+// ---------- Gimnasia de dedos ----------
+
+function gimnasia(m: Marco, mano: 1 | 2, series: string[]) {
+  const lienzo = lienzoDe('Dónde va cada dedo');
+  const lugar: [number, number][] = [];
+  const abajo = new Map<number, number>();
+  let [serie, k, bien, mal, falla] = [0, 0, 0, 0, -1];
+  const DICE = ['pulgar', 'índice', 'medio', 'anular', 'meñique'];
+  const partes = () => series[serie].split(' ');
+  const quietos = () => partes().filter(x => x.endsWith('=')).map(x => parseInt(x));
+  const pasos = () => partes().filter(x => !x.endsWith('=')).map(Number);
+  const apoyados = () => new Set(abajo.values());
+  // Una pantalla de un solo toque no puede sostener.
+  const faltaApoyar = () => navigator.maxTouchPoints > 1 && quietos().find(d => !apoyados().has(d));
+  const pide = () => {
+    if (lugar.length < 5) return m.aviso(`${lugar.length ? 'Ahora el' : `Mano ${mano === 1 ? 'derecha' : 'izquierda'}, curva y suelta. Toca donde te acomode el`} ${DICE[lugar.length]}`);
+    const f = faltaApoyar();
+    m.aviso(f ? `Deja apoyado el ${DICE[f - 1]} (${f})` : `Serie ${serie + 1} de ${series.length}. Toca con el ${pasos()[k]}`);
+  };
+  const TONOS = mano === 1 ? [60, 62, 64, 65, 67] : [55, 53, 52, 50, 48];
+  const saltar = h('button', { onclick: () => siguiente() }, 'Saltar serie');
+  const siguiente = async () => {
+    if (lugar.length < 5) {
+      // Sin medir la mano: posiciones de fábrica.
+      lugar.splice(0, 5, ...manoAbierta(mano).map(([x, y]) => [x * lienzo.clientWidth, y * lienzo.clientHeight] as [number, number]));
+      saltar.textContent = 'Saltar serie';
+      return pide();
+    }
+    if (k < pasos().length) mal += pasos().length - k;
+    k = 0;
+    if (++serie < series.length) return pide();
+    serie = series.length - 1;
+    k = pasos().length;
+    m.fin(Math.round((100 * bien) / Math.max(1, bien + mal)), `${bien} toques en su lugar. Un par de minutos al día basta; si algo duele, para.`);
+  };
+  saltar.textContent = 'Usar posición normal';
+  lienzo.onpointerdown = e => {
+    e.preventDefault();
+    const caja = lienzo.getBoundingClientRect();
+    const [x, y] = [e.clientX - caja.left, e.clientY - caja.top];
+    if (lugar.length < 5) {
+      if (lugar.some(([a, b]) => Math.hypot(a - x, b - y) < 48)) return m.aviso('Un poco más separado del anterior');
+      lugar.push([x, y]);
+      sonar(TONOS[lugar.length - 1], 0.3);
+      if (lugar.length === 5) saltar.textContent = 'Saltar serie';
+      return pide();
+    }
+    const dedo = lugar.reduce((a, q, i) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(lugar[a][0] - x, lugar[a][1] - y) ? i : a), 0) + 1;
+    abajo.set(e.pointerId, dedo);
+    lienzo.setPointerCapture(e.pointerId);
+    sonar(TONOS[dedo - 1], 0.35);
+    if (quietos().includes(dedo) || faltaApoyar()) return pide();
+    if (dedo === pasos()[k]) { bien++; k++; if (k === pasos().length) return void siguiente(); }
+    else { mal++; falla = dedo; setTimeout(() => { falla = -1; }, 250); }
+    pide();
+  };
+  lienzo.onpointerup = lienzo.onpointercancel = e => { if (abajo.delete(e.pointerId) && lugar.length === 5 && m.viva()) pide(); };
+  m.poner(lienzo, h('div', { class: 'acciones' }, saltar));
+  pide();
+  m.cuadro(() => {
+    if (!lienzo.clientWidth) return;
+    const c = ajustarLienzo(lienzo);
+    if (lugar.length < 5) manoAbierta(mano).slice(lugar.length).forEach(([x, y], i) => circulo(c, x * lienzo.clientWidth, y * lienzo.clientHeight, 30, i ? '#ece6f4' : '#ddd3ea', String(i + lugar.length + 1), '#665578'));
+    const cerca = Math.min(...lugar.flatMap((a, i) => lugar.slice(i + 1).map(b => Math.hypot(a[0] - b[0], a[1] - b[1]))), 110);
+    const r = Math.max(24, Math.min(52, cerca * 0.46));
+    lugar.forEach(([x, y], i) => {
+      const d = i + 1;
+      const quieto = lugar.length === 5 && quietos().includes(d);
+      const toca = lugar.length === 5 && !faltaApoyar() && pasos()[k] === d;
+      if (toca || (quieto && faltaApoyar() === d)) { c.fillStyle = '#ffb80066'; c.beginPath(); c.arc(x, y, r * 1.28, 0, 7); c.fill(); }
+      circulo(c, x, y, r, falla === d ? MAL : quieto ? (apoyados().has(d) ? BIEN : TINTA) : toca || lugar.length < 5 ? COLOR[mano] : '#cbbfd9', String(d));
+    });
+  });
+}

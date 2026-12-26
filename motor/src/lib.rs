@@ -1,5 +1,6 @@
 //! Motor de práctica: avanza la canción, espera al alumno y evalúa lo que toca.
 
+mod actividades;
 mod analisis;
 mod cancion;
 mod oido;
