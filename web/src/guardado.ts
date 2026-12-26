@@ -5,11 +5,13 @@ export const PIANOS: [number, number, number][] = [
   [25, 48, 72], [32, 53, 84], [37, 48, 84], [49, 36, 84], [61, 36, 96], [76, 28, 103], [88, 21, 108],
 ];
 
-const leer = <T>(clave: string, base: T): T => {
+export const guardar = (clave: string, v: unknown) => localStorage.setItem(clave, JSON.stringify(v));
+export const leer = <T>(clave: string, base: T): T => {
   try { return JSON.parse(localStorage.getItem(clave) ?? '') as T; } catch { return base; }
 };
 
 export const ajustes = {
+  todasAbiertas: false,
   nivel: '' as '' | 'cero' | 'algo' | 'lee', parejo: true, avisoFuerza: true,
   grave: 36, agudo: 96, pianoElegido: false, pianoCompleto: false,
   eco: false, nombres: true, dedos: true, metronomo: false,
@@ -52,8 +54,18 @@ const dia = (atras = 0) => {
 const dias = leer<Record<string, number>>('dias', {});
 export function sumarPractica(segundos: number) {
   dias[dia()] = (dias[dia()] ?? 0) + segundos;
-  localStorage.setItem('dias', JSON.stringify(dias));
+  guardar('dias', dias);
+  if (dias[dia()] >= ajustes.meta * 60 && !metas.includes(dia())) guardar('metas', (metas.push(dia()), metas));
 }
+const metas = leer<string[]>('metas', []);
+/** Días en que cumpliste la meta. Cada uno vale una estrella. */
+export const metasCumplidas = () => metas.length;
+/** Los últimos 7 días, de más antiguo a hoy. */
+export const semana = () => Array.from({ length: 7 }, (_, i) => {
+  const d = new Date();
+  d.setDate(d.getDate() - 6 + i);
+  return { letra: 'DLMMJVS'[d.getDay()], hubo: (dias[dia(6 - i)] ?? 0) >= 60, meta: metas.includes(dia(6 - i)) };
+});
 export const minutosHoy = () => Math.floor((dias[dia()] ?? 0) / 60);
 /** Días seguidos con al menos un minuto. Hoy cuenta si ya practicaste. */
 export function rachaDias() {

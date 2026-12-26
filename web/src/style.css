@@ -181,3 +181,35 @@ dialog h3 { font-size: 1rem; font-weight: 700; margin: 18px 0 8px; }
   .tarjetas { grid-auto-flow: column; } .tarjetas button { padding: 8px 10px; } dialog h3 { margin: 10px 0 6px; }
 }
 @media (max-width: 700px) { .trozo { grid-template-columns: 1fr repeat(3, 68px); } .paso { width: 74px; font-size: .75rem; } .paso span { width: 52px; height: 52px; } .interruptor input[type=range] { width: 130px; } }
+
+/* Premios */
+.oro i, .rango .total i { font-style: normal; color: var(--oro); }
+.dato.oro { border: 0; min-height: 0; min-width: 0; font-variant-numeric: tabular-nums; }
+.meta-larga { display: flex; align-items: center; gap: 12px; } .meta-larga .barra { flex: 1; width: auto; height: 12px; max-width: 420px; }
+.candado svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; display: block; }
+.cerrada canvas { filter: grayscale(1) opacity(.38); }
+.cerrada .candado { position: absolute; top: 34px; left: 50%; width: 48px; height: 48px; margin-left: -24px; padding: 11px; border-radius: 50%; background: var(--tinta); color: #fff; }
+.falta { font-weight: 700; margin-top: 8px; font-size: .9rem; color: #805800; }
+.ganadas { position: absolute; top: 10px; right: 10px; background: var(--papel); color: #a87600; border-radius: 99px; padding: 2px 10px; font-size: .95rem; pointer-events: none; }
+.proxima { width: 100%; height: auto; border: 0; border-radius: 22px; padding: 14px 20px; margin-bottom: 22px; display: flex; align-items: center; gap: 16px; text-align: left; white-space: normal; }
+.proxima .candado { flex: none; width: 42px; height: 42px; padding: 10px; border-radius: 50%; background: var(--tinta); color: #fff; }
+.proxima > span:nth-child(2) { display: grid; line-height: 1.25; } .proxima small, .gana-fila small { color: var(--suave); font-weight: 450; }
+.proxima .barra { flex: 1; width: auto; min-width: 50px; height: 12px; } .proxima .cuanto { white-space: nowrap; }
+.rango { background: var(--tinta); color: #fff; border-radius: 28px; padding: 24px 30px; margin-bottom: 16px; display: flex; align-items: center; gap: 30px; flex-wrap: wrap; }
+.rango p, .rango .meta-larga span:last-child { color: #d3c5e6; } .rango h2 { font-size: 1.9rem; font-weight: 800; } .rango > div { flex: 1; min-width: 220px; }
+.rango .total { font-size: 3.4rem; font-weight: 800; line-height: 1; } .rango .barra { background: #ffffff2e; } .rango .meta-larga { margin-top: 10px; }
+.semana { display: flex; gap: 10px; margin-top: 14px; } .semana span { display: grid; justify-items: center; gap: 4px; font-weight: 600; font-size: .9rem; color: var(--suave); }
+.semana i { width: 44px; height: 44px; border-radius: 50%; background: #ece6f4; display: grid; place-items: center; font-style: normal; font-size: 1.2rem; }
+.semana .hubo i { background: #d5f1e2; color: #0b6a40; } .semana .meta i { background: var(--oro); color: var(--tinta); }
+.medallas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; margin-top: 16px; }
+.medalla { display: grid; justify-items: center; align-content: start; text-align: center; gap: 3px; } .medalla small { color: var(--suave); font-size: .875rem; }
+.medalla i { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 1.5rem; font-weight: 800; background: #ece6f4; color: #8b7aa0; border: 4px dashed #cdbfdf; margin-bottom: 6px; }
+.medalla.ganada i { background: var(--oro); color: var(--tinta); border: 4px solid #e09a00; }
+.ganado { margin: 14px auto 0; display: grid; gap: 10px; justify-items: center; } .mas { font-size: 1.7rem; font-weight: 800; color: #a87600; line-height: 1; } .sube { font-weight: 750; font-size: 1.15rem; }
+.gana-fila { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--fondo); border-radius: 18px; padding: 8px 18px 8px 8px; min-width: min(300px, 100%); }
+.gana-fila > span:last-child { display: grid; } .gana-fila canvas { width: 76px; height: 54px; border-radius: 12px; } .gana-fila .medalla { width: 76px; } .gana-fila .medalla i { width: 54px; height: 54px; font-size: 1.1rem; margin: 0; }
+.confeti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; } .confeti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 3px; animation: cae 1.7s ease-in both; }
+@keyframes cae { to { transform: translateY(105vh) rotate(var(--giro)); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .confeti { display: none; } }
+@media (max-height: 500px) { #menu button { height: 66px; } #menu { gap: 2px; } .final { width: min(640px, 94vw); } .ganado { grid-auto-flow: row; gap: 6px; } .rango { padding: 16px 20px; } .proxima { padding: 10px 16px; margin-bottom: 14px; } }
+@media (max-width: 700px) { .proxima .barra { display: none; } .proxima .cuanto { margin-left: auto; } .semana { gap: 4px; } .semana i { width: 34px; height: 34px; } }

@@ -6,15 +6,16 @@ import { Ayuda, CATALOGO, NIVELES, UNIDADES, abrirIncluida, type Abrir, type Lec
 import { $, h, opciones } from './dom';
 import {
   PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
-  mejor, mejorLeccion, minutosHoy, pasoRuta, quitar, rachaDias,
+  mejor, mejorLeccion, minutosHoy, pasoRuta, quitar, rachaDias, semana,
 } from './guardado';
 import * as microfono from './microfono';
 import { conectarMidi, hayMidi } from './midi';
+import { MEDALLAS, PASOS_COMPLETA, abierta, costoDe, estrellasCancion, ganada, proxima, rango, revisar, totalEstrellas } from './premios';
 import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
 import { COLOR, ajustarLienzo, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
 import { dibujarPortada, type Aspecto } from './vista';
 
-type Seccion = 'aprender' | 'canciones' | 'ajustes';
+type Seccion = 'aprender' | 'canciones' | 'premios' | 'ajustes';
 const hoja = $<HTMLDialogElement>('hoja');
 const LECCIONES = UNIDADES.flatMap(u => u.lecciones);
 const hecha = (l: Leccion) => mejorLeccion(l.id) >= 50;
@@ -67,11 +68,14 @@ async function ir(s: Seccion) {
   for (const b of $('menu').querySelectorAll('button')) {
     if (b.dataset.s === s) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  const nodos = s === 'aprender' ? aprender() : s === 'canciones' ? await canciones() : miPiano();
+  const nodos = s === 'aprender' ? aprender() : s === 'canciones' ? await canciones() : s === 'premios' ? premios() : miPiano();
   if (seccion === s) $('seccion').replaceChildren(...nodos);
   (repintarMini as (() => void) | undefined)?.();
 }
 for (const b of $('menu').querySelectorAll('button')) b.onclick = () => { void ir(b.dataset.s as Seccion); $('seccion').scrollTop = 0; };
+
+const fichaEstrellas = () => h('button', { class: 'dato oro', 'aria-label': `${totalEstrellas()} estrellas`, onclick: () => ir('premios') }, h('i', {}, '★'), String(totalEstrellas()));
+const avance = (v: number, de: number) => h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, Math.max(0, v / de) * 100)}%` }));
 
 function estadoMidi() {
   const mic = ajustes.entrada === 'microfono';
@@ -90,7 +94,7 @@ function aprender() {
   const unidadDe = (l: Leccion) => UNIDADES.find(u => u.lecciones.includes(l))!;
   return [
     h('div', { class: 'cabecera' }, h('h1', {}, 'Aprender'), h('div', { class: 'fichas' },
-      racha > 0 && h('span', { class: 'dato' }, racha === 1 ? '1 día' : `${racha} días seguidos`),
+      fichaEstrellas(), racha > 0 && h('span', { class: 'dato' }, racha === 1 ? '1 día' : `${racha} días seguidos`),
       h('span', { class: 'dato' }, `Hoy ${minutos} de ${ajustes.meta} min`,
         h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
       estadoMidi())),
@@ -113,6 +117,7 @@ const NIVEL = [
 function fijarNivel(nivel: 'cero' | 'algo' | 'lee') {
   Object.assign(ajustes, { nivel, vista: nivel === 'cero' ? 'cascada' : 'partitura', nombres: nivel !== 'lee', dedos: nivel !== 'lee' });
   guardarAjustes();
+  revisar();
 }
 
 /** Una pregunta a la vez, solo hasta responderlas. */
@@ -200,7 +205,7 @@ async function tocarLeccion(l: Leccion, modo: number) {
       const siguiente = LECCIONES[LECCIONES.indexOf(l) + 1];
       const paso = r.puntaje >= 50;
       const fin = { texto: 'Volver al camino', accion: () => { cerrarPractica(); void ir('aprender'); } };
-      final(l.nombre, r, paso ? detalle(r, modo) : 'Con 50 % pasas a la siguiente. Prueba más lento, con el botón −.', r.puntaje,
+      final(l.nombre, r, paso ? detalle(r, modo) : 'Con 50 % pasas a la siguiente. Prueba más lento, con el botón −.', dibujoEstrellas(r.puntaje),
         paso ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { cerrarPractica(); void ir('aprender'); void hojaLeccion(siguiente); } } : fin] : [fin, otra]);
     },
   });
@@ -210,10 +215,11 @@ const detalle = (r: Resultado, modo: number) => (modo === RITMO
   ? `${r.aciertos} aciertos, ${r.precisas} justo a tiempo. Sin tocar: ${r.perdidas}. Equivocadas: ${r.errores}.`
   : `${r.aciertos} notas. Equivocadas: ${r.errores}.`);
 
-function final(titulo: string, r: Resultado, texto: string, premio: number | undefined, acciones: { texto: string; accion: () => unknown }[]) {
-  mostrarHoja('final', h('h2', {}, titulo),
-    premio !== undefined ? h('p', { class: 'premio', 'aria-hidden': 'true' }, dibujoEstrellas(premio)) : undefined,
-    h('p', { class: 'puntaje' }, `${r.puntaje}%`), h('p', { id: 'final-detalle' }, texto),
+function final(titulo: string, r: Resultado, texto: string, premio: string | undefined, acciones: { texto: string; accion: () => unknown }[]) {
+  const [papel, ganado] = celebrar() ?? [];
+  mostrarHoja('final', papel, h('h2', {}, titulo),
+    premio !== undefined ? h('p', { class: 'premio', 'aria-hidden': 'true' }, premio) : undefined,
+    h('p', { class: 'puntaje' }, `${r.puntaje}%`), h('p', { id: 'final-detalle' }, texto), ganado,
     h('div', { class: 'acciones' }, ...acciones.map((a, i) =>
       h('button', { class: i === acciones.length - 1 ? 'principal' : undefined, onclick: () => { hoja.close(); void a.accion(); } }, a.texto))));
 }
@@ -235,6 +241,7 @@ async function analizar(id: string, abrir: Abrir): Promise<Datos> {
 }
 
 function tarjeta(pieza: Pieza, abrir: Abrir, d: Datos, borrable = false) {
+  if (!abierta(pieza.id)) return tarjetaCerrada(pieza, d);
   const portada = h('canvas');
   dibujarPortada(portada, d.notas, pieza.tono);
   const mano = (m: number, t: string) => h('i', { class: mejor(pieza.id, m) >= 80 ? 'si' : '' }, mejor(pieza.id, m) >= 0 ? `${t} ${mejor(pieza.id, m)}%` : t);
@@ -249,7 +256,95 @@ function tarjeta(pieza: Pieza, abrir: Abrir, d: Datos, borrable = false) {
       h('span', { class: 'ficha' }, h('b', {}, pieza.nombre), h('small', {}, d.tocable < 0.85 ? 'Parece escrita para varios instrumentos' : pieza.autor),
         h('span', { class: 'manos' }, mano(2, 'Izq.'), mano(1, 'Der.'), mano(3, 'Ambas')))),
     h('span', { class: 'nivel' }, `Nivel ${Math.round(d.nivel)}`),
+    !borrable && estrellasCancion(pieza.id) > 0 && h('span', { class: 'ganadas', 'aria-label': `${estrellasCancion(pieza.id)} de 3 estrellas` }, tresEstrellas(estrellasCancion(pieza.id))),
     borrable && borrar);
+}
+
+const tresEstrellas = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+const CANDADO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+function candado() {
+  const e = h('span', { class: 'candado' });
+  e.innerHTML = CANDADO;
+  return e;
+}
+
+function tarjetaCerrada(pieza: Pieza, d: Datos) {
+  const portada = h('canvas');
+  dibujarPortada(portada, d.notas, pieza.tono);
+  return h('div', { class: 'cancion cerrada' },
+    h('button', { class: 'abrir', onclick: () => hojaCerrada(pieza) }, portada, candado(),
+      h('span', { class: 'ficha' }, h('b', {}, pieza.nombre), h('small', {}, pieza.autor), h('span', { class: 'falta' }, `★ ${costoDe(pieza.id)}`))),
+    h('span', { class: 'nivel' }, `Nivel ${Math.round(d.nivel)}`));
+}
+
+/** Lo que ayuda a ganar estrellas ahora: la lección que sigue o una canción abierta sin terminar. */
+function ganarEstrellas() {
+  const l = LECCIONES.find(x => !hecha(x));
+  if (l) return { texto: `Lección: ${l.nombre}`, accion: () => { void ir('aprender'); void hojaLeccion(l); } };
+  const c = CATALOGO.find(p => abierta(p.id) && estrellasCancion(p.id) < 3);
+  return c && { texto: `Tocar ${c.nombre}`, accion: () => hojaCancion(c, () => abrirIncluida(c.id)) };
+}
+
+function hojaCerrada(pieza: Pieza) {
+  const [total, costo] = [totalEstrellas(), costoDe(pieza.id)];
+  const gana = ganarEstrellas();
+  const falta = costo - total;
+  mostrarHoja('', h('h2', {}, pieza.nombre), h('p', { class: 'nota', style: 'margin:0' }, pieza.autor),
+    h('p', { class: 'texto', style: 'margin-bottom:10px' }, `Se abre con ${costo} estrellas. ${falta === 1 ? 'Te falta 1' : `Te faltan ${falta}`}.`),
+    h('div', { class: 'meta-larga' }, avance(total, costo), h('b', {}, `${total} de ${costo}`)),
+    h('div', { class: 'acciones' },
+      h('button', { onclick: () => { hoja.close(); void tocarCancion(pieza, () => abrirIncluida(pieza.id), { modo: ESCUCHA, manos: 3, velocidad: 1, acompana: true }); } }, 'Escucharla'),
+      gana && h('button', { class: 'principal', onclick: () => { hoja.close(); gana.accion(); } }, gana.texto)));
+}
+
+function bandaProxima() {
+  const p = proxima();
+  if (!p) return document.createDocumentFragment();
+  const [total, costo] = [totalEstrellas(), costoDe(p.id)];
+  return h('button', { class: 'proxima', onclick: () => hojaCerrada(p) }, candado(),
+    h('span', {}, h('small', {}, 'La próxima que se abre'), h('b', {}, p.nombre)), avance(total, costo), h('b', { class: 'cuanto' }, `★ ${total} de ${costo}`));
+}
+
+// ---------- Premios ----------
+
+function premios() {
+  const total = totalEstrellas();
+  const r = rango(total);
+  const abiertas = CATALOGO.filter(p => abierta(p.id)).length;
+  return [
+    h('div', { class: 'cabecera' }, h('h1', {}, 'Premios'), h('div', { class: 'fichas' }, h('span', { class: 'dato' }, `${abiertas} de ${CATALOGO.length} canciones abiertas`))),
+    h('section', { class: 'rango' }, h('span', { class: 'total' }, h('i', {}, '★'), String(total)),
+      h('div', {}, h('p', {}, `Rango ${r.numero}`), h('h2', {}, r.nombre),
+        r.siguiente ? h('div', { class: 'meta-larga' }, avance(total - r.desde, r.siguiente[1] - r.desde), h('span', {}, `${r.siguiente[1] - total} para ${r.siguiente[0]}`)) : h('p', {}, 'El más alto de todos'))),
+    bandaProxima(),
+    h('section', { class: 'panel' }, h('h2', {}, 'Tu semana'), h('p', {}, `Cada día que cumples tu meta de ${ajustes.meta} minutos ganas una estrella.`),
+      h('div', { class: 'semana' }, ...semana().map((d, i) => h('span', { class: d.meta ? 'meta' : d.hubo ? 'hubo' : '' }, h('i', {}, d.meta ? '★' : d.hubo ? '✓' : ''), i === 6 ? 'Hoy' : d.letra)))),
+    h('section', { class: 'panel' }, h('h2', {}, 'Medallas'),
+      h('div', { class: 'medallas' }, ...MEDALLAS.map(m => h('div', { class: ganada(m.id) ? 'medalla ganada' : 'medalla' }, h('i', { 'aria-hidden': 'true' }, m.signo), h('b', {}, m.nombre),
+        h('small', {}, ganada(m.id) || m.de === 1 ? m.como : `${m.como} (${Math.min(m.van(), m.de)} de ${m.de})`))))),
+  ];
+}
+
+/** Lo ganado en esta vuelta, para el final de la práctica. */
+function celebrar() {
+  const g = revisar();
+  if (!g.sumadas && !g.canciones.length && !g.medallas.length) return;
+  const p = proxima();
+  const caja = h('div', { class: 'ganado' },
+    g.sumadas > 0 && h('p', { class: 'mas' }, `+${g.sumadas} ★`),
+    g.subio && h('p', { class: 'sube' }, `Nuevo rango: ${rango(g.total).nombre}`),
+    ...g.medallas.map(m => h('div', { class: 'gana-fila' }, h('span', { class: 'medalla ganada' }, h('i', {}, m.signo)), h('span', {}, h('small', {}, 'Medalla'), h('b', {}, m.nombre)))),
+    ...g.canciones.slice(0, 3).map(c => {
+      const lienzo = h('canvas');
+      void analizar(c.id, () => abrirIncluida(c.id)).then(d => dibujarPortada(lienzo, d.notas, c.tono));
+      return h('div', { class: 'gana-fila' }, lienzo, h('span', {}, h('small', {}, 'Canción nueva'), h('b', {}, c.nombre)));
+    }),
+    g.canciones.length > 3 && h('p', {}, `Y ${g.canciones.length - 3} canciones más`),
+    !g.canciones.length && p && h('p', {}, `Te faltan ${costoDe(p.id) - g.total} ★ para abrir ${p.nombre}`));
+  [72, 76, 79, 84].forEach((t, i) => setTimeout(() => { sonarTecla(t, 0.45); setTimeout(() => callarTecla(t), 350); }, 150 + i * 110));
+  const papel = h('div', { class: 'confeti', 'aria-hidden': 'true' }, ...Array.from({ length: 28 }, (_, i) =>
+    h('i', { style: `left:${(i * 37) % 100}%;background:${['#d8431f', '#ffb800', '#4f49cf', '#13965c'][i % 4]};animation-delay:${(i % 7) * 70}ms;--giro:${(i % 2 ? 1 : -1) * (200 + i * 20)}deg` })));
+  return [papel, caja];
 }
 
 async function canciones(error = '') {
@@ -279,12 +374,13 @@ async function canciones(error = '') {
   };
   const grupo = (titulo: string, cartas: Node[]) => h('section', { class: 'seccion-canciones' }, h('h2', {}, titulo), h('div', { class: 'lista' }, ...cartas));
   return [
-    h('div', { class: 'cabecera' }, h('h1', {}, 'Canciones'), h('div', { class: 'fichas' }, estadoMidi(), h('label', { class: 'boton' }, 'Agregar archivos MIDI', archivo))),
+    h('div', { class: 'cabecera' }, h('h1', {}, 'Canciones'), h('div', { class: 'fichas' }, fichaEstrellas(), estadoMidi(), h('label', { class: 'boton' }, 'Agregar archivos MIDI', archivo))),
+    bandaProxima(),
     ...(error ? [h('p', { class: 'error', role: 'alert' }, error)] : []),
     ...(propias.length ? [grupo('Tu música', propias)] : []),
     ...NIVELES.map(([t, hasta], i) => grupo(t, piezas.filter(x => x.d.nivel < hasta && x.d.nivel >= (NIVELES[i - 1]?.[1] ?? 0))
       .map(x => tarjeta(x.p, () => abrirIncluida(x.p.id), x.d)))),
-    h('p', { class: 'nota' }, 'Clásicos de Mutopia Project, en dominio público. Los demás arreglos son propios. Sonido: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).'),
+    h('p', { class: 'nota' }, 'Clásicos de Mutopia Project, en dominio público. Los demás son melodías populares y clásicas libres, con arreglos propios. Sonido: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).'),
   ];
 }
 
@@ -318,6 +414,7 @@ function rutaDe(m: Motor, usadas: number) {
 const siguientePaso = (id: string, pasos: Paso[]) => pasos.find(p => pasoRuta(id, p.clave) < 80);
 
 async function hojaCancion(pieza: Pieza, abrir: Abrir, previo?: Plan, libre = false) {
+  if (!abierta(pieza.id)) return hojaCerrada(pieza);
   const m = await abrir();
   const usadas = m.notas().reduce((a, v, i) => (i % 4 === 3 ? a | v : a), 0);
   const n = m.compases().length - 1;
@@ -402,15 +499,19 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
     alTerminar(r) {
       if (plan.modo === ESCUCHA) { volver(); return void hojaCancion(pieza, abrir, { ...plan, modo: ESPERA }, true); }
       if (!plan.tramo) anotar(pieza.id, plan.manos, r.puntaje);
-      if (paso) anotarPaso(pieza.id, paso.clave, r.puntaje);
+      // Completa y con todas las manos: cuenta para las estrellas según la velocidad real, y las etapas más fáciles quedan hechas.
+      const etapa = plan.tramo || plan.manos !== usadas ? -1 : plan.modo === ESPERA ? 0 : this.velocidad >= 0.99 ? 2 : this.velocidad >= 0.69 ? 1 : -1;
+      if (etapa >= 0) for (let i = r.puntaje >= 80 ? 0 : etapa; i <= etapa; i++) anotarPaso(pieza.id, PASOS_COMPLETA[i], r.puntaje);
+      else if (paso?.plan.tramo) anotarPaso(pieza.id, paso.clave, r.puntaje);
+      const logradas = etapa >= 0 ? tresEstrellas(estrellasCancion(pieza.id)) : undefined;
       const otra = (texto: string, cambio: Partial<Plan>) => ({ texto, accion: () => tocarCancion(pieza, abrir, { ...plan, velocidad: this.velocidad, ...cambio }) });
       const acciones: { texto: string; accion: () => unknown }[] = [{ texto: 'Otras canciones', accion: volver }];
       if (paso) {
         const sigue = siguientePaso(pieza.id, ruta.pasos);
         acciones.push(otra('Otra vez', {}));
-        if (r.puntaje >= 80 && sigue) acciones.push({ texto: 'Siguiente', accion: () => tocarCancion(pieza, abrir, { ...sigue.plan, paso: sigue.clave }) });
-        const texto = r.puntaje < 80 ? 'Con 80 % avanzas al siguiente paso.' : sigue ? `Sigue: ${sigue.texto}.` : 'Terminaste la ruta. Esta canción ya es tuya.';
-        return final(pieza.nombre, r, texto, r.puntaje, acciones);
+        if (r.puntaje >= 80 && sigue && sigue.clave !== paso.clave) acciones.push({ texto: 'Siguiente', accion: () => tocarCancion(pieza, abrir, { ...sigue.plan, paso: sigue.clave }) });
+        const texto = r.puntaje < 80 ? 'Con 80 % avanzas al siguiente paso.' : sigue?.clave === paso.clave ? 'Bien. Para avanzar, sube la velocidad.' : sigue ? `Sigue: ${sigue.texto}.` : 'Terminaste la ruta. Esta canción ya es tuya.';
+        return final(pieza.nombre, r, texto, logradas, acciones);
       }
       if (r.compasDificil && !plan.tramo) {
         const a = Math.max(1, r.compasDificil - 1);
@@ -425,7 +526,7 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
         const sig = plan.manos === 1 && mejor(pieza.id, 2) < 80 ? 2 : 3;
         acciones.push(otra('Otra vez', {}), otra(sig === 2 ? 'Ahora la izquierda' : 'Ahora las dos', { manos: sig, modo: ESPERA }));
       } else acciones.push(otra('Otra vez', {}));
-      final(pieza.nombre, r, detalle(r, plan.modo), r.puntaje, acciones);
+      final(pieza.nombre, r, detalle(r, plan.modo), logradas, acciones);
     },
   });
 }
@@ -468,7 +569,7 @@ function miPiano() {
       };
     },
   }, 'Detectar teclas');
-  type Bandera = 'parejo' | 'pianoCompleto' | 'eco' | 'nombres' | 'dedos' | 'metronomo';
+  type Bandera = 'todasAbiertas' | 'parejo' | 'pianoCompleto' | 'eco' | 'nombres' | 'dedos' | 'metronomo';
   const interruptor = (clave: Bandera, texto: string, ayuda: string) => {
     const i = h('input', { type: 'checkbox', checked: ajustes[clave] });
     i.onchange = () => { ajustes[clave] = i.checked; guardarAjustes(); };
@@ -498,7 +599,8 @@ function miPiano() {
       h('p', { id: 'rango' }, `${ajustes.agudo - ajustes.grave + 1} teclas, de ${conOctava(ajustes.grave)} a ${conOctava(ajustes.agudo)} (${octavas.toLocaleString('es', { maximumFractionDigits: 1 })} octavas)`),
       elegirTeclas(() => ir('ajustes')), mini, detectar, aviso),
     h('section', { class: 'panel' }, h('h2', {}, 'Tu nivel'), h('p', {}, 'Decide cuánta ayuda ves. Desde cero, las lecciones parten sin partitura y la suman de a poco.'),
-      h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, ajustes.nivel || undefined, v => { fijarNivel(v); void ir('ajustes'); }, 'tarjetas'))),
+      h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, ajustes.nivel || undefined, v => { fijarNivel(v); void ir('ajustes'); }, 'tarjetas')),
+      interruptor('todasAbiertas', 'Abrir todas las canciones', 'Sin juntar estrellas')),
     h('section', { class: 'panel' }, h('h2', {}, 'Pantalla en las canciones'),
       interruptor('nombres', 'Nombres de las notas', 'Do, Re, Mi junto a cada nota'),
       interruptor('dedos', 'Dedos', 'En las lecciones y canciones fáciles'),
@@ -613,6 +715,7 @@ addEventListener('keyup', e => {
 addEventListener('resize', () => repintarMini?.());
 
 await iniciarWasm();
+revisar();
 await Promise.all([ir('aprender'), document.fonts.load(`600 16px 'Bricolage Grotesque Variable'`), document.fonts.load('40px SignosPiano', '\uE050')]);
 // Si el permiso ya está dado, conecta solo.
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void conectar(); }, () => {});
