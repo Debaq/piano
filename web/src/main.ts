@@ -5,7 +5,7 @@ import { trasActualizar, vigilarVersion } from './actualizar';
 import { abrirActividad, dibujarMuestra, enActividad, esperadasEnActividad, teclaEnActividad, type Actividad, type Marco as MarcoJuego } from './actividades';
 import { animarCamino, animarFinal, mascota } from './animar';
 import { activarAudio, ponerVolumen, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla } from './audio';
-import { Ayuda, ETAPAS, LECCIONES, UNIDADES, guiaDe, unidadDe, type Leccion, type Unidad } from './camino';
+import { Ayuda, ETAPAS, LECCIONES, UNIDADES, guiaDe, unidadDe, type Leccion, type Unidad, conPedal } from './camino';
 import { CATALOGO, NIVELES, abrirIncluida, type Abrir, type Pieza } from './catalogo';
 import { $, h, opciones } from './dom';
 import { FORMAS, dibujoPremio } from './coleccion';
@@ -481,7 +481,12 @@ async function hojaLeccion(l: Leccion): Promise<void> {
   if (u.lecciones[0] === l && !hecha(l) && !vistas.has(u.nombre)) {
     return verEscena(u, () => { vistas.add(u.nombre); guardar('escenas', [...vistas]); void hojaLeccion(l); });
   }
-  const explica = dialogo(guiaDe(l), 'hola', conCifra(l.texto), titulo(l), true);
+  if (conPedal(l) && !ajustes.pedal) {
+    const elegir = (v: 'si' | 'no') => () => { ajustes.pedal = v; guardarAjustes(); void hojaLeccion(l); };
+    return mostrarHoja('', dialogo('legato', 'hola', 'Es la palanca que se pisa con el pie derecho. Si no tienes, no te falta nada: te enseño a lograrlo con los dedos y vale lo mismo.', '¿Tu piano tiene pedal?'),
+      h('div', { class: 'acciones' }, h('button', { onclick: elegir('no') }, 'No tiene'), h('button', { class: 'principal', onclick: elegir('si') }, 'Sí, tiene')));
+  }
+  const explica = dialogo(guiaDe(l), 'hola', conCifra(ajustes.pedal === 'no' && l.sinPedal || l.texto), titulo(l), true);
   if (l.actividad) {
     const lienzo = h('canvas', { class: 'mini mini-leccion', 'aria-hidden': 'true' });
     mostrarHoja('', explica, lienzo,
@@ -521,7 +526,7 @@ async function tocarLeccion(l: Leccion, modo: number, alivio: { velocidad?: numb
   const motor = await abrirIncluida(l.archivo ?? l.id);
   const dosManos = manos === 3 && new Set(motor.notas().filter((_, i) => i % 4 === 3)).size > 1;
   void empezarSesion({
-    titulo: titulo(l), motor, modo, manos: modo === ESCUCHA ? 3 : manos, velocidad: alivio.velocidad ?? (modo === RITMO ? 0.8 : 1), acompana: true, tramo: l.tramo, aspecto: aspectoDe(l),
+    titulo: titulo(l), motor, modo, manos: modo === ESCUCHA ? 3 : manos, velocidad: alivio.velocidad ?? (modo === RITMO ? 0.8 : 1), acompana: true, tramo: l.tramo, aspecto: aspectoDe(l), resuena: ajustes.pedal === 'no' && conPedal(l),
     alMedir: medirPara(l.archivo ?? l.id, CATALOGO.find(p => p.id === l.archivo)?.nombre ?? titulo(l), manos),
     alSalir: () => ir('aprender'),
     alTerminar: r => {
@@ -1317,7 +1322,10 @@ function miPiano() {
       instalador && h('button', { class: 'principal', onclick: () => instalador?.prompt() }, 'Instalar'))]),
     h('section', { class: 'panel' }, h('h2', {}, 'Teclado'),
       h('p', { id: 'rango' }, `${ajustes.agudo - ajustes.grave + 1} teclas, de ${conOctava(ajustes.grave)} a ${conOctava(ajustes.agudo)} (${octavas.toLocaleString('es', { maximumFractionDigits: 1 })} octavas)`),
-      elegirTeclas(() => ir('ajustes')), mini, detectar, aviso),
+      elegirTeclas(() => ir('ajustes')), mini, detectar, aviso,
+      h('h3', { class: 'sub' }, 'Pedal'),
+      opciones('Pedal', [{ valor: 'si' as const, texto: 'Tiene pedal' }, { valor: 'no' as const, texto: 'No tiene' }], ajustes.pedal || undefined, v => { ajustes.pedal = v; guardarAjustes(); }),
+      h('p', { class: 'nota' }, 'Ninguna lección lo exige. Sin pedal, te enseño a ligar con los dedos.')),
     h('section', { class: 'panel' }, h('h2', {}, 'Tu nivel'), h('p', {}, 'Decide cuánta ayuda ves. Desde cero, las lecciones parten sin partitura y la suman de a poco.'),
       h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, ajustes.nivel || undefined, v => { fijarNivel(v); void ir('ajustes'); }, 'tarjetas'))),
     h('section', { class: 'panel' }, h('h2', {}, 'Pantalla en las canciones'),

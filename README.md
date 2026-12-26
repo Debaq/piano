@@ -110,6 +110,7 @@ Las lecciones y actividades se anotan en `web/src/camino.ts`: una lección puede
 - Correr las pruebas de pantalla en GitHub antes de publicar; hoy se corren a mano.
 - Más canciones populares libres, en especial intermedias.
 - Mostrar matices, staccato, ligaduras y pedal en las partituras de las lecciones; hoy solo se enseñan en «Signos».
+- Mostrar por MIDI si el pedal se cambia a tiempo, sin bajar puntaje. Hoy la app no lee el pedal; a quien no tiene le enseña a ligar con los dedos.
 - Lectura a primera vista con ritmo, sin que la app espere.
 
 **Ideas**

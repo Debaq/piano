@@ -76,7 +76,7 @@ const casos = {
   },
 };
 async function abrirTodas(parte, de) {
-    const [p] = await pagina('todas' + parte); await foto(p, 'inicio'); await abrirUnidades(p); const n = await p.locator('.paso').count();
+    const [p] = await pagina('todas' + parte, 1280, 800, { abiertas: TODAS, equipo: { pedal: 'si' } }); await foto(p, 'inicio'); await abrirUnidades(p); const n = await p.locator('.paso').count();
     const [act, vistas] = await p.evaluate(async ([parte, de, n]) => {
       const q = x => document.querySelector(x), hasta = async f => { for (let k = 0; k < 400; k++) { if (f()) return; await new Promise(r => setTimeout(r, 15)); } throw new Error('no llega: ' + f); };
       let [act, vistas] = [0, 0];

@@ -4,7 +4,7 @@ import type { Linea, Quien } from './elenco';
 
 /** Cuánta ayuda se ve: de las notas que caen sobre las teclas a la partitura sola. */
 export enum Ayuda { Cascada, ConNombres, SoloTeclas, Ninguna }
-export interface Leccion { id: string; nombre: string; texto: string; cancion?: boolean; ayuda?: Ayuda; archivo?: string; actividad?: Actividad; tramo?: [number, number]; manos?: number }
+export interface Leccion { id: string; nombre: string; texto: string; cancion?: boolean; ayuda?: Ayuda; archivo?: string; actividad?: Actividad; tramo?: [number, number]; manos?: number; /** Lo que se dice a quien no tiene pedal. */ sinPedal?: string }
 export interface Unidad { nombre: string; detalle: string; color: string; ayuda: Ayuda; etapa: number; guia: Quien; escena: Linea[]; lecciones: Leccion[] }
 const l = (id: string, nombre: string, texto: string): Leccion => ({ id, nombre, texto });
 const c = (id: string, nombre: string, texto: string): Leccion => ({ id, nombre, texto, cancion: true });
@@ -369,12 +369,12 @@ export const UNIDADES: Unidad[] = [
   ] },
   { nombre: 'El pedal', detalle: 'La resonancia y cómo no ahogarse en ella', color: '#6b3fa0', ayuda: Ayuda.SoloTeclas, etapa: 5, guia: 'legato',
     escena: [['legato', 'El pedal derecho levanta los apagadores y todo queda flotando. Es mi baba brillante, digamos.'], ['eco', 'Escucha antes de pisar: si suena a barro, suelta.']], lecciones: [
-    l('pedal-uno', 'Cambiar el pedal', 'Toca el acorde, y recién entonces cambia el pedal: arriba y abajo. El pie va siempre un poquito después de la mano.'),
-    l('pedal-arpegio', 'Un compás por pedal', 'Las notas del mismo acorde se pueden mezclar. Cambia cuando cambia la armonía.'),
-    { ...l('gimnopedia-0-12-2', 'Gymnopédie, izquierda', 'Bajo y acorde lejos uno del otro. El pedal hace el puente mientras la mano viaja.'), archivo: 'gimnopedia', tramo: [0, 12], manos: 2 },
+    { ...l('pedal-uno', 'Acordes sin huecos', 'Toca el acorde, y recién entonces cambia el pedal: arriba y abajo. El pie va siempre un poquito después de la mano.'), sinPedal: 'Sostén cada acorde hasta el último instante y pasa al siguiente sin dejar silencio. Los dedos hacen el trabajo del pedal.' },
+    { ...l('pedal-arpegio', 'Un compás, una armonía', 'Las notas del mismo acorde se pueden mezclar. Cambia el pedal cuando cambia la armonía.'), sinPedal: 'Las notas del mismo acorde se pueden mezclar. Deja apretada cada tecla mientras tocas las que siguen, y suéltalas juntas al cambiar de compás.' },
+    { ...l('gimnopedia-0-12-2', 'Gymnopédie, izquierda', 'Bajo y acorde lejos uno del otro. El pedal hace el puente mientras la mano viaja.'), archivo: 'gimnopedia', tramo: [0, 12], manos: 2, sinPedal: 'Bajo y acorde lejos uno del otro. Suelta el bajo recién cuando la mano tenga que viajar y toca el acorde muy suave: el oído completa el resto.' },
     { ...l('gimnopedia-0-20-3', 'Gymnopédie, el comienzo', 'Satie pide «lento y doloroso». Deja que cada nota se apague un poco antes de la siguiente.'), archivo: 'gimnopedia', tramo: [0, 20] },
     { ...c('obra-gimnopedia', 'Gymnopédie n.º 1', 'Completa. Nada de esto es difícil para los dedos: es difícil para la paciencia.'), archivo: 'gimnopedia' },
-    { ...l('preludio-0-18-3', 'Preludio en Do, primera mitad', 'Un acorde por compás. Prueba con pedal y sin él, y quédate con lo que se entienda.'), archivo: 'preludio', tramo: [0, 18] },
+    { ...l('preludio-0-18-3', 'Preludio en Do, primera mitad', 'Un acorde por compás. Prueba con pedal y sin él, y quédate con lo que se entienda.'), archivo: 'preludio', tramo: [0, 18], sinPedal: 'Un acorde por compás. Deja apretadas las teclas que alcances hasta que cambie: el acorde queda sonando solo.' },
     { ...c('obra-preludio', 'Preludio en Do', 'Los treinta y cinco compases. Hacia el final, la tensión crece sobre un Sol que no se mueve.'), archivo: 'preludio' },
     { ...c('obra-gimnopedia3', 'Gymnopédie n.º 3', 'La hermana en menor de la primera.'), archivo: 'gimnopedia3' },
   ] },
@@ -525,7 +525,7 @@ export const UNIDADES: Unidad[] = [
     { ...c('obra-arabesque', 'Arabesque n.º 1', 'Completo.'), archivo: 'arabesque' },
     { ...l('claro-0-14-3', 'Claro de luna, la primera luz', 'Notas largas que se atan por encima del compás. Cuenta por dentro o te pierdes.'), archivo: 'claro', tramo: [0, 14] },
     { ...l('claro-14-26-3', 'Los acordes que crecen', 'Suben, se agitan y se abren.'), archivo: 'claro', tramo: [14, 26] },
-    { ...l('claro-26-42-2', 'El agua, izquierda', 'Arpegios de punta a punta. El brazo viaja y el pedal une.'), archivo: 'claro', tramo: [26, 42], manos: 2 },
+    { ...l('claro-26-42-2', 'El agua, izquierda', 'Arpegios de punta a punta. El brazo viaja y el pedal une.'), archivo: 'claro', tramo: [26, 42], manos: 2, sinPedal: 'Arpegios de punta a punta. El brazo viaja, y cada dedo espera al siguiente antes de soltar.' },
     { ...l('claro-26-50-3', 'El agua, las dos', 'La melodía flota. No empujes.'), archivo: 'claro', tramo: [26, 50] },
     { ...c('obra-claro', 'Claro de luna', 'Completo. Hace unas cuantas unidades esto era imposible.'), archivo: 'claro' },
     { ...c('obra-montana', 'En la gruta del rey de la montaña', '¿Te acuerdas del tema, en La menor? Esta es la versión entera, y acelera hasta el final.'), archivo: 'montana' },
@@ -581,3 +581,5 @@ export function siguienteDe(hecha: (l: Leccion) => boolean, nivel = ''): Leccion
   }
   return sigue ?? LECCIONES.find(l => !hecha(l));
 }
+/** Lecciones donde el pedal ayuda. Ninguna lo exige. */
+export const conPedal = (l: Leccion) => !!l.sinPedal || UNIDADES.some(u => u.nombre === 'El pedal' && u.lecciones.includes(l));

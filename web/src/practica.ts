@@ -1,5 +1,5 @@
 import type { Motor } from './wasm/motor.js';
-import { activarAudio, clic, sonar } from './audio';
+import { activarAudio, clic, sonar, resonar } from './audio';
 import { $, opciones } from './dom';
 import { ajustes, guardarAjustes, sumarPractica } from './guardado';
 import * as microfono from './microfono';
@@ -17,6 +17,8 @@ export interface Sesion {
   aspecto?: Aspecto;
   /** Lectura: sin cascada ni teclas marcadas, y avisa si cada nota salió a la primera. */
   alLeer?(tono: number, bien: boolean): void;
+  /** La app deja resonar lo que suena en ella, como con el pedal. */
+  resuena?: boolean;
   /** Pulsos por delante de la mano que se tapan, desde el primer acierto. */
   tapar?: number;
   /** La app toca lo que no practicas. */
@@ -58,6 +60,8 @@ export const ajustarRetraso = () => s?.motor.poner_retraso(microfono.activo() ? 
 export function practicar(nueva: Sesion) {
   if (s && s.motor !== nueva.motor) s.motor.free();
   s = nueva;
+  // Con micrófono no: la resonancia de la app se confundiría con el piano.
+  resonar(!!s.resuena && (s.modo === ESCUCHA || !microfono.activo()));
   medida = false;
   const m = s.motor;
   m.ajustar_piano(ajustes.grave, ajustes.agudo);
@@ -158,6 +162,7 @@ export function cerrarPractica() {
   pausar();
   s?.motor.free();
   s = undefined;
+  resonar(false);
   $('practica').hidden = true;
   $('app').hidden = false;
 }

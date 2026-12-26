@@ -7,6 +7,9 @@ const muestras = new Map<number, AudioBuffer>();
 const activas = new Map<number, (t: number) => void>();
 let ctx: AudioContext | undefined;
 let salida: GainNode;
+/** Cuánto tarda en apagarse una nota al soltarla. Largo, hace de pedal para quien no tiene. */
+let cola = 0.09;
+export const resonar = (si: boolean) => { cola = si ? 0.55 : 0.09; };
 
 /** En iPhone, pide sonar aunque el teléfono esté en silencio (iOS 16.4 o posterior). */
 export function sesionDeAudio(conMicrofono: boolean) {
@@ -87,8 +90,8 @@ function crearTimbre({ onda, parciales, golpe }: Timbre, tono: number, fuerza: n
   }
   for (const o of osc) { o.start(t); o.stop(t + 6); }
   return (fin: number) => {
-    vol.gain.setTargetAtTime(0, fin, 0.07);
-    for (const o of osc) o.stop(fin + 0.6);
+    vol.gain.setTargetAtTime(0, fin, cola);
+    for (const o of osc) o.stop(fin + 7 * cola);
   };
 }
 
@@ -120,8 +123,8 @@ function crear(tono: number, fuerza: number) {
   fuente.start(t);
   fuente.stop(t + 6);
   return (fin: number) => {
-    vol.gain.setTargetAtTime(0, fin, 0.09);
-    fuente.stop(fin + 0.7);
+    vol.gain.setTargetAtTime(0, fin, cola);
+    fuente.stop(fin + 7 * cola);
   };
 }
 
