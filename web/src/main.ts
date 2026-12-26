@@ -18,6 +18,7 @@ import { MEDALLAS, PASOS_COMPLETA, abierta, costoDe, estrellasCancion, ganada, p
 import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
 import { ESCUCHA, ESPERA, RITMO, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
+import { crearRespaldo, leerRespaldo, parejas, restaurar } from './respaldo';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
 import { dibujarPortada, type Aspecto } from './vista';
@@ -186,10 +187,64 @@ async function probarSonido() {
   }
 }
 
+const enFecha = (f: string) => f.split('-').reverse().join('-');
+
+/** Elige el archivo, muestra qué trae y recién ahí lo junta con lo que hay. */
+function botonRestaurar() {
+  const archivo = h('input', { type: 'file', class: 'respaldo', accept: '.txt,.json,text/plain,application/json', hidden: true });
+  const falla = (e: unknown) => mostrarHoja('', h('h2', {}, 'No se pudo restaurar'), h('p', { class: 'texto', role: 'alert' }, e instanceof Error ? e.message : String(e)), h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cerrar')));
+  archivo.onchange = async () => {
+    const f = archivo.files?.[0];
+    archivo.value = '';
+    if (!f) return;
+    try {
+      const r = await leerRespaldo(f);
+      const con = parejas(r);
+      const n = r.canciones.length;
+      const listo = h('button', {
+        class: 'principal', onclick: async () => {
+          listo.disabled = true;
+          try {
+            const malas = await restaurar(r);
+            const seguir = () => { sessionStorage.removeItem('elegido'); location.reload(); };
+            if (!malas.length) return seguir();
+            hoja.addEventListener('close', seguir);
+            mostrarHoja('', h('h2', {}, 'Avance restaurado'), h('p', { class: 'texto' }, `Estas canciones venían dañadas y no se pudieron traer: ${malas.join(', ')}.`), h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: seguir }, 'Seguir')));
+          } catch (e) { falla(e); }
+        },
+      }, 'Restaurar');
+      mostrarHoja('', h('h2', {}, r.fecha ? `Copia del ${enFecha(r.fecha)}` : 'Copia de respaldo'),
+        h('ul', { class: 'trae' }, ...r.personas.map((p, i) => h('li', {}, h('b', {}, p.nombre || 'Sin nombre'), con[i]?.nombre ? ': se junta con su avance de aquí' : ': se agrega con todo su avance')),
+          n > 0 && h('li', {}, n === 1 ? '1 canción propia' : `${n} canciones propias`)),
+        h('p', { class: 'texto' }, 'Queda el mejor resultado de cada lado. No se borra nada de este aparato.'),
+        h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cancelar'), listo));
+    } catch (e) { falla(e); }
+  };
+  return h('button', { onclick: () => archivo.click() }, 'Restaurar una copia', archivo);
+}
+
+function panelRespaldo() {
+  const estado = h('p', { class: 'nota', role: 'status' });
+  const con = (f: (a: File) => unknown) => async () => {
+    try { await f(await crearRespaldo()); } catch (e) { if ((e as Error).name !== 'AbortError') estado.textContent = 'No se pudo crear la copia. Prueba con la otra opción.'; }
+  };
+  const bajar = (a: File) => {
+    const url = URL.createObjectURL(a);
+    h('a', { href: url, download: a.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    estado.textContent = `Guardada como ${a.name}. Búscala en Descargas.`;
+  };
+  const manda = !!navigator.canShare?.({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] });
+  return h('section', { class: 'panel' }, h('h2', {}, 'Copia de respaldo'),
+    h('p', {}, 'El avance vive solo en este aparato. Guarda una copia por si se pierde, o para seguir en otro. Lleva a todas las personas y las canciones que agregaron.'),
+    h('div', { class: 'fila', style: 'margin-top:14px' }, h('button', { class: 'principal', onclick: con(bajar) }, 'Guardar copia'),
+      manda && h('button', { onclick: con(a => navigator.share({ files: [a] })) }, 'Enviar copia'), botonRestaurar()), estado);
+}
+
 /** Una pregunta a la vez, solo hasta responderlas. */
 function preguntaInicial() {
   const panel = (titulo: string, texto: string, ...x: Node[]) => h('section', { class: 'panel', id: 'pregunta' }, mascota('hola'), h('div', {}, h('h2', {}, titulo), h('p', {}, texto), ...x));
-  if (!usuario.nombre) return panel('¿Cómo te llamas?', 'Tu avance queda guardado en este dispositivo.', h('div', { style: 'margin-top:14px' }, pedirNombre('Listo', '', n => { nombrar(usuario, n); pintarUsuario(); void ir('aprender'); })));
+  if (!usuario.nombre) return panel('¿Cómo te llamas?', 'Tu avance queda guardado en este dispositivo.', h('div', { style: 'margin-top:14px' }, pedirNombre('Listo', '', n => { nombrar(usuario, n); pintarUsuario(); void ir('aprender'); })), h('p', { class: 'nota' }, '¿Ya usabas la app en otro aparato?'), botonRestaurar());
   if (!ajustes.nivel) {
     return panel('¿Has tocado piano antes?', 'Así te muestro solo lo que necesitas.',
       h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, undefined, v => { fijarNivel(v); void ir('aprender'); }, 'tarjetas')));
@@ -859,6 +914,7 @@ function miPiano() {
       interruptor('metronomo', 'Metrónomo', 'Marca el pulso mientras practicas')),
     h('section', { class: 'panel' }, h('h2', {}, 'Meta diaria'),
       opciones('Meta diaria', [5, 10, 15, 20, 30].map(v => ({ valor: v, texto: `${v} min` })), ajustes.meta, v => { ajustes.meta = v; guardarAjustes(); })),
+    panelRespaldo(),
   ];
 }
 

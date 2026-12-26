@@ -303,3 +303,6 @@ footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--linea)
 .reto-pasos svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 700px) { .reto { flex-direction: column; align-items: stretch; padding: 18px 20px; gap: 14px; } .reto-pasos { justify-content: space-between; gap: 4px; } .reto-pasos button { min-width: 0; flex: 1; white-space: normal; font-size: .85rem; } }
 @media (max-height: 500px) { .reto { padding: 12px 20px; margin-bottom: 14px; } .reto-pasos span { width: 50px; height: 50px; } }
+
+/* Copia de respaldo */
+.trae { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: 8px; } #pregunta .nota { margin: 16px 0 8px; }

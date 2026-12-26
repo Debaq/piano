@@ -19,7 +19,9 @@ export const usuario = usuarios.find(u => u.id === leerDe('usuario', '')) ?? usu
 const guardarUsuarios = () => localStorage.setItem('usuarios', JSON.stringify(usuarios));
 const mia = (clave: string, id = usuario.id) => (id ? `${id}|${clave}` : clave);
 const deOtros = /^u\w+\|/;
-const COMUNES = ['usuarios', 'usuario', 'equipo'];
+/** Lo que se guarda de cada persona. El sitio comparte almacenamiento con otras páginas: lo demás no se toca. */
+export const ES_MIA = /^(ajustes|abiertas|medallas|metas|dias|diario|repaso|retos|marca:dedos:[12]|(leccion|mejor|ruta|manos):.+)$/;
+export const clavesDe = (u: Usuario) => Object.keys(localStorage).filter(k => (u.id ? k.startsWith(`${u.id}|`) : true)).map(k => (u.id ? k.slice(u.id.length + 1) : k)).filter(k => ES_MIA.test(k));
 
 export function nombrar(u: Usuario, nombre: string) { u.nombre = nombre; guardarUsuarios(); }
 /** Cambia de persona: la app parte de nuevo con su avance. */
@@ -28,18 +30,20 @@ export function cambiarA(u: Usuario) {
   sessionStorage.setItem('elegido', '1');
   location.reload();
 }
-export function crearUsuario(nombre: string) {
-  const u = { id: `u${Date.now().toString(36)}`, nombre, color: COLORES.find(c => !usuarios.some(x => x.color === c)) ?? COLORES[usuarios.length % COLORES.length] };
+export function agregarUsuario(nombre: string, color?: string): Usuario {
+  let n = Date.now();
+  while (usuarios.some(u => u.id === `u${n.toString(36)}`)) n++;
+  const libre = (c?: string) => c && !usuarios.some(x => x.color === c);
+  const u = { id: `u${n.toString(36)}`, nombre, color: libre(color) ? color! : COLORES.find(libre) ?? COLORES[usuarios.length % COLORES.length] };
   usuarios.push(u);
   guardarUsuarios();
-  cambiarA(u);
+  return u;
 }
+export const crearUsuario = (nombre: string) => cambiarA(agregarUsuario(nombre));
 export function borrarUsuario(u: Usuario) {
   if (usuarios.length < 2) return;
   guardarAjustes();
-  for (const k of Object.keys(localStorage)) {
-    if (u.id ? k.startsWith(`${u.id}|`) : !deOtros.test(k) && !COMUNES.includes(k)) localStorage.removeItem(k);
-  }
+  for (const k of clavesDe(u)) localStorage.removeItem(mia(k, u.id));
   usuarios.splice(usuarios.indexOf(u), 1);
   guardarUsuarios();
   if (u === usuario) cambiarA(usuarios[0]);
@@ -50,10 +54,11 @@ export const leer = <T>(clave: string, base: T): T => leerDe(mia(clave), base);
 
 /** Lo guardado por otra persona de este aparato. */
 export const leerDeUsuario = <T>(u: Usuario, clave: string, base: T): T => leerDe(mia(clave, u.id), base);
+export const guardarDeUsuario = (u: Usuario, clave: string, v: unknown) => localStorage.setItem(mia(clave, u.id), JSON.stringify(v));
 
 /** Del piano y del aparato: valen para todos. */
 const DE_EQUIPO = ['grave', 'agudo', 'pianoElegido', 'entrada', 'perfil', 'volumen', 'eco', 'parejo', 'avisoSilencio'];
-const soloEquipo = (a: object) => Object.fromEntries(Object.entries(a).filter(([k]) => DE_EQUIPO.includes(k)));
+export const soloEquipo = (a: object) => Object.fromEntries(Object.entries(a).filter(([k]) => DE_EQUIPO.includes(k)));
 
 export const ajustes = {
   avisoSilencio: true, cifrado: false,
