@@ -20,7 +20,7 @@ const guardarUsuarios = () => localStorage.setItem('usuarios', JSON.stringify(us
 const mia = (clave: string, id = usuario.id) => (id ? `${id}|${clave}` : clave);
 const deOtros = /^u\w+\|/;
 /** Lo que se guarda de cada persona. El sitio comparte almacenamiento con otras páginas: lo demás no se toca. */
-export const ES_MIA = /^(ajustes|abiertas|medallas|escenas|saltadas|compras|gramola|puesto|metas|dias|diario|repaso|retos|juegos|marca:dedos:[12]|(leccion|mejor|ruta|manos):.+)$/;
+export const ES_MIA = /^(ajustes|abiertas|medallas|escenas|saltadas|compras|gramola|puesto|metas|dias|diario|repaso|retos|juegos|lectura|marca:dedos:[12]|(leccion|mejor|ruta|manos):.+)$/;
 export const clavesDe = (u: Usuario) => Object.keys(localStorage).filter(k => (u.id ? k.startsWith(`${u.id}|`) : true)).map(k => (u.id ? k.slice(u.id.length + 1) : k)).filter(k => ES_MIA.test(k));
 
 export function nombrar(u: Usuario, nombre: string) { u.nombre = nombre; guardarUsuarios(); }

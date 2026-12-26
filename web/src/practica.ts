@@ -15,6 +15,10 @@ export interface Sesion {
   bucle?: boolean;
   /** Qué se ve en una lección; en las canciones manda lo que elija el alumno. */
   aspecto?: Aspecto;
+  /** Lectura: sin cascada ni teclas marcadas, y avisa si cada nota salió a la primera. */
+  alLeer?(tono: number, bien: boolean): void;
+  /** Pulsos por delante de la mano que se tapan, desde el primer acierto. */
+  tapar?: number;
   /** La app toca lo que no practicas. */
   acompana: boolean;
   /** Si existe, se puede corregir qué mano toca cada nota. */
@@ -84,6 +88,8 @@ export function practicar(nueva: Sesion) {
   $('racha').textContent = $('cuenta').textContent = '';
   vista.aspecto = s.aspecto ?? { vista: ajustes.vista, nombres: ajustes.nombres, nombresTeclas: ajustes.nombres, dedos: ajustes.dedos };
   elegirVista();
+  $('vista').hidden = !!s.alLeer;
+  tropiezos = 0;
   vista.cargar(m);
   mostrarVelocidad();
   void empezar();
@@ -171,12 +177,16 @@ let reaccion: ((que: 'racha' | 'enredo', n: number) => void) | undefined;
 export const siReacciona = (f: typeof reaccion) => { reaccion = f; };
 let enredo = 0;
 
+/** Errores en la nota que toca ahora. Leyendo, al segundo se destapa y se marca la tecla. */
+let tropiezos = 0;
 /** Nota tocada por el alumno, desde cualquier entrada. */
 export function notaTocada(tono: number) {
   vista.presionadas.add(tono);
   if (!s || !andando) return;
   const r = s.motor.tocar(tono);
   if (r === 3) return;
+  if (r) s.alLeer?.(tono, !tropiezos);
+  tropiezos = r ? 0 : tropiezos + 1;
   racha = r ? racha + 1 : 0;
   enredo = r ? 0 : enredo + 1;
   if (enredo === 4) { enredo = 0; reaccion?.('enredo', 4); }
@@ -238,7 +248,7 @@ export function cuadro(ahora: number) {
       if (!s) return;
     }
   }
-  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt });
+  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt, sinSoplar: !!s.alLeer && tropiezos < 2, tapar: tropiezos < 2 && s.motor.aciertos() ? s.tapar : undefined });
   const [a, b] = s.tramo ? [compases[s.tramo[0]], compases[s.tramo[1]]] : [0, compases[compases.length - 1]];
   barra.style.transform = `scaleX(${Math.min(1, Math.max(0, (m.posicion() - a) / (b - a)))})`;
 }

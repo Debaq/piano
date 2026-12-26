@@ -4,6 +4,8 @@ import { Palmas, Voz } from './wasm/motor.js';
 import { activarAudio, clic, contexto, palma, sonar, sonoHace } from './audio';
 import { $, h } from './dom';
 import { ajustes, guardar, leer as leerGuardado, sumarPractica } from './guardado';
+import { acorde, dibujarFicha, distancia, escribir, signos } from './lectura';
+import { anotarNota, elegirNota } from './lectura-datos';
 import * as microfono from './microfono';
 import { BASE, CLAVE, SIGNO, SIGNOS, pasoDe } from './partitura';
 import { BIEN, COLOR, LETRA, MAL, TINTA, ajustarLienzo, dibujarTeclado, esNegra, medirTeclas, nombre, type Marca } from './teclado';
@@ -18,7 +20,16 @@ export type Actividad =
   /** Escuchar y repetir. `salto`: cuántos lugares de `teclas` puede haber entre una nota y la otra. */
   | { tipo: 'dictado'; teclas: number[]; largo: number; salto: number; cuantas: number }
   /** Series de dedos; «1=» es un dedo que se queda apoyado. */
-  | { tipo: 'dedos'; mano: 1 | 2; series: string[] };
+  | { tipo: 'dedos'; mano: 1 | 2; series: string[] }
+  /** Cuánto hay entre dos notas, en lugares del pentagrama. `graves`: también en clave de Fa. */
+  | { tipo: 'distancia'; saltos: number[]; graves?: boolean; cuantas: number }
+  /** `raices`: grados de la escala de Do. `vueltas`: 0 en su forma simple, 1 y 2 invertidos. */
+  | { tipo: 'acorde'; raices: number[]; vueltas: number[]; cuantas: number }
+  | { tipo: 'escribir'; notas: number[]; cuantas: number }
+  /** `presenta`: antes de preguntar, muestra cada signo con su sonido. */
+  | { tipo: 'signos'; cuales: string[]; cuantas: number; presenta?: boolean }
+  /** Una melodía nueva, que se toca al piano en la partitura. `tapa`: pulsos que se van cubriendo. */
+  | { tipo: 'primera'; nivel: number; tapa?: number };
 
 interface Pedido {
   titulo: string;
@@ -101,7 +112,7 @@ function dibujarRitmo(c: CanvasRenderingContext2D, ancho: number, alto: number, 
 }
 
 /** Pentagrama con notas repartidas a lo ancho. */
-export function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, notas: { tono: number; color: string; texto?: string; oculta?: boolean; /** De 0, junto a la clave, a 1. */ x?: number }[], deClave?: 0 | 1) {
+export function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: number, notas: { tono: number; color: string; texto?: string; oculta?: boolean; /** De 0, junto a la clave, a 1. */ x?: number; /** Sin plica, como en un acorde largo. */ redonda?: boolean }[], deClave?: 0 | 1) {
   c.clearRect(0, 0, ancho, alto);
   const e = Math.min(alto / 13, 17, ancho / 22);
   const clave = deClave ?? (notas[0].tono < 60 && notas.every(n => n.tono < 62) ? 1 : 0);
@@ -126,12 +137,13 @@ export function dibujarNotas(c: CanvasRenderingContext2D, ancho: number, alto: n
     for (let l = linea + e; l <= y + 1; l += e) c.fillRect(x - e, l, 2 * e, 1.4);
     for (let l = linea - 5 * e; l >= y - 1; l -= e) c.fillRect(x - e, l, 2 * e, 1.4);
     c.fillStyle = n.color;
-    signo(c, SIGNO.negra, e, x, y);
+    signo(c, n.redonda ? SIGNO.redonda : SIGNO.negra, e, x, y);
     const arriba = y > linea - 2 * e;
-    c.fillRect(x + (arriba ? 0.5 : -0.58) * e, arriba ? y - 3.5 * e : y, 1.8, 3.5 * e);
+    if (!n.redonda) c.fillRect(x + (arriba ? 0.5 : -0.58) * e, arriba ? y - 3.5 * e : y, 1.8, 3.5 * e);
     if (esNegra(n.tono)) signo(c, SIGNO.sostenido, e, x - 1.4 * e, y);
     if (n.texto) { c.font = `750 ${Math.max(14, 1.2 * e)}px ${LETRA}`; c.fillText(n.texto, x, Math.max(linea, y) + 3 * e); }
   });
+  return { linea, e };
 }
 
 /** Una mano abierta: dónde cae cada dedo, en partes del ancho y del alto. */
@@ -149,6 +161,7 @@ function circulo(c: CanvasRenderingContext2D, x: number, y: number, r: number, f
   c.fillText(texto, x, y + r * 0.06);
 }
 
+export function circuloDe(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 /** Vista previa para la portada y la explicación. */
 export function dibujarMuestra(lienzo: HTMLCanvasElement, a: Actividad) {
   const c = ajustarLienzo(lienzo);
@@ -157,6 +170,11 @@ export function dibujarMuestra(lienzo: HTMLCanvasElement, a: Actividad) {
   else if (a.tipo === 'tempo') dibujarRitmo(c, w, alto, leerRitmo('nnnnnnnn'), 4, ['', '', '', '', ...Array(4).fill('#cbbfd9')].map(x => x || TINTA));
   else if (a.tipo === 'dedos') manoAbierta(a.mano).forEach(([x, y], i) => circulo(c, x * w, 8 + y * alto, Math.min(alto / 6, 34), COLOR[a.mano], String(i + 1)));
   else if (a.tipo === 'dictado') dibujarNotas(c, w, alto, Array.from({ length: a.largo }, (_, i) => ({ tono: a.teclas[0], color: i ? COLOR[1] : TINTA, oculta: i > 0 })));
+  else if (a.tipo === 'distancia') dibujarNotas(c, w, alto, [{ tono: 64, color: TINTA }, { tono: a.saltos.includes(4) ? 71 : 67, color: COLOR[1] }]);
+  else if (a.tipo === 'acorde') dibujarNotas(c, w, alto, [[60, 64, 67], [65, 69, 72]].flatMap((x, i) => x.map(tono => ({ tono, color: i ? COLOR[1] : TINTA, x: 0.3 + i * 0.35, redonda: true }))), 0);
+  else if (a.tipo === 'signos') dibujarFicha(c, w, alto, a.cuales[0]);
+  else if (a.tipo === 'escribir') dibujarNotas(c, w, alto, [{ tono: 67, color: COLOR[1], x: 0.45 }], 0);
+  else if (a.tipo === 'primera') dibujarNotas(c, w, alto, [60, 62, 64, 62, 60].map((tono, i) => ({ tono, color: TINTA, oculta: i > 2 })), 0);
   else dibujarNotas(c, w, alto, a.notas.slice(0, 5).map(tono => ({ tono, color: TINTA })));
 }
 
@@ -233,6 +251,11 @@ export function abrirActividad(p: Pedido) {
   else if (a.tipo === 'tempo') ritmo(m, a.tempos.map(([n, bpm]) => ({ fs: leerRitmo('nnnnnnnnnnnn'), compas: 4, bpm, mudo: 4, nombre: `${n}, ${bpm} pulsos por minuto` })), true);
   else if (a.tipo === 'voz') void cantar(m, a.notas, a.ayuda);
   else if (a.tipo === 'leer') leer(m, a.notas, a.cuantas);
+  else if (a.tipo === 'distancia') distancia(m, a);
+  else if (a.tipo === 'acorde') acorde(m, a);
+  else if (a.tipo === 'escribir') escribir(m, a);
+  else if (a.tipo === 'signos') signos(m, a);
+  else if (a.tipo === 'primera') throw new Error('Se toca en la práctica');
   else if (a.tipo === 'dictado') void dictado(m, a);
   else gimnasia(m, a.mano, a.series);
 }
@@ -460,7 +483,7 @@ function leer(m: Marco, notas: number[], cuantas: number) {
   const pinta = (color = TINTA, texto?: string) => { if (lienzo.clientWidth) dibujarNotas(ajustarLienzo(lienzo), lienzo.clientWidth, lienzo.clientHeight, [{ tono, color, texto }]); };
   const otra = () => {
     const antes = tono;
-    do tono = notas[Math.floor(Math.random() * notas.length)]; while (tono === antes);
+    tono = elegirNota(notas, antes);
     [errores, libre] = [0, true];
     botones.forEach(b => b.classList.remove('mal', 'bien'));
     m.aviso(`Nota ${n + 1} de ${cuantas}. ¿Cuál es?`);
@@ -479,6 +502,7 @@ function leer(m: Marco, notas: number[], cuantas: number) {
     }
     libre = false;
     if (!errores) bien++;
+    anotarNota(tono, !errores);
     b?.classList.add('bien');
     sonar(tono, 0.6);
     pinta(BIEN, nombre(tono));

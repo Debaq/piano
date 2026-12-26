@@ -86,6 +86,14 @@ export const UNIDADES: Unidad[] = [
     a('leer-lineas', 'Las líneas de Sol', 'De abajo arriba: Mi, Sol, Si, Re, Fa. Apréndelas como una frase, no como una lista.', { tipo: 'leer', notas: [64, 67, 71, 74, 77], cuantas: 10 }),
     c('claro-de-la-luna', 'Au clair de la lune', 'Una canción francesa de más de doscientos años. La izquierda sostiene mientras la derecha repite.'),
   ] },
+  { nombre: 'Ojos que leen', detalle: 'Subir, bajar, y tu primera melodía desconocida', color: '#a03468', ayuda: Ayuda.ConNombres, etapa: 1, guia: 'clavelina',
+    escena: [['clavelina', 'Leer no es adivinar letras: es ver el dibujo. ¿Sube? ¿Baja? ¿Salta?'], ['eco', 'Y aquí nadie se sabe la canción. ¡Ni yo!']], lecciones: [
+    a('distancia-1', 'Sube, baja o se repite', 'Si va de línea a espacio, es un paso: la tecla de al lado. Si va de línea a línea, es un salto y se deja una tecla en medio.', { tipo: 'distancia', saltos: [0, 1, 2], cuantas: 10 }),
+    a('escribir-1', 'Escribe tú', 'Ahora la nota la pones tú. Arrástrala con el dedo hasta su línea o su espacio.', { tipo: 'escribir', notas: [60, 62, 64, 65, 67], cuantas: 8 }),
+    a('primera-1', 'A primera vista', 'Esta melodía es nueva: la app la acaba de inventar. Mira dónde parte y sigue el dibujo. Si te trabas dos veces, te muestro la tecla.', { tipo: 'primera', nivel: 1 }),
+    a('signos-1', 'Suave, fuerte y quieto', 'Las notas dicen qué tocar. Estos signos dicen cómo.', { tipo: 'signos', cuales: ['piano', 'forte', 'calderon'], cuantas: 6, presenta: true }),
+    a('primera-2', 'Otra que no conoces', 'Igual que antes, pero con saltos. Mira la distancia, no el nombre.', { tipo: 'primera', nivel: 2 }),
+  ] },
   { nombre: 'Manos independientes', detalle: 'Cada una con lo suyo', color: '#2f6b1f', ayuda: Ayuda.ConNombres, etapa: 2, guia: 'grave',
     escena: [['grave', 'Tu derecha quiere mandar siempre. Dile que descanse y déjame un rato.'], ['pausa', 'Yo aviso cuándo le toca callar a cada una.']], lecciones: [
     l('una-espera', 'Una sostiene', 'Una mano deja la tecla abajo mientras la otra camina. Después cambian los papeles.'),
@@ -163,6 +171,15 @@ export const UNIDADES: Unidad[] = [
     { ...c('obra-gracia', 'Sublime gracia', 'Tres tiempos y saltos amplios. Que el salto no corte la frase.'), archivo: 'gracia' },
     { ...c('obra-noche', 'Noche de paz', 'El bajo se balancea como una cuna. La melodía sube mucho hacia el final: prepárala.'), archivo: 'noche' },
   ] },
+  { nombre: 'Leer de a grupos', detalle: 'Distancias, acordes y ojos adelante', color: '#96407a', ayuda: Ayuda.ConNombres, etapa: 2, guia: 'clavelina',
+    escena: [['clavelina', 'Cuando lees un libro no deletreas. Con la música es igual: se lee de a grupos.'], ['trebol', '¡Tres notas, un solo dibujo!']], lecciones: [
+    a('distancia-2', 'Segundas a quintas', 'Una tercera une dos líneas vecinas. Una quinta deja otra línea en medio.', { tipo: 'distancia', saltos: [1, 2, 3, 4], graves: true, cuantas: 10 }),
+    a('acorde-1', 'Acordes de un vistazo', 'Do, Fa y Sol se ven como un muñeco de nieve: tres bolitas apiladas. La de abajo le da el nombre.', { tipo: 'acorde', raices: [0, 3, 4], vueltas: [0], cuantas: 8 }),
+    a('signos-2', 'Cortas, unidas y marcadas', 'Un punto bajo la nota no es lo mismo que un punto al lado.', { tipo: 'signos', cuales: ['staccato', 'ligadura', 'union', 'acento'], cuantas: 8, presenta: true }),
+    a('primera-3', 'A primera vista, la izquierda', 'Clave de Fa y melodía nueva. Ubica la primera nota y de ahí sigue el dibujo.', { tipo: 'primera', nivel: 3 }),
+    a('escribir-2', 'Escribe en las dos claves', 'Fíjate primero en la clave: el mismo lugar cambia de nombre.', { tipo: 'escribir', notas: [48, 50, 52, 53, 55, 60, 62, 64, 65, 67], cuantas: 8 }),
+    a('adelante-1', 'Ojos adelante', 'Una hoja va tapando la nota justo cuando te toca. Léela antes, recuérdala y ya mira la que sigue.', { tipo: 'primera', nivel: 2, tapa: 0 }),
+  ] },
   { nombre: 'Acompañar', detalle: 'La izquierda se mueve sola', color: '#0a6a8a', ayuda: Ayuda.ConNombres, etapa: 3, guia: 'grave',
     escena: [['grave', 'La izquierda sola puede llenar una sala. Te enseño tres maneras.'], ['trebol', 'Con mis acordes, claro.']], lecciones: [
     l('bajo-quebrado', 'Bajo quebrado', 'En vez de tocar el acorde junto, la izquierda alterna grave y agudo.'),
@@ -236,6 +253,15 @@ export const UNIDADES: Unidad[] = [
     c('francesa', 'Vieja canción francesa', 'Chaikovski, del Álbum para la juventud. Tu primera pieza original.'),
     { ...c('minueto', 'Minueto en Sol', 'Del cuaderno que Bach le regaló a Anna Magdalena.'), ayuda: Ayuda.SoloTeclas },
     { ...c('canon-re', 'Canon en Re', 'En su tono original y con las variaciones rápidas.'), ayuda: Ayuda.SoloTeclas },
+  ] },
+  { nombre: 'El ojo rápido', detalle: 'Armaduras, acordes menores y una hoja que persigue', color: '#8a3a8c', ayuda: Ayuda.ConNombres, etapa: 3, guia: 'clavelina',
+    escena: [['clavelina', 'Al lado de la clave hay un aviso que casi nadie mira.'], ['bemol', 'La armadura. Miau. Te ahorra muchos tropiezos.']], lecciones: [
+    a('signos-3', 'Lo que avisa la armadura', 'Los sostenidos o bemoles junto a la clave valen para toda la pieza. El becuadro los borra por un momento.', { tipo: 'signos', cuales: ['sostenido-1', 'bemol-1', 'becuadro', 'repeticion'], cuantas: 8, presenta: true }),
+    a('acorde-2', 'Seis acordes', 'Se suman Re, Mi y La menor. La forma es la misma: mira la nota de abajo.', { tipo: 'acorde', raices: [0, 1, 2, 3, 4, 5], vueltas: [0], cuantas: 10 }),
+    a('primera-4', 'Las manos por turnos', 'La melodía pasa de una mano a la otra. Mira en qué pentagrama sigue.', { tipo: 'primera', nivel: 4 }),
+    a('distancia-3', 'Hasta la octava', 'En las distancias pares, una va en línea y la otra en espacio.', { tipo: 'distancia', saltos: [2, 3, 4, 5, 7], graves: true, cuantas: 12 }),
+    a('escribir-3', 'Todo el pentagrama', 'Más notas, más altas y más graves.', { tipo: 'escribir', notas: [43, 45, 47, 48, 50, 52, 53, 55, 57, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77], cuantas: 10 }),
+    a('adelante-2', 'Un pulso adelante', 'La hoja ahora va un pulso antes que tú.', { tipo: 'primera', nivel: 3, tapa: 1 }),
   ] },
   { nombre: 'Escalas a dos manos', detalle: 'Que ninguna espere a la otra', color: '#a8452a', ayuda: Ayuda.SoloTeclas, etapa: 4, guia: 'ocho',
     escena: [['ocho', 'Las escalas son mi desayuno. Cinco minutos al día y todo lo demás sale más fácil.'], ['presta', '¿Y si las hago rapidísimo?'], ['ocho', 'Primero parejo. La velocidad llega sola, y sin despeinarse.']], lecciones: [
@@ -319,6 +345,14 @@ export const UNIDADES: Unidad[] = [
     { ...l('rondo-0-16-3', 'Rondó, el tema que vuelve', 'En un rondó el tema regresa una y otra vez. Apréndelo bien: te lo vas a encontrar.'), archivo: 'rondo', tramo: [0, 16] },
     { ...c('obra-rondo', 'Rondó', 'Completo. Cada vez que el tema vuelve, salúdalo distinto.'), archivo: 'rondo' },
     { ...c('obra-gavota', 'Gavota', 'Händel, elegante. El compás parte a la mitad: dos pasos antes de apoyar.'), archivo: 'gavota' },
+  ] },
+  { nombre: 'Leer con matices', detalle: 'Inversiones, compases y corcheas nuevas', color: '#7a4696', ayuda: Ayuda.SoloTeclas, etapa: 4, guia: 'clavelina',
+    escena: [['clavelina', 'Ya lees las notas. Ahora lee lo que hay entre ellas.'], ['legato', 'Despaaacio, que ahí está lo rico.']], lecciones: [
+    a('signos-4', 'Crecer y apagarse', 'Los reguladores se abren hacia donde está más fuerte.', { tipo: 'signos', cuales: ['crescendo', 'diminuendo', 'mezzo', 'compas-34', 'compas-68'], cuantas: 10, presenta: true }),
+    a('acorde-3', 'Acordes dados vuelta', 'Si entre dos bolitas hay un hueco, la que está justo arriba del hueco da el nombre.', { tipo: 'acorde', raices: [0, 3, 4], vueltas: [0, 1, 2], cuantas: 10 }),
+    a('primera-5', 'Corcheas a primera vista', 'Antes de partir, busca el compás más difícil y ponle a todo esa velocidad.', { tipo: 'primera', nivel: 5 }),
+    a('adelante-3', 'La hoja te persigue', 'Dos claves y un pulso de ventaja.', { tipo: 'primera', nivel: 4, tapa: 1 }),
+    a('primera-6', 'Las dos manos, sin conocerla', 'La izquierda hace notas largas. Lee de abajo hacia arriba.', { tipo: 'primera', nivel: 6 }),
   ] },
   { nombre: 'Estudios con nombre', detalle: 'Burgmüller: técnica que cuenta historias', color: '#c25a12', ayuda: Ayuda.SoloTeclas, etapa: 5, guia: 'presta',
     escena: [['presta', '¡Por fin! Soy Presta. Burgmüller escribió estudios para dedos rápidos y les puso títulos para que no parecieran tarea.'], ['legato', 'El primero es lento, Presta.'], ['presta', '…Ya sé. Respiro.']], lecciones: [
@@ -412,6 +446,14 @@ export const UNIDADES: Unidad[] = [
     { ...c('obra-gondola', 'Barcarola veneciana', 'Completa. Mendelssohn la llamó canción sin palabras.'), archivo: 'gondola' },
     { ...l('ensueno-0-8-3', 'Ensueño, la primera frase', 'Cuatro voces en dos manos. La melodía sube y se queda mirando desde arriba.'), archivo: 'ensueno', tramo: [0, 8] },
     { ...c('obra-ensueno', 'Ensueño', 'Entera. Schumann en estado puro.'), archivo: 'ensueno' },
+  ] },
+  { nombre: 'Lectura de verdad', detalle: 'Otras tonalidades y dos pulsos de ventaja', color: '#6a4b9e', ayuda: Ayuda.SoloTeclas, etapa: 5, guia: 'clavelina',
+    escena: [['clavelina', 'Lo que viene es lo que hacen los pianistas cuando les pasan una hoja y les dicen: toca.'], ['chispa', '¡Y suena!']], lecciones: [
+    a('signos-5', 'Pedal y más armaduras', 'El último grupo. Después de esto, casi ninguna partitura te sorprende.', { tipo: 'signos', cuales: ['pedal', 'pedal-fuera', 'sostenido-2', 'bemol-2', 'compas-44'], cuantas: 10, presenta: true }),
+    a('primera-7', 'En otra tonalidad', 'Sol o Fa mayor. Mira qué nota viene alterada antes de partir.', { tipo: 'primera', nivel: 7 }),
+    a('acorde-4', 'Los seis, de cualquier forma', 'Todo junto: mayores, menores y dados vuelta.', { tipo: 'acorde', raices: [0, 1, 2, 3, 4, 5], vueltas: [0, 1, 2], cuantas: 12 }),
+    a('adelante-4', 'Dos pulsos adelante', 'Los ojos ya casi viven en el compás que sigue.', { tipo: 'primera', nivel: 5, tapa: 2 }),
+    a('primera-8', 'Lee lo que sea', 'Dos manos, otra tonalidad, puntillos. No pares si te equivocas: leer también es seguir.', { tipo: 'primera', nivel: 8 }),
   ] },
   { nombre: 'Escalas de concierto', detalle: 'Todas las tonalidades, dos octavas', color: '#c0561a', ayuda: Ayuda.Ninguna, etapa: 6, guia: 'presta',
     escena: [['presta', 'Ahora sí. Dos octavas, las dos manos, todas las casas. ¡Preparados!'], ['ocho', 'Hombros abajo, muñeca libre. Yo cuento los pulgares.']], lecciones: [
@@ -516,6 +558,7 @@ export const UNIDADES: Unidad[] = [
 
 const DE_ACTIVIDAD: Record<Actividad['tipo'], Quien[]> = {
   palmas: ['tempo', 'sincopa', 'pausa'], tempo: ['tempo'], voz: ['coral'], leer: ['clavelina'], dictado: ['eco'], dedos: ['ocho', 'presta'],
+  distancia: ['clavelina'], acorde: ['trebol'], escribir: ['clavelina'], signos: ['clavelina', 'legato'], primera: ['clavelina'],
 };
 export const LECCIONES = UNIDADES.flatMap(u => u.lecciones);
 export const unidadDe = (l: Leccion) => UNIDADES.find(u => u.lecciones.includes(l))!;

@@ -142,7 +142,7 @@ export class Vista {
     this.base = this.alto - Math.min(this.alto * (this.aspecto.vista === 'partitura' ? 0.32 : 0.36), Math.max(blanca * 4.6, 84), 220);
   }
 
-  dibujar(m: Motor, o: { guiar: boolean; manos: number; modo: number; dt: number }) {
+  dibujar(m: Motor, o: { guiar: boolean; manos: number; modo: number; dt: number; /** Leyendo: el teclado no sopla la respuesta. */ sinSoplar?: boolean; tapar?: number }) {
     if (!this.c || !this.ancho) return;
     const { c, ancho, alto, base } = this;
     const corrige = this.corrigiendo !== undefined;
@@ -162,7 +162,7 @@ export class Vista {
       const [tono, ini, dur, mano] = this.notas.subarray(i * 4, i * 4 + 4);
       if (ini > pos + SEGUNDOS_VISIBLES) break;
       const s = estados[i];
-      if (s === 0 && esperadas.has(tono) && !marcas.has(tono) && mias(mano, tono)) {
+      if (!o.sinSoplar && s === 0 && esperadas.has(tono) && !marcas.has(tono) && mias(mano, tono)) {
         marcas.set(tono, { color: COLOR[mano], dedo: this.aspecto.dedos ? this.dedos[i] : 0 });
       } else if (s === 3 && ini <= pos && pos < ini + dur * 0.9) {
         marcas.set(tono, { color: mias(mano, tono) ? COLOR[mano] : '#ab9fbd', dedo: o.modo === 2 && this.aspecto.dedos ? this.dedos[i] : 0 });
@@ -179,7 +179,7 @@ export class Vista {
       c.beginPath();
       c.rect(0, 0, ancho, base);
       c.clip();
-      this.partitura.dibujar(c, ancho, base, pos, estados, esperadas, mias, this.aspecto.nombres, this.aspecto.dedos);
+      this.partitura.dibujar(c, ancho, base, pos, estados, esperadas, mias, this.aspecto.nombres, this.aspecto.dedos, o.tapar);
       c.restore();
     } else this.cascada(pos, estados, esperadas, mias, marcas);
 

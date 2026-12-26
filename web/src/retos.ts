@@ -2,6 +2,7 @@
 import type { Actividad } from './actividades';
 import { LECCIONES } from './camino';
 import { masDificil, type Repaso } from './repaso';
+import { aMedida } from './lectura';
 import { ajustes, apuntar, guardar, hoy, leer, mejorLeccion } from './guardado';
 
 export interface Reto { nombre: string; act: Actividad }
@@ -39,7 +40,7 @@ export function retosDe(fecha: string): Reto[] {
     { nombre: mano === 1 ? 'Dedos, derecha' : 'Dedos, izquierda', act: { tipo: 'dedos', mano, series: sacar(hasta(DEDOS), 3) } },
     azar(3) ? { nombre: 'Ritmo', act: { tipo: 'palmas', ritmo: sacar(hasta(COMPASES), 4).join(' '), compas: 4, bpm: 72 + 4 * azar(4) } }
       : { nombre: 'Tempo', act: { tipo: 'tempo', tempos: sacar(TEMPOS.slice(0, 3 + nivel), 1) } },
-    [{ nombre: 'Canta', act: { tipo: 'voz', notas: canta(), ayuda: nivel < 2 } } as const, { nombre: 'Oído', act: { tipo: 'dictado', ...DICTADO[nivel], cuantas: 5 } } as const][azar(3)] ?? { nombre: 'Lee', act: { tipo: 'leer', notas: LECTURA[nivel], cuantas: 8 } },
+    [{ nombre: 'Canta', act: { tipo: 'voz', notas: canta(), ayuda: nivel < 2 } } as const, { nombre: 'Oído', act: { tipo: 'dictado', ...DICTADO[nivel], cuantas: 5 } } as const][azar(3)] ?? [{ nombre: 'Distancias', act: aMedida('distancia') }, { nombre: 'Escribe', act: aMedida('escribir') }][azar(4)] ?? { nombre: 'Lee', act: { tipo: 'leer', notas: LECTURA[nivel], cuantas: 8 } },
   ];
 }
 

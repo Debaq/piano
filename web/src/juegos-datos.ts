@@ -33,6 +33,15 @@ const pagar = (blancas: number, negras = 0) => {
   if (negras) d.negras[hoy()] = (d.negras[hoy()] ?? 0) + negras;
 };
 
+/** La primera lectura del día, en la Sala de lectura, también da. */
+export const leyoHoy = () => deHoy().hechos.includes('lectura');
+export function pagarLectura() {
+  if (leyoHoy()) return;
+  deHoy().hechos.push('lectura');
+  pagar(POR_JUEGO);
+  guarda();
+}
+
 /** Anota una partida. Devuelve si superó una marca que ya tenía. */
 export function anotarJuego(j: Juego, clave: string, valor: number) {
   const antes = d.marcas[clave];

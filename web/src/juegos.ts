@@ -6,6 +6,7 @@ import { Efectos, FONDOS, fondoDe, pielDe, pintarFondo, puesta } from './aparien
 import { clic, sonar } from './audio';
 import { h } from './dom';
 import { ajustes } from './guardado';
+import { anotarNota, elegirNota } from './lectura-datos';
 import * as microfono from './microfono';
 import { BIEN, COLOR, LETRA, TINTA, ajustarLienzo, dibujarTeclado, esNegra, medirTeclas, nombre, type Marca, type Tecla } from './teclado';
 
@@ -302,8 +303,8 @@ export function atrapa(m: Marco, listo: Listo) {
   let [atrapadas, seguidas, x, tono, bloqueo, cuenta, errores] = [0, 0, 1, 60, 0, 0, 0];
   let estela: { tono: number; x: number; color: string; hasta: number } | undefined;
   const bolsa = () => [...LECTURA, ...GRAVES].slice(0, conocidas);
-  const otra = () => { const antes = tono; do tono = alAzar(bolsa()); while (tono === antes); x = 1; errores = 0; };
-  const escapa = () => { estela = { tono, x, color: COLOR[1], hasta: cuenta + 1 }; m.aviso(`Esa era ${nombre(tono)}`); seguidas = 0; otra(); };
+  const otra = () => { const antes = tono; tono = elegirNota(bolsa(), antes); x = 1; errores = 0; };
+  const escapa = () => { anotarNota(tono, false); estela = { tono, x, color: COLOR[1], hasta: cuenta + 1 }; m.aviso(`Esa era ${nombre(tono)}`); seguidas = 0; otra(); };
   otra();
   const responder = (grado: number, ahora = cuenta) => {
     if (ahora < bloqueo) return;
@@ -320,6 +321,7 @@ export function atrapa(m: Marco, listo: Listo) {
       return;
     }
     atrapadas++;
+    anotarNota(tono, !errores);
     seguidas++;
     sonar(tono, 0.5);
     b?.classList.add('bien');

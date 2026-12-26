@@ -1,4 +1,5 @@
 // Estrellas, canciones que se abren y medallas. Todo sale del avance guardado; lo ganado no se pierde.
+import { firmes, melodiasLeidas, nivelLectura } from './lectura-datos';
 import { conciertos, marca, vecesJugado } from './juegos-datos';
 import { ETAPAS, LECCIONES, UNIDADES, guiaDe, siguienteDe, type Leccion } from './camino';
 import { CATALOGO, type Pieza } from './catalogo';
@@ -107,6 +108,10 @@ export const MEDALLAS: Medalla[] = [
   ...serie('Talentos', 'escudo', actividades('leer'), n => `Pasa ${n} actividades de lectura`, [['lectura', 'Lector', 4], ['lectura8', 'Lectura veloz', 8]], 'clavelina'),
   ...serie('Talentos', 'escudo', actividades('dictado'), n => `Pasa ${n} dictados`, [['oido', 'Buen oído', 3], ['oido8', 'Oído fino', 8], ['oido14', 'Oído de murciélago', 14]], 'eco'),
   ...serie('Talentos', 'escudo', actividades('dedos'), n => `Pasa ${n} actividades de dedos`, [['dedos4', 'Dedos despiertos', 4], ['dedos8', 'Dedos de pulpo', 8]], 'ocho'),
+  ...serie('Lectura', 'cuadro', melodiasLeidas, n => (n === 1 ? 'Lee una melodía a primera vista' : `Lee ${n} melodías a primera vista`), [
+    ['vista1', 'Primera vista', 1], ['vista10', 'Ojos despiertos', 10], ['vista40', 'Lector de corrido', 40], ['vista120', 'Come partituras', 120]]),
+  ...serie('Lectura', 'estampilla', firmes, n => `Ten ${n} notas firmes en tu mapa`, [['mapa5', 'Cinco firmes', 5], ['mapa12', 'Una clave y más', 12], ['mapa24', 'Mapa completo', 24]]),
+  ...serie('Lectura', 'pin', nivelLectura, n => `Llega al nivel ${n} de lectura`, [['nivel-lectura6', 'A dos manos, leyendo', 6], ['nivel-lectura8', 'Lector de verdad', 8]]),
   ...serie('Juegos', 'cinta', vecesJugado, n => (n === 1 ? 'Juega una partida' : `Juega ${n} partidas`), [
     ['juegos1', 'A jugar', 1], ['juegos15', 'Otra más', 15], ['juegos50', 'Sala de juegos', 50], ['juegos150', 'Jugador de leyenda', 150]]),
   ...serie('Juegos', 'escudo', conciertos, n => (n === 1 ? 'Da un concierto' : `Da conciertos con ${n} canciones distintas`), [['concierto1', 'Primer concierto', 1], ['concierto8', 'Gira', 8], ['concierto25', 'Teatro lleno', 25]], 'cola'),

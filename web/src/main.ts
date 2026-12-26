@@ -21,8 +21,10 @@ import * as microfono from './microfono';
 import * as avanzado from './oido-avanzado';
 import { conectarMidi, hayMidi } from './midi';
 import { CUANTOS_RANGOS, MEDALLAS, PASOS_COMPLETA, abierta, amistad, costoDe, estrellasCancion, ganada, proxima, rango, revisar, dejarParaDespues, hecha, siguienteLeccion, totalEstrellas, type Medalla } from './premios';
+import { COLOR_ESTADO, aMedida, dibujarMapa, type Sala } from './lectura';
+import { NIVELES_LECTURA, QUE_TRAE, anotarLectura, anotarNota, firmes, inventarMelodia, lasQueCuestan, nivelLectura, tapaLectura } from './lectura-datos';
 import { atrapa, concierto, cuerda, eco, memorice, type OpcionesConcierto, type Resultado as Partida } from './juegos';
-import { LISTA, abrirSorpresa, anotarJuego, da, marca, pendiente, quizasSorpresa, type Juego } from './juegos-datos';
+import { POR_JUEGO, leyoHoy, pagarLectura, LISTA, abrirSorpresa, anotarJuego, da, marca, pendiente, quizasSorpresa, type Juego } from './juegos-datos';
 import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
 import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, porOir, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
@@ -251,6 +253,7 @@ function aprender() {
         tecladoDe(actual))
       : h('section', { class: 'continuar' }, h('div', {}, h('p', {}, 'Terminaste todas las lecciones'), h('h2', {}, 'Sigue con las canciones')),
         h('button', { class: 'principal', onclick: () => ir('canciones') }, 'Ver canciones')),
+    salaDeLectura(),
     salaDeJuegos(),
     visitaDeHoy(),
     ...ETAPAS.map((_, i) => bloqueEtapa(i + 1, actual)),
@@ -428,6 +431,11 @@ const DIBUJOS = {
   voz: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
   leer: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
   dictado: '<path d="M6.500 9.500a5.500 5.500 0 0 1 11 0c0 4-3.500 4.500-3.500 8a3 3 0 0 1-5.500 1.500M9.500 10a2.500 2.500 0 0 1 5 0c0 1.800-2 2-2 3.800"/>',
+  distancia: '<path d="M4 19V5m0 0L1.500 8M4 5l2.500 3M10 17h11M10 12h11M10 7h11"/>',
+  acorde: '<circle cx="12" cy="18" r="3"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="6" r="3"/>',
+  escribir: '<path d="M4 20l1-4.500L16.500 4a2 2 0 0 1 3 0l.5.500a2 2 0 0 1 0 3L8.500 19zM14.500 6l3.500 3.500"/>',
+  signos: '<path d="M3 9c5-6 13-6 18 0M8 16h.01M16 16h.01"/>',
+  primera: '<path d="M6 3h9l4 4v14H6zM9.500 17.500V11l5-1v6"/><circle cx="8.500" cy="17.500" r="1.300"/><circle cx="13.500" cy="16" r="1.300"/>',
   dedos: '<path d="M8 13V5.500a1.500 1.500 0 0 1 3 0V11M11 11V4a1.500 1.500 0 0 1 3 0v7M14 11V5.500a1.500 1.500 0 0 1 3 0V14c0 4-2.500 7-6 7-3 0-4.500-1.500-6-4l-2-3.500a1.500 1.500 0 0 1 2.500-1.500L8 14"/>',
 };
 function icono(tipo: keyof typeof DIBUJOS) {
@@ -545,7 +553,67 @@ function abrirSinPiano(titulo: string, act: Actividad, alTerminar: (puntaje: num
     alTerminar: (puntaje, texto) => { dejarDeOir(); alTerminar(puntaje, texto); void ir('aprender'); },
   });
 }
-const tocarActividad = (l: Leccion) => { anfitrion = guiaDe(l); abrirSinPiano(titulo(l), l.actividad!, (p, texto) => cerrarLeccion(l, p, texto, () => tocarActividad(l))); };
+const tocarActividad = (l: Leccion) => { anfitrion = guiaDe(l); if (l.actividad!.tipo === 'primera') return void primeraVista(titulo(l), l.actividad!.nivel, l.actividad!.tapa, (p, texto, repetir) => cerrarLeccion(l, p, texto, repetir)); abrirSinPiano(titulo(l), l.actividad!, (p, texto) => cerrarLeccion(l, p, texto, () => tocarActividad(l))); };
+
+// ---------- Sala de lectura ----------
+
+/** Melodía recién inventada. Volver a tocarla ya no es primera vista: «otra vez» trae una distinta. */
+async function primeraVista(nombre: string, nivel: number, tapa: number | undefined, alTerminar: (puntaje: number, texto: string, repetir: () => unknown) => void) {
+  activarAudio();
+  const repetir = () => primeraVista(nombre, nivel, tapa, alTerminar);
+  await empezarSesion({
+    titulo: nombre, motor: Motor.desde_texto(inventarMelodia(nivel)), modo: ESPERA, manos: 3, velocidad: 0.8, acompana: true, tapar: tapa,
+    aspecto: { vista: 'partitura', nombres: false, nombresTeclas: nivel <= 2, dedos: false },
+    alLeer: anotarNota,
+    alSalir: () => ir('aprender'),
+    alTerminar: r => {
+      const cambio = anotarLectura(r.puntaje, nivel, tapa !== undefined);
+      alTerminar(r.puntaje, cambio === 'sube' ? (tapa !== undefined ? 'Tus ojos van adelante. La próxima hoja tapa un poco más.' : `Subiste al nivel ${nivelLectura()} de lectura: ${QUE_TRAE[nivelLectura()].toLowerCase()}.`)
+        : cambio === 'baja' ? 'La próxima viene un poco más simple, para que fluya.'
+          : r.puntaje >= 85 ? 'La leíste sin haberla oído nunca. Eso es leer música.' : 'Sigue el dibujo: sube, baja o salta. El nombre viene solo.', repetir);
+    },
+  });
+}
+const SALA: { nombre: string; que: () => string; icono: keyof typeof DIBUJOS; abre: () => unknown }[] = [
+  { nombre: 'Primera vista', que: () => `Nivel ${nivelLectura()} de ${NIVELES_LECTURA}: ${QUE_TRAE[nivelLectura()].toLowerCase()}`, icono: 'primera', abre: () => leerNueva('Primera vista', nivelLectura) },
+  { nombre: 'Ojos adelante', que: () => ['La hoja tapa la que tocas', 'La hoja va un pulso antes', 'La hoja va dos pulsos antes'][tapaLectura()], icono: 'leer', abre: () => leerNueva('Ojos adelante', () => Math.max(1, nivelLectura() - 1), tapaLectura) },
+  { nombre: 'Distancias', que: () => 'Cuánto sube o baja', icono: 'distancia', abre: () => salaDe('Distancias', 'distancia') },
+  { nombre: 'Acordes', que: () => 'De un vistazo', icono: 'acorde', abre: () => salaDe('Acordes', 'acorde') },
+  { nombre: 'Escribe', que: () => 'Pon tú la nota', icono: 'escribir', abre: () => salaDe('Escribe', 'escribir') },
+  { nombre: 'Signos', que: () => 'Cómo se toca', icono: 'signos', abre: () => salaDe('Signos', 'signos') },
+];
+function finalDeSala(nombre: string, puntaje: number, texto: string, repetir: () => unknown) {
+  pagarLectura();
+  final(nombre, { puntaje }, texto, undefined, [{ texto: 'Listo', accion: () => { cerrarPractica(); void ir('aprender'); } }, { texto: 'Otra nueva', accion: repetir }]);
+}
+function leerNueva(nombre: string, nivel: () => number, tapa?: () => number) {
+  anfitrion = 'clavelina';
+  void primeraVista(nombre, nivel(), tapa?.(), (p, texto) => finalDeSala(nombre, p, texto, () => leerNueva(nombre, nivel, tapa)));
+}
+function salaDe(nombre: string, que: Sala, act = aMedida(que)) {
+  anfitrion = que === 'acorde' ? 'trebol' : 'clavelina';
+  abrirSinPiano(nombre, act, (p, texto) => finalDeSala(nombre, p, texto, () => salaDe(nombre, que)));
+}
+function leerDificiles() {
+  const notas = lasQueCuestan();
+  if (!notas.length) return;
+  anfitrion = 'memo';
+  abrirSinPiano('Las que me cuestan', { tipo: 'leer', notas, cuantas: 12 }, (p, texto) => finalDeSala('Las que me cuestan', p, texto, () => (lasQueCuestan().length ? leerDificiles() : void ir('aprender'))));
+}
+function hojaMapa() {
+  const lienzo = h('canvas', { class: 'mapa-notas', role: 'img', 'aria-label': `Mapa de notas: ${firmes()} firmes` });
+  const cuestan = lasQueCuestan();
+  mostrarHoja('', dialogo('memo', 'sigue', cuestan.length ? 'Yo me acuerdo de cada nota que se te escapa. Las rojas te las voy a mostrar más seguido.' : 'Aquí guardo cómo va cada nota que lees. Las que se te escapen te las voy a mostrar más seguido.', 'Tu mapa de notas'), lienzo,
+    h('p', { class: 'leyenda-mapa' }, ...([['firme', 'Firme'], ['aprende', 'Va saliendo'], ['cuesta', 'Cuesta'], ['nueva', 'Sin leer']] as const).map(([e, t]) => h('span', { style: `--q:${COLOR_ESTADO[e]}` }, h('i', {}), t))),
+    h('div', { class: 'acciones' }, h('button', { class: cuestan.length ? undefined : 'principal', onclick: () => hoja.close() }, 'Volver'), cuestan.length > 0 && h('button', { class: 'principal', onclick: () => { hoja.close(); leerDificiles(); } }, 'Practicar las que cuestan')));
+  void document.fonts.ready.then(() => { if (lienzo.isConnected) dibujarMapa(lienzo); });
+}
+function salaDeLectura() {
+  if (!usuario.nombre || !ajustes.nivel) return document.createDocumentFragment();
+  return h('section', { class: 'panel lectura' }, h('div', { class: 'lectura-cabeza' }, h('h2', {}, 'Sala de lectura'), h('button', { onclick: hojaMapa }, `Tu mapa: ${firmes()} ${firmes() === 1 ? 'nota firme' : 'notas firmes'}`)),
+    !leyoHoy() && h('p', { class: 'nota' }, `La primera lectura del día da ${POR_JUEGO} teclas.`),
+    h('div', { class: 'juegos-lista seis' }, ...SALA.map(x => h('button', { style: '--q:#c23b7e', onclick: () => void x.abre() }, h('span', { class: 'lectura-icono' }, icono(x.icono)), h('b', {}, x.nombre), h('small', {}, x.que())))));
+}
 
 /** Tres actividades cortas que cambian cada día. */
 function retoDeHoy() {

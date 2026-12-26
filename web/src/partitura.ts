@@ -114,7 +114,7 @@ export class Partitura {
   }
 
   dibujar(c: CanvasRenderingContext2D, ancho: number, alto: number, pos: number, estados: Uint8Array,
-    esperadas: Set<number>, mias: (mano: number, tono: number) => boolean, nombres: boolean, dedos: boolean) {
+    esperadas: Set<number>, mias: (mano: number, tono: number) => boolean, nombres: boolean, dedos: boolean, tapar?: number) {
     const doble = this.pentas.length > 1;
     const e = Math.min(alto / (alto < 300 ? (doble ? 22 : 13) : doble ? 25 : 15), 16); // espacio entre líneas
     const alturaTotal = doble ? 15 * e : 4 * e;
@@ -252,11 +252,22 @@ export class Partitura {
       }
     }
 
+    // Una hoja que tapa lo que se está tocando: el ojo tiene que ir adelante de la mano.
+    if (tapar !== undefined) {
+      const hasta = cabeza + tapar * this.pxNegra + 1.5 * e;
+      c.fillStyle = '#2a1a3e1f';
+      c.fillRect(hasta, 0, 5, alto);
+      c.fillStyle = '#e9e1f6';
+      c.fillRect(0, 0, hasta, alto);
+      c.fillStyle = '#c9b8e6';
+      c.fillRect(hasta - 4, 0, 4, alto);
+    }
+
     // Claves, siempre a la vista
     const orilla = 5 * e;
     const g = c.createLinearGradient(orilla, 0, orilla + 3 * e, 0);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(1, '#ffffff00');
+    g.addColorStop(0, tapar === undefined ? '#ffffff' : '#e9e1f6');
+    g.addColorStop(1, tapar === undefined ? '#ffffff00' : '#e9e1f600');
     c.fillStyle = g;
     c.fillRect(0, 0, orilla + 3 * e, alto);
     for (const p of this.pentas) {

@@ -102,6 +102,17 @@ function juntar(clave: string, a: unknown, b: unknown): unknown {
     case 'diario': return diario(a, b);
     case 'repaso': return { ...dificiles(b), ...dificiles(a) };
     case 'retos': return retos(a, b);
+    case 'lectura': {
+      const [x, y] = [objeto(a), objeto(b)];
+      const notas: Record<string, [number, number]> = {};
+      // De cada nota vale lo de quien la haya visto más.
+      for (const o of [y, x]) for (const [k, v] of Object.entries(objeto(o.notas))) {
+        const [p, n] = lista(v).map(z => numero(z, 1e6));
+        if (/^(sol|fa):\d{2,3}$/.test(k) && p >= 0 && p <= 1 && n > 0 && n >= (notas[k]?.[1] ?? 0)) notas[k] = [p, n];
+      }
+      const mayor = (k: string, tope: number) => Math.max(0, Math.floor(Math.max(numero(x[k], tope), numero(y[k], tope))));
+      return { notas, nivel: mayor('nivel', 8), tapa: mayor('tapa', 2), hechas: mayor('hechas', 1e5), bien: 0 };
+    }
     case 'juegos': {
       const [x, y] = [objeto(a), objeto(b)];
       const marcas: Record<string, number> = {};
