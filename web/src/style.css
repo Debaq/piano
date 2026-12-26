@@ -35,7 +35,8 @@ button:focus-visible, select:focus-visible, .boton:focus-within { outline: 3px s
 /* Marco */
 #app { height: 100%; display: grid; grid-template-columns: 108px 1fr; }
 #menu { background: var(--papel); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 8px; padding-left: max(8px, env(safe-area-inset-left)); }
-#menu img { border-radius: 15px; margin-bottom: 14px; }
+#menu #quien { height: auto; margin-bottom: 10px; } #quien small { max-width: 88px; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--tinta); }
+.cara { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 1.5rem; font-weight: 800; }
 #menu button { border: 0; background: none; width: 92px; height: 76px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 4px; font-size: .875rem; color: var(--suave); }
 #menu svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #menu button[aria-current=page] { background: #fde4dc; color: #a52e10; }
@@ -171,7 +172,7 @@ dialog h3 { font-size: 1rem; font-weight: 700; margin: 18px 0 8px; }
   .pide { font-size: 1.8rem; margin: 4px 0; }
 }
 @media (max-height: 500px) {
-  #menu { padding-top: 8px; gap: 4px; } #menu img { display: none; } #menu button { height: 72px; }
+  #menu { padding-top: 8px; gap: 4px; } #menu #quien { height: auto; min-height: 44px; margin: 0; } #quien small { display: none; } #quien .cara { width: 40px; height: 40px; font-size: 1.2rem; } #menu button { height: 72px; }
   #app { grid-template-columns: calc(92px + env(safe-area-inset-left)) 1fr; } #menu button { width: 80px; }
   #seccion { padding: 14px max(18px, env(safe-area-inset-right)) 28px 18px; }
   h1 { font-size: 1.6rem; } .cabecera { margin-bottom: 12px; }
@@ -211,5 +212,11 @@ dialog h3 { font-size: 1rem; font-weight: 700; margin: 18px 0 8px; }
 .confeti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; } .confeti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 3px; animation: cae 1.7s ease-in both; }
 @keyframes cae { to { transform: translateY(105vh) rotate(var(--giro)); opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .confeti { display: none; } }
-@media (max-height: 500px) { #menu button { height: 66px; } #menu { gap: 2px; } .final { width: min(640px, 94vw); } .ganado { grid-auto-flow: row; gap: 6px; } .rango { padding: 16px 20px; } .proxima { padding: 10px 16px; margin-bottom: 14px; } }
+@media (max-height: 500px) { #menu [data-s] { height: 62px; } #menu { gap: 2px; } .final { width: min(640px, 94vw); } .ganado { grid-auto-flow: row; gap: 6px; } .rango { padding: 16px 20px; } .proxima { padding: 10px 16px; margin-bottom: 14px; } }
 @media (max-width: 700px) { .proxima .barra { display: none; } .proxima .cuanto { margin-left: auto; } .semana { gap: 4px; } .semana i { width: 34px; height: 34px; } }
+.nombre { font: inherit; font-size: 1.15rem; font-weight: 600; color: inherit; min-height: 54px; padding: 0 18px; border: 2px solid var(--linea); border-radius: 16px; background: var(--papel); flex: 1; min-width: 0; max-width: 340px; -webkit-user-select: text; user-select: text; }
+.nombre:focus { outline: 3px solid var(--izquierda); outline-offset: 1px; } .nombre::placeholder { color: #776689; font-weight: 450; }
+.personas { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 20px; } .personas > div { display: grid; justify-items: center; align-content: start; }
+.persona { border: 0; padding: 8px; width: 120px; display: grid; justify-items: center; gap: 8px; } .persona b { max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
+.persona .cara { width: 84px; height: 84px; font-size: 2.3rem; } .persona[aria-current] .cara { box-shadow: 0 0 0 4px var(--papel), 0 0 0 8px var(--oro); }
+.mas-uno { background: #ece6f4; color: var(--suave); } .editar { border: 0; min-height: 40px; color: var(--suave); font-size: .9rem; }

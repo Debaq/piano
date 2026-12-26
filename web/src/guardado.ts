@@ -1,14 +1,56 @@
-// Ajustes y avance en localStorage; archivos MIDI del usuario en IndexedDB.
+// Ajustes y avance de cada persona en localStorage; archivos MIDI del usuario en IndexedDB.
 export interface Importada { id: string; nombre: string; bytes: Uint8Array }
 
 export const PIANOS: [number, number, number][] = [
   [25, 48, 72], [32, 53, 84], [37, 48, 84], [49, 36, 84], [61, 36, 96], [76, 28, 103], [88, 21, 108],
 ];
 
-export const guardar = (clave: string, v: unknown) => localStorage.setItem(clave, JSON.stringify(v));
-export const leer = <T>(clave: string, base: T): T => {
+const leerDe = <T>(clave: string, base: T): T => {
   try { return JSON.parse(localStorage.getItem(clave) ?? '') as T; } catch { return base; }
 };
+
+// ---------- Quién toca ----------
+
+/** El primero guarda sin prefijo; los demás, con el suyo. */
+export interface Usuario { id: string; nombre: string; color: string }
+const COLORES = ['#d8431f', '#4f49cf', '#0b7f6d', '#b3246b', '#1f63b8', '#7a35a8'];
+export const usuarios = leerDe<Usuario[]>('usuarios', [{ id: '', nombre: '', color: COLORES[0] }]);
+export const usuario = usuarios.find(u => u.id === leerDe('usuario', '')) ?? usuarios[0];
+const guardarUsuarios = () => localStorage.setItem('usuarios', JSON.stringify(usuarios));
+const mia = (clave: string, id = usuario.id) => (id ? `${id}|${clave}` : clave);
+const deOtros = /^u\w+\|/;
+const COMUNES = ['usuarios', 'usuario', 'equipo'];
+
+export function nombrar(u: Usuario, nombre: string) { u.nombre = nombre; guardarUsuarios(); }
+/** Cambia de persona: la app parte de nuevo con su avance. */
+export function cambiarA(u: Usuario) {
+  localStorage.setItem('usuario', JSON.stringify(u.id));
+  sessionStorage.setItem('elegido', '1');
+  location.reload();
+}
+export function crearUsuario(nombre: string) {
+  const u = { id: `u${Date.now().toString(36)}`, nombre, color: COLORES.find(c => !usuarios.some(x => x.color === c)) ?? COLORES[usuarios.length % COLORES.length] };
+  usuarios.push(u);
+  guardarUsuarios();
+  cambiarA(u);
+}
+export function borrarUsuario(u: Usuario) {
+  if (usuarios.length < 2) return;
+  guardarAjustes();
+  for (const k of Object.keys(localStorage)) {
+    if (u.id ? k.startsWith(`${u.id}|`) : !deOtros.test(k) && !COMUNES.includes(k)) localStorage.removeItem(k);
+  }
+  usuarios.splice(usuarios.indexOf(u), 1);
+  guardarUsuarios();
+  if (u === usuario) cambiarA(usuarios[0]);
+}
+
+export const guardar = (clave: string, v: unknown) => localStorage.setItem(mia(clave), JSON.stringify(v));
+export const leer = <T>(clave: string, base: T): T => leerDe(mia(clave), base);
+
+/** Del piano y del aparato: valen para todos. */
+const DE_EQUIPO = ['grave', 'agudo', 'pianoElegido', 'entrada', 'perfil', 'volumen', 'eco', 'parejo'];
+const soloEquipo = (a: object) => Object.fromEntries(Object.entries(a).filter(([k]) => DE_EQUIPO.includes(k)));
 
 export const ajustes = {
   todasAbiertas: false,
@@ -17,14 +59,17 @@ export const ajustes = {
   eco: false, nombres: true, dedos: true, metronomo: false,
   entrada: ('requestMIDIAccess' in navigator ? 'midi' : 'microfono') as 'midi' | 'microfono', perfil: [] as number[],
   volumen: 0.8, vista: 'partitura' as 'partitura' | 'cascada', meta: 10,
-  ...leer('ajustes', {}),
+  ...leer('ajustes', {}), ...soloEquipo(leerDe('equipo', leerDe('ajustes', {}))),
 };
-export const guardarAjustes = () => localStorage.setItem('ajustes', JSON.stringify(ajustes));
+export function guardarAjustes() {
+  guardar('ajustes', ajustes);
+  localStorage.setItem('equipo', JSON.stringify(soloEquipo(ajustes)));
+}
 
 /** Mejor puntaje de una canción por mano (1 derecha, 2 izquierda, 3 ambas), o -1. */
 export const mejor = (id: string, manos: number) => leer<number>(`mejor:${id}:${manos}`, manos === 3 ? leer(`mejor:${id}`, -1) : -1);
 export const mejorLeccion = (id: string) => leer<number>(`leccion:${id}`, -1);
-const subir = (clave: string, antes: number, p: number) => { if (p > antes) localStorage.setItem(clave, String(p)); };
+const subir = (clave: string, antes: number, p: number) => { if (p > antes) guardar(clave, p); };
 export const anotar = (id: string, manos: number, p: number) => subir(`mejor:${id}:${manos}`, mejor(id, manos), p);
 export const anotarLeccion = (id: string, p: number) => subir(`leccion:${id}`, mejorLeccion(id), p);
 export const estrellas = (p: number) => (p >= 95 ? 3 : p >= 80 ? 2 : p >= 50 ? 1 : 0);
@@ -34,14 +79,14 @@ export const dibujoEstrellas = (p: number) => '★'.repeat(estrellas(p)) + '☆'
 export const pasoRuta = (id: string, paso: string) => leer<Record<string, number>>(`ruta:${id}`, {})[paso] ?? -1;
 export function anotarPaso(id: string, paso: string, p: number) {
   const r = leer<Record<string, number>>(`ruta:${id}`, {});
-  if (p > (r[paso] ?? -1)) localStorage.setItem(`ruta:${id}`, JSON.stringify({ ...r, [paso]: p }));
+  if (p > (r[paso] ?? -1)) guardar(`ruta:${id}`, { ...r, [paso]: p });
 }
 
 /** Notas que el alumno pasó a la otra mano, por su posición en el archivo. */
 export const manosCorregidas = (id: string) => leer<number[]>(`manos:${id}`, []);
 export function corregirMano(id: string, i: number) {
   const m = manosCorregidas(id);
-  localStorage.setItem(`manos:${id}`, JSON.stringify(m.includes(i) ? m.filter(x => x !== i) : [...m, i]));
+  guardar(`manos:${id}`, m.includes(i) ? m.filter(x => x !== i) : [...m, i]);
 }
 
 // ---------- Tiempo de práctica ----------
@@ -96,7 +141,6 @@ export const importadas = () => pedir<Importada[]>('readonly', s => s.getAll());
 export const importar = (c: Importada) => pedir('readwrite', s => s.put(c));
 export async function quitar(id: string) {
   await pedir('readwrite', s => s.delete(id));
-  localStorage.removeItem(`ruta:${id}`);
-  localStorage.removeItem(`manos:${id}`);
-  for (const m of [1, 2, 3]) localStorage.removeItem(`mejor:${id}:${m}`);
+  const sobran = ['ruta', 'manos', 'mejor'].map(x => `${x}:${id}`);
+  for (const k of Object.keys(localStorage)) if (sobran.some(x => k.replace(deOtros, '').startsWith(x))) localStorage.removeItem(k);
 }

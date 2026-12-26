@@ -7,6 +7,7 @@ import { $, h, opciones } from './dom';
 import {
   PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
   mejor, mejorLeccion, minutosHoy, pasoRuta, quitar, rachaDias, semana,
+  borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Usuario,
 } from './guardado';
 import * as microfono from './microfono';
 import { conectarMidi, hayMidi } from './midi';
@@ -65,17 +66,47 @@ async function ir(s: Seccion) {
   seccion = s;
   alTocarTecla = repintarMini = undefined;
   if ($('practica').hidden) microfono.apagar();
-  for (const b of $('menu').querySelectorAll('button')) {
+  for (const b of $('menu').querySelectorAll<HTMLButtonElement>('[data-s]')) {
     if (b.dataset.s === s) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   const nodos = s === 'aprender' ? aprender() : s === 'canciones' ? await canciones() : s === 'premios' ? premios() : miPiano();
   if (seccion === s) $('seccion').replaceChildren(...nodos);
   (repintarMini as (() => void) | undefined)?.();
 }
-for (const b of $('menu').querySelectorAll('button')) b.onclick = () => { void ir(b.dataset.s as Seccion); $('seccion').scrollTop = 0; };
+for (const b of $('menu').querySelectorAll<HTMLButtonElement>('[data-s]')) b.onclick = () => { void ir(b.dataset.s as Seccion); $('seccion').scrollTop = 0; };
 
 const fichaEstrellas = () => h('button', { class: 'dato oro', 'aria-label': `${totalEstrellas()} estrellas`, onclick: () => ir('premios') }, h('i', {}, '★'), String(totalEstrellas()));
 const avance = (v: number, de: number) => h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, Math.max(0, v / de) * 100)}%` }));
+
+// ---------- Quién toca ----------
+
+const cara = (u: Usuario) => h('span', { class: 'cara', style: `background:${u.color}`, 'aria-hidden': 'true' }, [...u.nombre][0]?.toUpperCase() ?? '♪');
+const pintarUsuario = () => $('quien').replaceChildren(cara(usuario), h('small', {}, usuario.nombre));
+function pedirNombre(boton: string, actual: string, listo: (nombre: string) => void) {
+  const campo = h('input', { class: 'nombre', maxlength: 20, placeholder: 'Tu nombre', 'aria-label': 'Nombre', autocomplete: 'off', value: actual });
+  return h('form', {
+    class: 'fila', onsubmit: (e: Event) => { e.preventDefault(); const n = campo.value.trim(); if (n) listo(n); else campo.focus(); },
+  }, campo, h('button', { class: 'principal' }, boton));
+}
+function hojaUsuarios() {
+  const nueva = () => mostrarHoja('', h('h2', {}, 'Persona nueva'), h('p', { class: 'texto' }, 'Parte con su propio camino, sus estrellas y sus medallas.'), pedirNombre('Empezar', '', crearUsuario));
+  const editar = (u: Usuario) => {
+    const borrar = h('button', {
+      onclick: () => {
+        if (borrar.dataset.seguro) { borrarUsuario(u); hojaUsuarios(); return; }
+        borrar.dataset.seguro = '1';
+        borrar.textContent = `Sí, borrar todo el avance de ${u.nombre || 'esta persona'}`;
+      },
+    }, 'Borrar persona');
+    mostrarHoja('', h('h2', {}, u.nombre || 'Sin nombre'), h('div', { style: 'margin-top:16px' }, pedirNombre('Guardar', u.nombre, n => { nombrar(u, n); pintarUsuario(); void ir(seccion); hojaUsuarios(); })),
+      h('div', { class: 'acciones' }, usuarios.length > 1 && borrar, h('button', { onclick: hojaUsuarios }, 'Volver')));
+  };
+  mostrarHoja('', h('h2', {}, '¿Quién toca?'), h('div', { class: 'personas' },
+    ...usuarios.map(u => h('div', {}, h('button', { class: 'persona', 'aria-current': u === usuario ? 'true' : undefined, onclick: () => { if (u === usuario) { sessionStorage.setItem('elegido', '1'); hoja.close(); } else cambiarA(u); } }, cara(u), h('b', {}, u.nombre || 'Sin nombre')),
+      h('button', { class: 'editar', 'aria-label': `Editar ${u.nombre}`, onclick: () => editar(u) }, 'Editar'))),
+    h('div', {}, h('button', { class: 'persona', onclick: nueva }, h('span', { class: 'cara mas-uno', 'aria-hidden': 'true' }, '+'), h('b', {}, 'Agregar')))));
+}
+$('quien').onclick = hojaUsuarios;
 
 function estadoMidi() {
   const mic = ajustes.entrada === 'microfono';
@@ -93,7 +124,7 @@ function aprender() {
   const minutos = minutosHoy();
   const unidadDe = (l: Leccion) => UNIDADES.find(u => u.lecciones.includes(l))!;
   return [
-    h('div', { class: 'cabecera' }, h('h1', {}, 'Aprender'), h('div', { class: 'fichas' },
+    h('div', { class: 'cabecera' }, h('h1', {}, usuario.nombre ? `Hola, ${usuario.nombre}` : 'Aprender'), h('div', { class: 'fichas' },
       fichaEstrellas(), racha > 0 && h('span', { class: 'dato' }, racha === 1 ? '1 día' : `${racha} días seguidos`),
       h('span', { class: 'dato' }, `Hoy ${minutos} de ${ajustes.meta} min`,
         h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
@@ -123,6 +154,7 @@ function fijarNivel(nivel: 'cero' | 'algo' | 'lee') {
 /** Una pregunta a la vez, solo hasta responderlas. */
 function preguntaInicial() {
   const panel = (titulo: string, texto: string, ...x: Node[]) => h('section', { class: 'panel', id: 'pregunta' }, h('h2', {}, titulo), h('p', {}, texto), ...x);
+  if (!usuario.nombre) return panel('¿Cómo te llamas?', 'Tu avance queda guardado en este dispositivo.', h('div', { style: 'margin-top:14px' }, pedirNombre('Listo', '', n => { nombrar(usuario, n); pintarUsuario(); void ir('aprender'); })));
   if (!ajustes.nivel) {
     return panel('¿Has tocado piano antes?', 'Así te muestro solo lo que necesitas.',
       h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, undefined, v => { fijarNivel(v); void ir('aprender'); }, 'tarjetas')));
@@ -314,7 +346,7 @@ function premios() {
   return [
     h('div', { class: 'cabecera' }, h('h1', {}, 'Premios'), h('div', { class: 'fichas' }, h('span', { class: 'dato' }, `${abiertas} de ${CATALOGO.length} canciones abiertas`))),
     h('section', { class: 'rango' }, h('span', { class: 'total' }, h('i', {}, '★'), String(total)),
-      h('div', {}, h('p', {}, `Rango ${r.numero}`), h('h2', {}, r.nombre),
+      h('div', {}, h('p', {}, `${usuario.nombre ? `${usuario.nombre}, rango` : 'Rango'} ${r.numero}`), h('h2', {}, r.nombre),
         r.siguiente ? h('div', { class: 'meta-larga' }, avance(total - r.desde, r.siguiente[1] - r.desde), h('span', {}, `${r.siguiente[1] - total} para ${r.siguiente[0]}`)) : h('p', {}, 'El más alto de todos'))),
     bandaProxima(),
     h('section', { class: 'panel' }, h('h2', {}, 'Tu semana'), h('p', {}, `Cada día que cumples tu meta de ${ajustes.meta} minutos ganas una estrella.`),
@@ -716,7 +748,9 @@ addEventListener('resize', () => repintarMini?.());
 
 await iniciarWasm();
 revisar();
+pintarUsuario();
 await Promise.all([ir('aprender'), document.fonts.load(`600 16px 'Bricolage Grotesque Variable'`), document.fonts.load('40px SignosPiano', '\uE050')]);
+if (usuarios.length > 1 && !sessionStorage.getItem('elegido')) hojaUsuarios();
 // Si el permiso ya está dado, conecta solo.
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void conectar(); }, () => {});
 void navigator.storage?.persist?.();
