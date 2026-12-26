@@ -857,6 +857,42 @@ function fijarPiano(grave: number, agudo: number) {
   guardarAjustes();
 }
 
+/** Por micrófono se busca entre los tamaños que existen: la tecla más grave casi siempre basta para saber cuál es. */
+async function detectarPorMicrofono(boton: HTMLElement, aviso: HTMLElement) {
+  if (ajustes.oido !== 'avanzado') {
+    aviso.textContent = 'El Oído clásico confunde las teclas de los extremos. Elige arriba cuántas teclas tiene tu piano, activa el Oído avanzado o conéctalo por USB.';
+    return;
+  }
+  boton.textContent = 'Un momento…';
+  let quedan = PIANOS, lado: 1 | 2 = 1;
+  const pedir = () => {
+    boton.textContent = lado === 1 ? 'Toca la tecla más grave' : 'Ahora la más aguda';
+    aviso.textContent = 'Una sola tecla, con fuerza normal. Si no la oigo, elige arriba cuántas teclas tiene: en los pianos de 88 los extremos cuestan.';
+  };
+  microfono.apagar();
+  try {
+    await microfono.encender({
+      esperadas: () => new Uint8Array(quedan.map(p => p[lado])),
+      nota: t => {
+        const calzan = quedan.filter(p => p[lado] === t);
+        if (!calzan.length || !boton.isConnected) return;
+        quedan = calzan;
+        if (quedan.length > 1) { lado = 2; return pedir(); }
+        fijarPiano(quedan[0][1], quedan[0][2]);
+        void ir('ajustes');
+      },
+    });
+  } catch (e) {
+    console.warn(e);
+    boton.textContent = 'Detectar teclas';
+    aviso.textContent = 'No pude usar el micrófono. Toca el candado junto a la dirección y permítelo.';
+    return;
+  }
+  if (!boton.isConnected) return;
+  if (!microfono.usaAvanzado()) { microfono.apagar(); boton.textContent = 'Detectar teclas'; return; }
+  pedir();
+}
+
 function miPiano() {
   const octavas = (ajustes.agudo - ajustes.grave) / 12;
   const mini = h('canvas', { class: 'mini', role: 'img', 'aria-label': 'Tu teclado' });
@@ -868,6 +904,11 @@ function miPiano() {
   const aviso = h('p', { class: 'nota', role: 'status' }, 'Si tu piano es distinto, detéctalo tocando sus dos extremos.');
   const detectar = h('button', {
     onclick: () => {
+      if (ajustes.entrada === 'microfono') return void detectarPorMicrofono(detectar, aviso);
+      if (!midi.conectado) {
+        aviso.textContent = 'No veo ningún piano por USB. Conéctalo y vuelve a tocar el botón, o elige arriba cuántas teclas tiene.';
+        return void conectar();
+      }
       let primera: number | undefined;
       detectar.textContent = 'Toca la tecla más grave';
       alTocarTecla = t => {
