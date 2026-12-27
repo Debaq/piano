@@ -10,7 +10,7 @@ App para aprender piano en tablet y celular, en español y gratis. Escucha el pi
 
 **Aprender**
 - 388 lecciones en 48 unidades y 6 etapas, de «Primeros pasos» a «Avanzado». 93 son actividades sin partitura que tocar: palmas, tempo, canto, dictado, lectura, signos y gimnasia de dedos.
-- 100 canciones y obras, libres de derechos, con el nivel calculado. Se abren al juntar estrellas, en la Gramola o comprándolas con teclas en la Tienda. También se pueden agregar archivos MIDI propios.
+- 104 canciones y obras, libres de derechos, con el nivel calculado. Se abren al juntar estrellas, en la Gramola o comprándolas con teclas en la Tienda. También se pueden agregar archivos MIDI propios.
 - Casi todas en varias versiones: Fácil (melodía y bajo), Original y Desafío (con octavas). El avance va por separado; las estrellas valen igual.
 - Práctica paso a paso, con ritmo o solo escuchando; una mano mientras la app toca la otra; por trozos y a otra velocidad. En cascada o en partitura.
 - Las partituras de las lecciones traen matices, staccato, acentos, ligaduras y pedal, y al escucharlas suenan así.

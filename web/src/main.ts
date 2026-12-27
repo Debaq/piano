@@ -16,6 +16,7 @@ import {
   PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
   guardar, leer, mejor, mejorLeccion, minutosHoy, diasSinTocar, hoy, pasoRuta, quitar, rachaDias, COMODIN_CADA, COMODINES_MAX, apuntar,
   borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Importada, type Usuario,
+  type Apunte,
 } from './guardado';
 import * as microfono from './microfono';
 import * as avanzado from './oido-avanzado';
@@ -33,7 +34,7 @@ import { crearRespaldo, leerRespaldo, parejas, restaurar } from './respaldo';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { NOMBRE_VERSION, claveDe, enVersion, nivelesDe, partes, type Version } from './versiones';
 import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
-import { dibujarPortada, type Aspecto } from './vista';
+import { dibujarDisco, dibujarPortada, type Aspecto } from './vista';
 
 declare const VERSION: { commit: string; fecha: string };
 const REPO = 'https://github.com/Debaq/piano';
@@ -854,23 +855,43 @@ async function analizar(id: string, abrir: Abrir): Promise<Datos> {
   return d;
 }
 
-function tarjeta(pieza: Pieza, abrir: Abrir, d: Datos, borrable = false) {
-  if (!abierta(pieza.id)) return tarjetaCerrada(pieza, d);
+const logro = (n: number) => h('span', { class: 'logro', 'aria-label': `${n} de 3 estrellas` }, h('b', {}, '★'.repeat(n)), '★'.repeat(3 - n));
+
+/** Portada grande: solo para lo que está tocando. */
+function tarjeta(pieza: Pieza, d: Datos) {
   const portada = h('canvas');
   dibujarPortada(portada, d.notas, pieza.tono);
-  const n = estrellasCancion(pieza.id);
+  return h('div', { class: 'cancion' },
+    h('button', { class: 'abrir', onclick: () => hojaCancion(pieza, () => abrirIncluida(pieza.id)) }, portada,
+      h('span', { class: 'ficha' }, h('b', {}, pieza.nombre), h('small', {}, pieza.autor), logro(estrellasCancion(pieza.id)))));
+}
+
+/** Los discos se dibujan cuando están por verse. */
+const alVer = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  alVer.unobserve(e.target);
+  pintarDisco.get(e.target)?.();
+}), { rootMargin: '300px' });
+const pintarDisco = new WeakMap<Element, () => void>();
+
+function fila(pieza: Pieza, abrir: Abrir, d: Datos) {
+  const disco = h('canvas', { 'aria-hidden': 'true' });
+  pintarDisco.set(disco, () => dibujarDisco(disco, d.notas, pieza.tono));
+  alVer.observe(disco);
+  const suya = abierta(pieza.id);
   const borrar = h('button', {
     class: 'quitar', onclick: async () => {
       if (borrar.textContent === 'Quitar') borrar.textContent = '¿Seguro?';
       else { await quitar(pieza.id); for (const v of [0, 1, 2] as const) { olvidar(claveDe(pieza.id, v)); quitarRepaso(claveDe(pieza.id, v)); } await ir('canciones'); }
     },
   }, 'Quitar');
-  return h('div', { class: 'cancion' },
-    h('button', { class: 'abrir', onclick: () => hojaCancion(pieza, abrir) }, portada,
-      h('span', { class: 'ficha' }, h('b', {}, pieza.nombre), h('small', {}, d.tocable < 0.85 ? 'Parece escrita para varios instrumentos' : pieza.autor),
-        h('span', { class: 'logro', 'aria-label': `${n} de 3 estrellas` }, h('b', {}, '★'.repeat(n)), '★'.repeat(3 - n)), desafioHecho(pieza.id) && h('small', { class: 'desafio' }, 'Desafío superado'))),
-    h('span', { class: 'nivel' }, `Nivel ${Math.round(d.nivel)}`),
-    borrable && borrar);
+  return h('div', { class: suya ? 'cancion fila-cancion' : 'cancion fila-cancion cerrada' },
+    h('button', { class: 'abrir', onclick: () => (suya ? hojaCancion(pieza, abrir) : hojaCerrada(pieza)) },
+      h('span', { class: 'disco' }, disco, !suya && candado()),
+      h('span', { class: 'quien-es' }, h('b', {}, pieza.nombre), h('small', {}, d.tocable < 0.85 ? 'Parece escrita para varios instrumentos' : pieza.autor),
+        desafioHecho(pieza.id) && h('small', { class: 'desafio' }, 'Desafío superado')),
+      h('span', { class: 'como-va' }, suya ? logro(estrellasCancion(pieza.id)) : h('span', { class: 'falta' }, `★ ${costoDe(pieza.id)}`), h('small', { class: 'nivel' }, `Nivel ${Math.round(d.nivel)}`))),
+    pieza.propia && borrar);
 }
 
 const tresEstrellas = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -879,15 +900,6 @@ function candado() {
   const e = h('span', { class: 'candado' });
   e.innerHTML = CANDADO;
   return e;
-}
-
-function tarjetaCerrada(pieza: Pieza, d: Datos) {
-  const portada = h('canvas');
-  dibujarPortada(portada, d.notas, pieza.tono);
-  return h('div', { class: 'cancion cerrada' },
-    h('button', { class: 'abrir', onclick: () => hojaCerrada(pieza) }, portada, candado(),
-      h('span', { class: 'ficha' }, h('b', {}, pieza.nombre), h('small', {}, pieza.autor), h('span', { class: 'falta' }, `★ ${costoDe(pieza.id)}`))),
-    h('span', { class: 'nivel' }, `Nivel ${Math.round(d.nivel)}`));
 }
 
 /** Lo que ayuda a ganar estrellas ahora: la lección que sigue o una canción abierta sin terminar. */
@@ -1062,13 +1074,16 @@ function abrirPropia(c: Importada) {
   return m;
 }
 
+/** Qué nivel mira en la lista; -1: el de lo que está tocando. */
+let nivelVisto = -1;
+
 async function canciones(error = '') {
   const mias = (await importadas().catch(() => [])).map((c, i) => ({
     p: { id: c.id, nombre: c.nombre, autor: 'En este dispositivo', tono: (i * 67 + 200) % 360, propia: true },
     abrir: () => abrirPropia(c),
   }));
   const propias = (await Promise.all(mias.map(async x => ({ ...x, d: await analizar(x.p.id, x.abrir) }))))
-    .sort((a, b) => a.d.nivel - b.d.nivel).map(x => tarjeta(x.p, x.abrir, x.d, true));
+    .sort((a, b) => a.d.nivel - b.d.nivel).map(x => fila(x.p, x.abrir, x.d));
   const piezas = (await Promise.all(CATALOGO.map(async p => ({ p, d: await analizar(p.id, () => abrirIncluida(p.id)) }))))
     .sort((a, b) => a.d.nivel - b.d.nivel);
   const archivo = h('input', { type: 'file', id: 'archivo', accept: '.mid,.midi,audio/midi', multiple: true, hidden: true });
@@ -1083,14 +1098,42 @@ async function canciones(error = '') {
     }
     ponerSeccion(await canciones(malos.length ? `No se pudo abrir ${malos.join('; ')}` : ''));
   };
-  const grupo = (titulo: string, cartas: Node[]) => h('section', { class: 'seccion-canciones' }, h('h2', {}, titulo), h('div', { class: 'lista' }, ...cartas));
+  const grupo = (titulo: string, cartas: Node[]) => h('section', { class: 'seccion-canciones' }, h('h2', {}, titulo), h('div', { class: 'filas' }, ...cartas));
+
+  // Lo último que tocó y no termina; si falta, lo más fácil sin empezar.
+  const pendiente = (id: string) => abierta(id) && estrellasCancion(id) < 3;
+  const recientes = [...leer<Apunte[]>('diario', [])].reverse().filter(a => a.tipo === 'cancion').map(a => partes(a.id)[0]);
+  const sigue = [...new Set([...recientes, ...piezas.map(x => x.p.id)])].filter(pendiente).slice(0, 4).flatMap(id => piezas.filter(x => x.p.id === id));
+
+  const grupos = NIVELES.map(([titulo, hasta], i) => ({ titulo, suyas: piezas.filter(x => x.d.nivel < hasta && x.d.nivel >= (NIVELES[i - 1]?.[1] ?? 0)) }));
+  if (nivelVisto < 0) nivelVisto = Math.max(0, grupos.findIndex(g => g.suyas.some(x => x.p.id === sigue[0]?.p.id)));
+  const lugar = h('div');
+  const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const filaDe = (x: typeof piezas[number]) => fila(x.p, () => abrirIncluida(x.p.id), x.d);
+  const busca = h('input', { type: 'search', class: 'buscar', placeholder: `Buscar en ${CATALOGO.length} canciones`, 'aria-label': 'Buscar canción', oninput: () => pintar() });
+  const niveles = opciones('Nivel', grupos.map((g, i) => ({ valor: i, texto: g.titulo, detalle: `${g.suyas.filter(x => abierta(x.p.id)).length} de ${g.suyas.length}` })), nivelVisto, i => { nivelVisto = i; pintar(); }, 'segmentos niveles');
+  function pintar() {
+    const q = sinTildes(busca.value.trim());
+    niveles.hidden = !!q;
+    if (q) {
+      const hay = piezas.filter(x => sinTildes(`${x.p.nombre} ${x.p.autor}`).includes(q));
+      return lugar.replaceChildren(hay.length ? h('div', { class: 'filas' }, ...hay.map(filaDe)) : h('p', { class: 'texto' }, 'No está. Si tienes el MIDI, puedes agregarlo arriba.'));
+    }
+    const { suyas } = grupos[nivelVisto];
+    const [abiertas, cerradas] = [suyas.filter(x => abierta(x.p.id)), suyas.filter(x => !abierta(x.p.id))];
+    const resto = cerradas.slice(3);
+    const caja = h('div', { class: 'filas' }, ...[...abiertas, ...(resto.length > 1 ? cerradas.slice(0, 3) : cerradas)].map(filaDe));
+    const mas = resto.length > 1 && h('button', { class: 'ver-cerradas', onclick: () => { caja.append(...resto.map(filaDe)); (mas as HTMLElement).remove(); } }, candado(), `Ver ${resto.length} más por abrir`);
+    lugar.replaceChildren(caja, ...(mas ? [mas] : []));
+  }
+  pintar();
   return [
     h('div', { class: 'cabecera' }, h('h1', {}, 'Canciones'), h('div', { class: 'fichas' }, fichaEstrellas(), estadoMidi(), h('label', { class: 'boton' }, 'Agregar MIDI', archivo))),
     bandaProxima(),
     ...(error ? [h('p', { class: 'error', role: 'alert' }, error)] : []),
     ...(propias.length ? [grupo('Tu música', propias)] : []),
-    ...NIVELES.map(([t, hasta], i) => grupo(t, piezas.filter(x => x.d.nivel < hasta && x.d.nivel >= (NIVELES[i - 1]?.[1] ?? 0))
-      .map(x => tarjeta(x.p, () => abrirIncluida(x.p.id), x.d)))),
+    ...(sigue.length ? [h('section', { class: 'seccion-canciones' }, h('h2', {}, recientes.length ? 'Sigue tocando' : 'Para empezar'), h('div', { class: 'destacadas' }, ...sigue.map(x => tarjeta(x.p, x.d))))] : []),
+    h('section', { class: 'seccion-canciones' }, h('div', { class: 'estanteria' }, h('h2', {}, 'Todas'), busca), niveles, lugar),
     h('p', { class: 'nota' }, 'Clásicos de Mutopia Project, en dominio público. «Light Thought» y «Danse Morialta» (abreviada), de Kevin MacLeod (', enlace('https://incompetech.com', 'incompetech.com'), '), con licencia ', enlace('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), '. Los demás son melodías populares y clásicas libres, con arreglos propios. Sonido: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).'),
   ];
 }

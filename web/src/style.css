@@ -408,4 +408,22 @@ footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--linea)
 .compra .oir { margin: 4px auto 10px; } .titulos { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); max-height: 46dvh; overflow-y: auto; margin-top: 14px; }
 #conteo { position: absolute; inset: 8px 0 auto; text-align: center; line-height: 1; font-size: min(7rem, 20vh); font-weight: 800; color: var(--accion); opacity: .85; pointer-events: none; }
 .tarjetas.versiones { grid-auto-flow: column; margin-top: 14px; }
-.ficha .desafio { color: #a52e10; font-weight: 700; }
+.destacadas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.estanteria { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; } .estanteria h2 { margin: 0; }
+.buscar { font: inherit; flex: 0 1 320px; min-width: 0; min-height: 46px; padding: 8px 18px; border-radius: 99px; border: 2px solid var(--linea, #ddd3ea); background: #fff; color: inherit; }
+.niveles { margin-bottom: 16px; } .niveles small { display: block; font-weight: 500; font-size: .8rem; color: var(--suave); }
+.filas { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 4px 18px; }
+.fila-cancion { container-type: normal; align-items: center; min-width: 0; }
+.fila-cancion .abrir { flex: 1; min-width: 0; height: auto; min-height: 68px; display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 6px 12px 6px 6px; border: 0; border-radius: 16px; background: none; box-shadow: none; text-align: left; white-space: normal; }
+@media (hover: hover) { .fila-cancion .abrir:hover { background: #fff; } }
+.disco { position: relative; width: 54px; height: 54px; } .disco canvas { width: 54px; height: 54px; aspect-ratio: 1; border-radius: 50%; display: block; }
+.quien-es { display: grid; min-width: 0; line-height: 1.25; } .quien-es b { font-weight: 700; } .quien-es small { color: var(--suave); font-weight: 450; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .quien-es .desafio { color: #a52e10; font-weight: 700; }
+.como-va { display: grid; justify-items: end; gap: 3px; } .como-va .logro, .como-va .falta { margin: 0; } .como-va .nivel { position: static; background: none; padding: 0; color: var(--suave); font-weight: 500; font-size: .82rem; }
+.fila-cancion.cerrada canvas { opacity: .38; } .fila-cancion.cerrada .candado { inset: 0; top: 0; left: 0; margin: auto; width: 28px; height: 28px; padding: 7px; }
+.ver-cerradas { display: flex; align-items: center; gap: 10px; margin: 14px auto 0; } .ver-cerradas .candado { width: 18px; height: 18px; }
+@media (max-width: 700px) {
+  .destacadas { display: flex; overflow-x: auto; scroll-snap-type: x proximity; margin-inline: -14px; padding: 2px 14px 8px; scrollbar-width: none; } .destacadas .cancion { flex: 0 0 62%; scroll-snap-align: center; }
+  .filas { grid-template-columns: minmax(0, 1fr); } .buscar { flex: 1 1 200px; }
+  .niveles button { padding-inline: 6px; font-size: .84rem; }
+}
+.fila-cancion .quitar { position: static; flex: none; }

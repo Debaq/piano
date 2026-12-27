@@ -8,16 +8,25 @@ const SEGUNDOS_VISIBLES = 4;
 const calma = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Portada: la canción entera como un disco. El giro es el tiempo y lo lejos del centro, la altura de la nota. */
-export function dibujarPortada(lienzo: HTMLCanvasElement, notas: Float64Array, tono: number) {
+/** El disco de la portada solo, para las listas. */
+export function dibujarDisco(lienzo: HTMLCanvasElement, notas: Float64Array, tono: number) {
+  dibujarPortada(lienzo, notas, tono, 144);
+}
+
+export function dibujarPortada(lienzo: HTMLCanvasElement, notas: Float64Array, tono: number, disco = 0) {
   const [w, h] = [480, 280];
-  lienzo.width = w;
-  lienzo.height = h;
+  lienzo.width = disco || w;
+  lienzo.height = disco || h;
   const c = lienzo.getContext('2d')!;
+  if (disco) {
+    c.scale(disco / 424, disco / 424);
+    c.translate(212 - w * 0.66, 212 - h * 0.56);
+  }
   const fondo = c.createLinearGradient(0, 0, w, h);
   fondo.addColorStop(0, `oklch(0.47 0.15 ${tono})`);
   fondo.addColorStop(1, `oklch(0.58 0.17 ${tono + 25})`);
   c.fillStyle = fondo;
-  c.fillRect(0, 0, w, h);
+  c.fillRect(-w, -h, w * 3, h * 3);
   const [x, y, centro, borde] = [w * 0.66, h * 0.56, 40, 200];
   c.fillStyle = `oklch(0.38 0.12 ${tono} / .55)`;
   c.beginPath();

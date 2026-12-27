@@ -46,20 +46,20 @@ const casos = {
   async mano() {
     const [p] = await pagina('mano', 1024, 640); await conectar(p);
     await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); await pausa(500); await foto(p, 'canciones'); ok(!(await p.isVisible('#corregir')), 'corregir solo en tu música'); { await p.setViewportSize({ width: 1024, height: 2700 }); await pausa(200); await foto(p, 'catalogo'); await p.setViewportSize({ width: 1024, height: 640 }); }
-    ok(await p.locator('.cancion').count() === 100, '100 canciones');
+    { const de = await p.$$eval('.niveles small', x => x.reduce((n, e) => n + Number(e.textContent.split(' de ')[1]), 0)); ok(de === TODAS.length, `${de} canciones`); await p.fill('.buscar', 'alegria'); ok(await p.locator('.fila-cancion').count() === 1, 'el buscador no pide tildes'); await p.fill('.buscar', ''); }
     await p.click('.abrir:has-text("versión fácil")'); await p.waitForSelector('dialog[open]'); await pausa(300); await foto(p, 'cancion');
     await foto(p, 'ruta'); await p.click('dialog button:has-text("Libre")'); await p.click('dialog .der'); await p.click('dialog .principal:visible');
     ok((await p.textContent('#subtitulo')).includes('tú la derecha, la app la izquierda'), await p.textContent('#subtitulo'));
     await pausa(2300); await secuencia(p, [76, 74, 72]); await foto(p, 'mano'); ok(await bien(p) === 3, 'una mano: ' + await p.textContent('#cuenta'));
     await p.click('#volver'); await p.waitForSelector('dialog[open]'); await p.keyboard.press('Escape');
-    await p.click('.abrir:has-text("Canon en Re")'); await p.click('dialog button:has-text("Libre")'); await p.click('dialog button:has-text("Escuchar")'); await p.selectOption('dialog select >> nth=0', '9'); await p.click('dialog .principal:visible');
+    await p.fill('.buscar', 'canon en re'); await p.click('.abrir:has-text("Canon en Re")'); await p.click('dialog button:has-text("Libre")'); await p.click('dialog button:has-text("Escuchar")'); await p.selectOption('dialog select >> nth=0', '9'); await p.click('dialog .principal:visible');
     await pausa(4500); await foto(p, 'canon'); await p.click('text=Cascada'); await pausa(300); await foto(p, 'cascada');
   },
   async piano() {
     const [p, ctx] = await pagina('piano'); await conectar(p); await p.click('#menu [data-s=ajustes]');
     await p.click('text=Detectar teclas'); await nota(p, 48); await nota(p, 84); await pausa(300);
     ok((await p.textContent('#rango')).startsWith('37 teclas'), 'detecta: ' + await p.textContent('#rango')); await foto(p, 'piano');
-    await p.click('#menu [data-s=canciones]'); await p.click('.abrir:has-text("Para Elisa")'); await p.waitForSelector('dialog[open]');
+    await p.click('#menu [data-s=canciones]'); await p.fill('.buscar', 'Elisa'); await p.click('.abrir:has-text("Para Elisa")'); await p.waitForSelector('dialog[open]');
     ok(/no caben en tu piano/.test(await p.textContent('dialog')), 'avisa notas fuera'); await p.click('dialog button:has-text("Cancelar"):visible');
     const pista = Buffer.from([0,0x90,60,80,0x83,0x60,0x80,60,0,0,0x90,40,80,0x83,0x60,0x80,40,0,0,0xFF,0x2F,0]); const len = Buffer.alloc(4); len.writeUInt32BE(pista.length);
     const mid = Buffer.concat([Buffer.from('MThd\0\0\0\x06\0\0\0\x01\x01\xE0MTrk', 'latin1'), len, pista]);
@@ -146,8 +146,8 @@ casos.niveles = async () => {
 };
 casos.premios = async () => {
   const [p] = await pagina('premios', 1180, 800, { 'leccion:do-central': 100 }); await conectar(p); await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); await pausa(400); await foto(p, 'cerradas');
-  const cerradas = () => p.locator('.cerrada').count(); const n = await cerradas(); ok(n > 89 && n < 97, `parte con ${100 - n} abiertas`);
-  await p.click('.abrir:has-text("Para Elisa")'); await pausa(300); ok(/Te faltan/.test(await p.textContent('dialog')), 'cerrada: ' + await p.textContent('dialog .texto')); await foto(p, 'cerrada');
+  const cerradas = () => p.$$eval('.niveles small', x => x.reduce((n, e) => { const [a, b] = e.textContent.split(' de ').map(Number); return n + b - a; }, 0)); const n = await cerradas(); ok(TODAS.length - n > 3 && TODAS.length - n < 11, `parte con ${TODAS.length - n} abiertas`);
+  await p.fill('.buscar', 'Elisa'); await p.click('.abrir:has-text("Para Elisa")'); await pausa(300); ok(/Te faltan/.test(await p.textContent('dialog')), 'cerrada: ' + await p.textContent('dialog .texto')); await foto(p, 'cerrada');
   await p.click('dialog button:has-text("Escucharla")'); await p.waitForSelector('#practica:not([hidden])'); await pausa(500); await p.click('#volver'); await p.waitForSelector('dialog[open]');
   ok(/Te faltan/.test(await p.textContent('dialog')), 'al volver de escuchar sigue cerrada'); await p.keyboard.press('Escape');
   await p.click('.abrir:has-text("El puente de Londres")'); await p.click('dialog button:has-text("Libre")'); await p.click('dialog .tarjetas button:has-text("Las dos")'); await p.click('dialog .principal:visible'); for (let i = 0; i < 10; i++) await p.click('#rapido');
@@ -155,7 +155,7 @@ casos.premios = async () => {
   await secuencia(p, [48,67,69,67,65, 48,64,65,67, G,62,64,65, 48,64,65,67, 48,67,69,67,65, 48,64,65,67, G,62,67, 48,64,60]);
   await p.waitForSelector('.final[open]', { timeout: 9000 }); await pausa(1450); await foto(p, 'ganado0'); await pausa(1600); await foto(p, 'ganado');
   ok(/\+1 ★/.test(await p.textContent('dialog')) && /Canción nueva/.test(await p.textContent('dialog')) && /Primera canción/.test(await p.textContent('dialog')), (await p.textContent('.premio')) + ' gana estrella, medalla y canción: ' + await p.textContent('.ganado'));
-  await p.click('dialog button:has-text("Otras canciones")'); await p.waitForFunction(k => document.querySelectorAll('.cerrada').length === k, n - 1, { timeout: 2000 }).catch(() => {}); ok(await cerradas() === n - 1, 'se abrió una más');
+  await p.click('dialog button:has-text("Otras canciones")'); await p.waitForSelector('.niveles'); ok(await cerradas() === n - 1, 'se abrió una más');
   await p.click('#menu [data-s=premios]'); await p.waitForSelector('.medallas'); await pausa(200); await foto(p, 'premios'); ok(await p.locator('.medallas .ganada').count() === 3, 'medallas ganadas: ' + await p.locator('.medallas .ganada').count());
   await p.reload(); await p.waitForSelector('.unidad'); await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); ok(await cerradas() === n - 1, 'se conserva al recargar');
   await p.click('#menu [data-s=ajustes]'); ok(!(await p.isVisible('text=Abrir todas')), 'sin atajo para abrir todas');
@@ -207,7 +207,7 @@ casos.papel = async () => { // silencios y dedos sugeridos a la vista
   const [p] = await pagina('papel', 1180, 820, { abiertas: TODAS, usuarios: [{ id: '', nombre: 'Ana', color: '#d8431f' }], ajustes: { nivel: 'algo', pianoElegido: true, avisoFuerza: false } }); await conectar(p);
   for (const [i, n] of ['Minueto en Sol', 'Para Elisa', 'Claro de luna', 'Por turnos'].entries()) {
     if (i === 3) { await p.click('#menu [data-s=aprender]'); await abrirUnidades(p); await p.click(`.paso:has-text("${n}")`); await p.click('dialog button:has-text("Escuchar")'); }
-    else { await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); await p.locator('.abrir').filter({ hasText: n }).first().click(); await p.click('dialog button:has-text("Libre")'); await p.click('dialog .tarjetas button:has-text("Escuchar")'); await p.click('dialog .principal:visible'); }
+    else { await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); await p.fill('.buscar', n); await p.locator('.fila-cancion .abrir').filter({ hasText: n }).first().click(); await p.click('dialog button:has-text("Libre")'); await p.click('dialog .tarjetas button:has-text("Escuchar")'); await p.click('dialog .principal:visible'); }
     await pausa(4200); await foto(p, 'papel' + i); await p.click('#volver'); await pausa(300); if (await p.isVisible('#hoja')) await p.keyboard.press('Escape'); await pausa(200);
   }
   ok(true, 'papel');
@@ -267,7 +267,7 @@ casos.respaldo = async () => {
 casos.nuevas = async () => { // foto del comienzo de cada una, en cuatro páginas a la vez
   const T = ['Minueto en La menor', 'Coral en Mi menor', 'Minueto en Si bemol', 'Polonesa', 'Impertinencia', 'Minueto en Do menor', 'Tambourin', 'Rondó', 'Las tiernas', 'Preludio n.º 6', 'Gavota', 'Consolación', 'Sonatina en Si', 'La muerte', 'Marcha turca', 'Sonata n.º 20', 'Sonatina op', 'Invención n.º 13', 'Invención n.º 8', 'Balada', 'Patética', 'Momento', 'Vals en Si', 'Ensueño', 'Vieja canción', 'Preludio n.º 7', 'Barcarola', 'Maple'];
   await Promise.all([0, 1, 2, 3].map(async q => { const [p] = await pagina('nuevas' + q, 1180, 700, { abiertas: TODAS, usuarios: [{ id: '', nombre: 'Ana', color: '#d8431f' }], ajustes: { nivel: 'algo', pianoElegido: true, avisoFuerza: false } });
-    for (let i = q; i < T.length; i += 4) { await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); await p.locator('.abrir').filter({ hasText: T[i] }).first().click(); await p.click('dialog button:has-text("Libre")'); await p.click('dialog .tarjetas button:has-text("Escuchar")'); await p.click('dialog .principal:visible'); await pausa(2300); await p.screenshot({ path: `${SALIDA}n-${String(i).padStart(2, '0')}.png`, clip: { x: 0, y: 0, width: 1180, height: 480 } }); await p.click('#volver'); for (let v = 0; v < 6; v++) { await pausa(120); await p.evaluate(() => document.querySelector('#hoja').close()); } } }));
+    for (let i = q; i < T.length; i += 4) { await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); await p.fill('.buscar', T[i]); await p.locator('.fila-cancion .abrir').filter({ hasText: T[i] }).first().click(); await p.click('dialog button:has-text("Libre")'); await p.click('dialog .tarjetas button:has-text("Escuchar")'); await p.click('dialog .principal:visible'); await pausa(2300); await p.screenshot({ path: `${SALIDA}n-${String(i).padStart(2, '0')}.png`, clip: { x: 0, y: 0, width: 1180, height: 480 } }); await p.click('#volver'); for (let v = 0; v < 6; v++) { await pausa(120); await p.evaluate(() => document.querySelector('#hoja').close()); } } }));
   ok(true, 'nuevas: ' + T.length + ' abren y suenan');
 };
 const pide = process.argv[2]?.split(','); if (pide) for (const k in casos) if (!pide.includes(k)) delete casos[k];

@@ -33,7 +33,7 @@ const tocar = (p, mal = 0) => p.evaluate(async mal => {
     await new Promise(r => setTimeout(r, 40));
   }
 }, mal);
-const hoja = async (p, nombre) => { await p.click(`.cancion .abrir:has(b:text-is("${nombre}"))`); await p.waitForSelector('dialog[open] .versiones'); };
+const hoja = async (p, nombre) => { await p.fill('.buscar', nombre); await p.click(`.fila-cancion .abrir:has(b:text-is("${nombre}"))`); await p.waitForSelector('dialog[open] .versiones'); };
 const nivel = async (p, v) => Number((await p.textContent(`.versiones button:has-text("${v}")`)).match(/Nivel (\d+)/)[1]);
 
 const casos = {
@@ -94,7 +94,7 @@ const casos = {
   },
   async pobre() {
     const p = await abrir('pobre', 1180, 820);
-    await p.click('.cancion.cerrada:has-text("Kalinka") .abrir'); await p.waitForSelector('dialog[open]');
+    await p.fill('.buscar', 'kalinka'); await p.click('.cancion.cerrada:has-text("Kalinka") .abrir'); await p.waitForSelector('dialog[open]');
     ok(!(await p.isVisible('dialog button:has-text("Comprar")')) && /Por|por \d+ teclas blancas: tienes 0/.test(await p.textContent('dialog')), 'sin teclas dice cuánto cuesta');
   },
 };
