@@ -2,7 +2,7 @@ import '@fontsource-variable/bricolage-grotesque';
 import './style.css';
 import iniciarWasm, { Motor } from './wasm/motor.js';
 import { trasActualizar, vigilarVersion } from './actualizar';
-import { abrirActividad, dibujarMuestra, enActividad, esperadasEnActividad, teclaEnActividad, type Actividad, type Marco as MarcoJuego } from './actividades';
+import { abrirActividad, dibujarMuestra, enActividad, esperadasEnActividad, masFacil, teclaEnActividad, type Actividad, type Marco as MarcoJuego } from './actividades';
 import { animarCamino, animarFinal, mascota } from './animar';
 import { activarAudio, ponerVolumen, sonoHace, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla, pedal as sostener } from './audio';
 import { Ayuda, ETAPAS, LECCIONES, UNIDADES, guiaDe, unidadDe, type Leccion, type Unidad, conPedal } from './camino';
@@ -605,6 +605,15 @@ async function tocarLeccion(l: Leccion, modo: number, alivio: { velocidad?: numb
       const pie = resumenPedal(r.pedal);
       if (alivio.manos) return final(titulo(l), r, 'Esa mano ya conoce el camino. Ahora las dos, muy lento.', undefined, [otra, { texto: 'Las dos', accion: () => tocarLeccion(l, RITMO, { velocidad: 0.5 }) }]);
       if (modo === ESPERA) {
+        // En la primera etapa, llegar al final ya da la primera estrella: el pulso trae las otras.
+        const estrena = unidadDe(l).etapa === 1 && !hecha(l);
+        if (estrena) {
+          apuntar('leccion', l.id, l.nombre, mejorLeccion(l.id), 50);
+          anotarLeccion(l.id, 50);
+          const siguiente = LECCIONES[LECCIONES.indexOf(l) + 1];
+          return final(titulo(l), r, `Tocaste todas las notas: primera estrella. Las otras se ganan con el pulso.${pie}`, dibujoEstrellas(50), [
+            { texto: 'Siguiente', accion: () => { cerrarPractica(); void ir('aprender'); void hojaLeccion(siguiente); } }, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }]);
+        }
         return final(titulo(l), r, r.puntaje >= 50 ? ('Ya la tienes en los dedos. Ahora con el pulso, un poco más lenta.' + pie) : 'Llegaste hasta el final. Otra vuelta sin apuro y se suelta sola.', undefined, r.puntaje >= 50 ? [otra, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }] : [{ texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }, otra]);
       }
       if (r.puntaje >= 50) { intentos.delete(l); return cerrarLeccion(l, r.puntaje, detalle(r, modo) + pie, otra.accion); }
@@ -621,15 +630,23 @@ async function tocarLeccion(l: Leccion, modo: number, alivio: { velocidad?: numb
   });
 }
 
-function abrirSinPiano(titulo: string, act: Actividad, alTerminar: (puntaje: number, texto: string) => void) {
+function abrirSinPiano(titulo: string, act: Actividad, exige: 0 | 1 | 2, alTerminar: (puntaje: number, texto: string) => void) {
   abrirActividad({
-    titulo, act,
+    titulo, act, exige,
     mic: () => microfono.encender(oyente).then(() => true, () => false),
     alSalir: () => { dejarDeOir(); void ir('aprender'); },
     alTerminar: (puntaje, texto) => { dejarDeOir(); alTerminar(puntaje, texto); void ir('aprender'); },
   });
 }
-const tocarActividad = (l: Leccion) => { anfitrion = guiaDe(l); if (l.actividad!.tipo === 'primera') return void primeraVista(titulo(l), l.actividad!.nivel, l.actividad!.tapa, (p, texto, repetir) => cerrarLeccion(l, p, texto, repetir)); abrirSinPiano(titulo(l), l.actividad!, (p, texto) => cerrarLeccion(l, p, texto, () => tocarActividad(l))); };
+function tocarActividad(l: Leccion, facil?: Actividad) {
+  anfitrion = guiaDe(l);
+  const act = facil ?? l.actividad!;
+  if (act.tipo === 'primera') return void primeraVista(titulo(l), act.nivel, act.tapa, (p, texto, repetir) => cerrarLeccion(l, p, texto, repetir));
+  const alivio = facil ? undefined : masFacil(act), etapa = unidadDe(l).etapa;
+  abrirSinPiano(titulo(l), act, facil || etapa === 1 ? 0 : etapa === 2 ? 1 : 2, (p, texto) =>
+    // Con ayuda se aprueba, pero las tres estrellas quedan para la versión completa.
+    cerrarLeccion(l, facil ? Math.min(p, 79) : p, texto, () => tocarActividad(l, facil), alivio && (() => tocarActividad(l, alivio))));
+}
 
 // ---------- Sala de lectura ----------
 
@@ -688,13 +705,13 @@ async function sinParar() {
 }
 function salaDe(nombre: string, que: Sala, act = aMedida(que)) {
   anfitrion = que === 'acorde' ? 'trebol' : 'clavelina';
-  abrirSinPiano(nombre, act, (p, texto) => finalDeSala(nombre, p, texto, () => salaDe(nombre, que)));
+  abrirSinPiano(nombre, act, 2, (p, texto) => finalDeSala(nombre, p, texto, () => salaDe(nombre, que)));
 }
 function leerDificiles() {
   const notas = lasQueCuestan();
   if (!notas.length) return;
   anfitrion = 'memo';
-  abrirSinPiano('Las que me cuestan', { tipo: 'leer', notas, cuantas: 12 }, (p, texto) => finalDeSala('Las que me cuestan', p, texto, () => (lasQueCuestan().length ? leerDificiles() : void ir('aprender'))));
+  abrirSinPiano('Las que me cuestan', { tipo: 'leer', notas, cuantas: 12 }, 2, (p, texto) => finalDeSala('Las que me cuestan', p, texto, () => (lasQueCuestan().length ? leerDificiles() : void ir('aprender'))));
 }
 function hojaMapa() {
   const lienzo = h('canvas', { class: 'mapa-notas', role: 'img', 'aria-label': `Mapa de notas: ${firmes()} firmes` });
@@ -760,7 +777,7 @@ const medirPara = (id: string, nombre: string, manos: number) => (e: number[], d
 function tocarReto(i: number, fecha: string) {
   const retos = retosDe(fecha);
   anfitrion = 'chispa';
-  abrirSinPiano(`Reto: ${retos[i].nombre.toLowerCase()}`, retos[i].act, (puntaje, texto) => {
+  abrirSinPiano(`Reto: ${retos[i].nombre.toLowerCase()}`, retos[i].act, ajustes.nivel === 'lee' ? 2 : ajustes.nivel === 'algo' ? 1 : 0, (puntaje, texto) => {
     anotarReto(i, puntaje, fecha);
     final(`Reto: ${retos[i].nombre.toLowerCase()}`, { puntaje }, puntaje < 50 ? `${texto} Con 50 % queda listo.` : texto, undefined,
       trasReto(i, fecha, () => tocarReto(i, fecha)));
@@ -770,7 +787,7 @@ function tocarReto(i: number, fecha: string) {
 const dejarDeOir = () => { if (ajustes.entrada !== 'microfono') microfono.apagar(); };
 
 /** Anota el puntaje y ofrece lo que sigue. */
-function cerrarLeccion(l: Leccion, puntaje: number, texto: string, repetir: () => unknown) {
+function cerrarLeccion(l: Leccion, puntaje: number, texto: string, repetir: () => unknown, facil?: () => unknown) {
   const u = unidadDe(l);
   const faltaba = !u.lecciones.every(hecha);
   apuntar('leccion', l.id, l.nombre, mejorLeccion(l.id), puntaje);
@@ -785,7 +802,7 @@ function cerrarLeccion(l: Leccion, puntaje: number, texto: string, repetir: () =
   const volver = () => { cerrarPractica(); void ir('aprender'); };
   const fin = { texto: 'Volver al camino', accion: volver };
   final(titulo(l), { puntaje }, texto, dibujoEstrellas(puntaje),
-    puntaje >= 50 ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { volver(); void hojaLeccion(siguiente); } } : fin] : [fin, otra]);
+    puntaje >= 50 ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { volver(); void hojaLeccion(siguiente); } } : fin] : [{ texto: 'Dejarla para después', accion: () => { dejarParaDespues(l); volver(); } }, ...(facil ? [otra, { texto: 'Más fácil', accion: facil }] : [otra])]);
 }
 
 const detalle = (r: Resultado, modo: number) => (modo === RITMO

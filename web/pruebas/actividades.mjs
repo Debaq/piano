@@ -90,11 +90,21 @@ const casos = {
     await p.waitForFunction(() => /^Un poco más agudo/.test(document.querySelector('#act-aviso').textContent)); await foto(p, 'voz-pista'); ok(true, 'voz: dice hacia dónde ir');
     await p.waitForFunction(() => document.querySelector('#act-aviso').textContent === 'Canta Re', null, { timeout: 25000 }); ok(true, 'voz: tras las pistas deja seguir');
   },
+  async apurado() { // parejo pero 8 % más rápido cuando calla el metrónomo: no pierde todo lo que sigue
+    const p = await abrir('apurado', 844, 390, 'Las dos manos', 'Lleva el pulso'); await p.click('text=Con el dedo');
+    await p.evaluate(() => marcar([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(x => x > 4 ? 4 + (x - 4) * .92 : x), 76, () => document.querySelector('.act-pad').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 'Ahora'));
+    await p.waitForFunction(() => /apurando/.test(document.querySelector('#act-aviso').textContent)); ok(true, 'dice que se apuró'); await final(p, 'apurado pero parejo', 90);
+  },
+  async facil() { // sin tocar nada: ofrece dejarla o algo más fácil
+    const p = await abrir('facil', 390, 760, '', 'Aplaude el pulso'); await p.click('text=Con el dedo'); await p.waitForSelector('.final[open]', { timeout: 20000 }); await pausa(900); await foto(p, 'facil'); const b = await p.locator('.final .acciones button').allTextContents(); ok(b.join() === 'Dejarla para después,Otra vez,Más fácil', 'alivio: ' + b.join(', '));
+    await p.click('.final button:has-text("Más fácil")'); await p.click('text=Con el dedo'); await p.evaluate(() => marcar([0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 14], 61, () => document.querySelector('.act-pad').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 'Ahora'));
+    await p.waitForSelector('.final[open]', { timeout: 14000 }); await pausa(900); const t = parseInt(await p.textContent('.puntaje')); ok(t === 79, 'más lento sale, con tope de dos estrellas: ' + t); ok((await p.textContent('.final')).includes('Siguiente'), 'y se puede seguir');
+  },
   async leer() {
     const p = await abrir('leer', 844, 390, 'Tu mano izquierda', 'Lee la clave de Fa'); await foto(p, 'leer');
     // prueba botones hasta acertar: la primera vez solo acierta por suerte
     for (let n = 0; n < 10; n++) { for (const b of ['Do', 'Re', 'Mi', 'Fa', 'Sol']) { await p.locator('.act-notas button', { hasText: b }).click(); await pausa(40); if (await p.locator(`.act-notas .bien:has-text("${b}")`).count() && !(await p.textContent('#act-aviso')).startsWith('Es ')) break; } await pausa(1250); if (n === 3) await foto(p, 'leer2'); }
-    await final(p, 'leer adivinando', 0, 60);
+    await final(p, 'leer adivinando', 0, 80);
   },
   async dedos() {
     const p = await abrir('dedos', 1180, 820, '', 'Despierta los dedos'); await foto(p, 'dedos-inicio');
@@ -149,7 +159,7 @@ casos.dictadoMal = async () => {
     await tocarPantalla(p, s[0]); const mala = [60, 62, 64, 65, 67].find(t => t !== s[1] && t !== s[0]); await tocarPantalla(p, mala); const a = await p.textContent('#act-aviso'); ok(a.startsWith(mala > s[1] ? 'Más abajo' : 'Más arriba'), 'dictado: pista ' + a); await foto(p, 'dictado-pista');
     const n = await p.evaluate(() => sonadas.length); await p.waitForFunction(() => !document.querySelector('#act-cuerpo .acciones button').disabled); ok(JSON.stringify(await p.evaluate(n => sonadas.slice(n), n)) === JSON.stringify([s[0], s[1]]), 'dictado: repite el intervalo');
     await tocarPantalla(p, mala); ok((await p.textContent('#act-aviso')).startsWith('Es '), 'dictado: a la segunda la muestra'); await foto(p, 'dictado-muestra'); await tocarPantalla(p, s[1]); await tocarPantalla(p, s[2]); return true;
-  }); await final(p, 'dictado con un error', 83, 83);
+  }); await final(p, 'dictado con un error', 92, 92);
 };
 // el micrófono oye a la vez la app y un piano de verdad
 casos.dictadoMic = async () => {

@@ -35,6 +35,8 @@ interface Pedido {
   titulo: string;
   /** Una actividad, o un juego que se arma solo. */
   act?: Actividad; jugar?(m: Marco): void;
+  /** Cuánta precisión se pide en el ritmo: 0 al comienzo, 2 al final. */
+  exige?: 0 | 1 | 2;
   /** Enciende el micrófono; false si no se pudo. */
   mic(): Promise<boolean>;
   alSalir(): void;
@@ -180,10 +182,13 @@ export function dibujarMuestra(lienzo: HTMLCanvasElement, a: Actividad) {
 
 // ---------- Puntaje de un ritmo ----------
 
-/** Compara golpes y notas (en segundos). El atraso del aparato es parejo, así que se busca y se descuenta. */
-export function calificar(golpes: number[], notas: number[], margen: number, atraso: [number, number]) {
-  let mejor = { valor: -Infinity, dadas: notas.map(() => false), sobran: golpes.length };
-  for (let d = atraso[0]; d <= atraso[1] + 1e-6; d += 0.01) {
+/** Compara golpes y notas (en segundos). El atraso del aparato es parejo, así que se busca y se descuenta.
+ *  `solo`: desde cuándo se sigue sin metrónomo y cuánto puede correrse el pulso ahí. Quien va parejo pero un poco más rápido no pierde todas las que siguen. */
+export function calificar(golpes: number[], ideales: number[], margen: number, atraso: [number, number], solo = { desde: 0, corre: 0 }) {
+  let mejor = { valor: -Infinity, dadas: ideales.map(() => false), sobran: golpes.length, paso: 1 };
+  const pasos = Math.round(solo.corre / 0.02);
+  for (let c = -pasos; c <= pasos; c++) for (let d = atraso[0]; d <= atraso[1] + 1e-6; d += 0.01) {
+    const paso = 1 + c * 0.02, notas = ideales.map(n => (n > solo.desde ? solo.desde + (n - solo.desde) * paso : n));
     const libres = new Set(golpes);
     let desvio = 0;
     const dadas = notas.map(n => {
@@ -193,11 +198,21 @@ export function calificar(golpes: number[], notas: number[], margen: number, atr
       libres.delete(cual);
       return (desvio += Math.abs(cual - n - d)) >= 0;
     });
-    const valor = dadas.filter(Boolean).length - 0.5 * libres.size - desvio * 0.01;
-    if (valor > mejor.valor) mejor = { valor, dadas, sobran: libres.size };
+    const valor = dadas.filter(Boolean).length - 0.5 * libres.size - desvio * 0.01 - Math.abs(c) * 0.001;
+    if (valor > mejor.valor) mejor = { valor, dadas, sobran: libres.size, paso };
   }
   const bien = mejor.dadas.filter(Boolean).length;
-  return { ...mejor, bien, puntaje: Math.round(Math.max(0, (100 * (bien - 0.5 * mejor.sobran)) / notas.length)) };
+  return { ...mejor, bien, puntaje: Math.round(Math.max(0, (100 * (bien - 0.5 * mejor.sobran)) / ideales.length)) };
+}
+
+/** La misma actividad, más llevadera, para quien no llegó. `undefined` si no tiene una. */
+export function masFacil(a: Actividad): Actividad | undefined {
+  if (a.tipo === 'palmas') return { ...a, bpm: Math.round(a.bpm * 0.8) };
+  if (a.tipo === 'tempo') return { ...a, tempos: a.tempos.slice(0, 1) };
+  if (a.tipo === 'voz') return { ...a, ayuda: true, exige: 0 };
+  if (a.tipo === 'leer') return { ...a, notas: a.notas.slice(0, Math.max(3, Math.ceil(a.notas.length / 2))) };
+  if (a.tipo === 'dictado') return { ...a, largo: 2, salto: Math.min(a.salto, 2) };
+  if (a.tipo === 'dedos') return { ...a, series: a.series.slice(0, 1) };
 }
 
 // ---------- Pantalla ----------
@@ -247,8 +262,8 @@ export function abrirActividad(p: Pedido) {
   };
   const a = p.act;
   if (!a) return p.jugar?.(m);
-  if (a.tipo === 'palmas') ritmo(m, [{ fs: leerRitmo(a.ritmo), compas: a.compas, bpm: a.bpm, mudo: Infinity, nombre: '' }], false);
-  else if (a.tipo === 'tempo') ritmo(m, a.tempos.map(([n, bpm]) => ({ fs: leerRitmo('nnnnnnnnnnnn'), compas: 4, bpm, mudo: 4, nombre: `${n}, ${bpm} pulsos por minuto` })), true);
+  if (a.tipo === 'palmas') ritmo(m, [{ fs: leerRitmo(a.ritmo), compas: a.compas, bpm: a.bpm, mudo: Infinity, nombre: '' }], false, p.exige ?? 2);
+  else if (a.tipo === 'tempo') ritmo(m, a.tempos.map(([n, bpm]) => ({ fs: leerRitmo('nnnnnnnnnnnn'), compas: 4, bpm, mudo: 4, nombre: `${n}, ${bpm} pulsos por minuto` })), true, p.exige ?? 2);
   else if (a.tipo === 'voz') void cantar(m, a.notas, a.ayuda, a.exige ?? 0);
   else if (a.tipo === 'leer') leer(m, a.notas, a.cuantas);
   else if (a.tipo === 'distancia') distancia(m, a);
@@ -280,7 +295,10 @@ export const lienzoDe = (etiqueta: string) => h('canvas', { class: 'act-lienzo',
 interface Ronda { fs: Figura[]; compas: number; bpm: number; mudo: number; nombre: string }
 type Modo = 'demo' | 'dedo' | 'palmas' | 'mover';
 
-function ritmo(m: Marco, rondas: Ronda[], conMovimiento: boolean) {
+/** Segundos de diferencia que se aceptan, y cuánto puede correrse el pulso sin metrónomo. */
+const RITMO_PIDE = [{ margen: 0.2, corre: 0.12 }, { margen: 0.17, corre: 0.08 }, { margen: 0.14, corre: 0.04 }];
+
+function ritmo(m: Marco, rondas: Ronda[], conMovimiento: boolean, exige: 0 | 1 | 2) {
   const lienzo = lienzoDe('Ritmo por tocar');
   const pad = h('button', { class: 'act-pad' }, 'Toca aquí');
   const botones = h('div', { class: 'acciones' });
@@ -344,12 +362,13 @@ function ritmo(m: Marco, rondas: Ronda[], conMovimiento: boolean) {
     if (modo === 'demo') { colores = []; return alInicio(); }
     const suenan = actual().fs.map((f, i) => [f, i] as const).filter(([f]) => f.signo !== 's');
     const menor = Math.min(...suenan.map(([f]) => DURA[f.signo])) * pulso;
-    const r = calificar(golpes, suenan.map(([f]) => f.t * pulso), Math.min(0.14, menor * 0.45), modo === 'dedo' ? [-0.06, 0.12] : [-0.04, 0.34]);
+    const r = calificar(golpes, suenan.map(([f]) => f.t * pulso), Math.min(RITMO_PIDE[exige].margen, menor * 0.45), modo === 'dedo' ? [-0.06, 0.12] : [-0.04, 0.34],
+      conMovimiento ? { desde: actual().mudo * pulso, corre: RITMO_PIDE[exige].corre } : undefined);
     colores = [];
     suenan.forEach(([, i], k) => { colores[i] = r.dadas[k] ? BIEN : MAL; });
     puntos.push(r.puntaje);
     pad.hidden = true;
-    m.aviso(`${r.bien} de ${suenan.length} en su lugar${r.sobran ? `, ${r.sobran} de más` : ''}.`);
+    m.aviso(`${r.bien} de ${suenan.length} en su lugar${r.sobran ? `, ${r.sobran} de más` : ''}.${r.paso < 0.95 ? ' Te fuiste apurando.' : r.paso > 1.05 ? ' Te fuiste quedando atrás.' : ''}`);
     await espera(1700);
     if (!m.viva()) return;
     if (ronda + 1 < rondas.length) {
@@ -498,7 +517,7 @@ async function cantar(m: Marco, notas: number[], ayuda: boolean, exige: 0 | 1 | 
 function leer(m: Marco, notas: number[], cuantas: number) {
   const lienzo = lienzoDe('Nota por leer');
   const grados = [...new Set(notas.map(t => t % 12))].sort((a, b) => a - b);
-  let [n, bien, errores, tono, libre] = [0, 0, 0, 0, true];
+  let [n, bien, casi, errores, tono, libre] = [0, 0, 0, 0, 0, true];
   const pinta = (color = TINTA, texto?: string) => { if (lienzo.clientWidth) dibujarNotas(ajustarLienzo(lienzo), lienzo.clientWidth, lienzo.clientHeight, [{ tono, color, texto }]); };
   const otra = () => {
     const antes = tono;
@@ -520,7 +539,8 @@ function leer(m: Marco, notas: number[], cuantas: number) {
       return;
     }
     libre = false;
-    if (!errores) bien++;
+    // Corregirse con la pista también es saber: vale la mitad.
+    if (!errores) bien++; else if (errores === 1) casi++;
     anotarNota(tono, !errores);
     b?.classList.add('bien');
     sonar(tono, 0.6);
@@ -528,7 +548,7 @@ function leer(m: Marco, notas: number[], cuantas: number) {
     await espera(errores ? 1100 : 600);
     if (!m.viva()) return;
     if (++n < cuantas) return otra();
-    m.fin(Math.round((100 * bien) / cuantas), `${bien} de ${cuantas} a la primera.${bien < cuantas * 0.8 ? ' No cuentes cada línea: ubica una nota que ya sepas y mira cuánto sube o baja.' : ''}`);
+    m.fin(Math.round((100 * (bien + casi / 2)) / cuantas), `${bien} de ${cuantas} a la primera${casi ? ` y ${casi} a la segunda` : ''}.${bien < cuantas * 0.8 ? ' No cuentes cada línea: ubica una nota que ya sepas y mira cuánto sube o baja.' : ''}`);
   };
   const botones = grados.map(g => h('button', { onclick: () => responder(g) }, nombre(g)));
   alTocar = t => void responder(t % 12);
@@ -559,7 +579,7 @@ async function dictado(m: Marco, a: Extract<Actividad, { tipo: 'dictado' }>) {
   const lo = Math.floor(Math.min(...a.teclas) / 12) * 12;
   const rango = [lo, Math.max(lo + 11, ...a.teclas)] as const;
   /** `k`: nota que toca; `suena`: la que toca la app en este momento. */
-  let [n, bien, k, errores, fallos, libre, suena, ultimaBien] = [0, 0, 0, 0, 0, false, -1, 0];
+  let [n, bien, puntos, k, errores, fallos, libre, suena, ultimaBien] = [0, 0, 0, 0, 0, 0, false, -1, 0];
   let notas = inventar(a);
   const marcas = new Map<number, Marca>();
 
@@ -625,6 +645,8 @@ async function dictado(m: Marco, a: Extract<Actividad, { tipo: 'dictado' }>) {
     }
     marcas.set(debe, { color: BIEN });
     ultimaBien = performance.now();
+    // Cada nota cuenta por separado, y a la segunda vale la mitad. La primera es regalada.
+    if (k) puntos += fallos ? (fallos === 1 ? 0.5 : 0) : 1;
     fallos = 0;
     k++;
     if (k < notas.length) { turno(); return pinta(); }
@@ -636,7 +658,7 @@ async function dictado(m: Marco, a: Extract<Actividad, { tipo: 'dictado' }>) {
     await espera(1300);
     if (!m.viva()) return;
     if (++n >= a.cuantas) {
-      return m.fin(Math.round((100 * bien) / a.cuantas), `${bien} de ${a.cuantas} a la primera.${bien < a.cuantas * 0.8 ? ' Cántala en voz baja antes de buscarla: el oído guía a la mano.' : ''}`);
+      return m.fin(Math.round((100 * puntos) / (a.cuantas * (a.largo - 1))), `${bien} de ${a.cuantas} a la primera.${bien < a.cuantas * 0.8 ? ' Cántala en voz baja antes de buscarla: el oído guía a la mano.' : ''}`);
     }
     const antes = notas.join();
     for (let v = 0; v < 9 && notas.join() === antes; v++) notas = inventar(a);
