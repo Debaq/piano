@@ -1,5 +1,5 @@
 // Bienvenida, práctica, piano, micrófono, personas y respaldo.
-import { CHROMIUM, SALIDA, SITIO, SRC, camino } from './base.mjs';
+import { CHROMIUM, SALIDA, SITIO, SRC, camino, enPantalla } from './base.mjs';
 import { chromium } from 'playwright-core';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 const TOTAL = (await camino()).LECCIONES.length;
@@ -14,7 +14,7 @@ const fake = () => {
 };
 async function pagina(n, w = 1280, h = 800, previo = { abiertas: TODAS }) {
   const ctx = await nav.newContext({ viewport: { width: w, height: h }, hasTouch: true });
-  const p = await ctx.newPage(); p.setDefaultTimeout(9000);
+  const p = await ctx.newPage(); p.setDefaultTimeout(9000); await enPantalla(p);
   p.on('pageerror', e => ok(false, `${n}: ${e}`));
   p.on('console', m => m.type() === 'error' && ok(false, `${n}: ${m.text()}`));
   await p.addInitScript(() => new MutationObserver(() => { const d = document.querySelector('dialog.escena[open]'); if (d) [...d.querySelectorAll('.acciones button')].at(d.textContent.includes('Saltar') ? 0 : -1).click(); }).observe(document, { subtree: true, childList: true, attributes: true }));

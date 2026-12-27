@@ -42,13 +42,17 @@ let crudo: ((audio: Float32Array) => void) | undefined;
 export const oirCrudo = (f?: typeof crudo) => { crudo = f; };
 let prueba: { tono: number; lista(): void; otra(): void } | undefined;
 
-export const activo = () => !!pista;
+/** Encendido y de verdad entregando sonido: el permiso o el aparato se pueden perder a mitad de camino. */
+export const activo = () => !!pista?.getTracks().some(t => t.readyState === 'live');
+let alCortarse: (() => void) | undefined;
+export const siSeCorta = (f: typeof alCortarse) => { alCortarse = f; };
 export const usaAvanzado = () => !!avanzado;
 export const nivel = () => (avanzado ?? oido)?.nivel() ?? 0;
 
 /** Con `clasico`, no usa el Oído avanzado aunque esté elegido. */
 export async function encender(o: Oyente, clasico = false) {
-  if (pista) return;
+  if (activo()) return;
+  if (pista) apagar();
   sesionDeAudio(true);
   // Los filtros para voz deforman el piano: se piden apagados.
   const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -98,6 +102,8 @@ export async function encender(o: Oyente, clasico = false) {
     fuente.connect(captura);
     nodos = [fuente, captura];
     pista = s;
+    // `apagar` no dispara esto: solo una llamada, otra app o el permiso retirado.
+    s.getTracks().forEach(t => { t.onended = () => { if (pista !== s) return; apagar(); alCortarse?.(); }; });
   } catch (e) {
     avanzado = undefined;
     s.getTracks().forEach(t => t.stop());

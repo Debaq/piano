@@ -4,7 +4,7 @@ import iniciarWasm, { Motor } from './wasm/motor.js';
 import { trasActualizar, vigilarVersion } from './actualizar';
 import { abrirActividad, dibujarMuestra, enActividad, esperadasEnActividad, teclaEnActividad, type Actividad, type Marco as MarcoJuego } from './actividades';
 import { animarCamino, animarFinal, mascota } from './animar';
-import { activarAudio, ponerVolumen, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla, pedal as sostener } from './audio';
+import { activarAudio, ponerVolumen, sonoHace, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla, pedal as sostener } from './audio';
 import { Ayuda, ETAPAS, LECCIONES, UNIDADES, guiaDe, unidadDe, type Leccion, type Unidad, conPedal } from './camino';
 import { CATALOGO, NIVELES, abrirIncluida, type Abrir, type Pieza } from './catalogo';
 import { $, h, opciones } from './dom';
@@ -20,13 +20,13 @@ import {
 } from './guardado';
 import * as microfono from './microfono';
 import * as avanzado from './oido-avanzado';
-import { conectarMidi, hayMidi } from './midi';
+import { cable, conectarMidi, hayMidi } from './midi';
 import { resumenPedal } from './pedal';
 import { CUANTOS_RANGOS, MEDALLAS, PASOS_COMPLETA, abierta, amistad, costoDe, desafioHecho, estrellasCancion, ganada, proxima, rango, revisar, dejarParaDespues, hecha, siguienteLeccion, totalEstrellas, type Medalla } from './premios';
 import { COLOR_ESTADO, aMedida, dibujarMapa, type Sala } from './lectura';
 import { anotarSinParar, nivelSinParar, pasoLectura, NIVELES_LECTURA, QUE_TRAE, anotarLectura, anotarNota, firmes, inventarMelodia, lasQueCuestan, nivelLectura, tapaLectura } from './lectura-datos';
 import { atrapa, concierto, cuerda, eco, memorice, type OpcionesConcierto, type Resultado as Partida } from './juegos';
-import { POR_JUEGO, leyoHoy, pagarLectura, LISTA, abrirSorpresa, anotarJuego, da, marca, pendiente, quizasSorpresa, type Juego } from './juegos-datos';
+import { POR_JUEGO, leyoHoy, pagarLectura, LISTA, abrirSorpresa, anotarJuego, da, dejarRegalo, marca, pendiente, quizasSorpresa, type Juego } from './juegos-datos';
 import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
 import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, pedalMovido, porOir, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
@@ -50,8 +50,13 @@ let instalador: (Event & { prompt(): Promise<unknown> }) | undefined;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e as typeof instalador; });
 addEventListener('appinstalled', () => { instalador = undefined; if (seccion === 'ajustes') void ir('ajustes'); });
 
+/** El micrófono está encendido solo para una tecla cualquiera, como la que abre la cápsula. */
+let oyendoCualquiera = false;
+const TODAS = Uint8Array.from({ length: 61 }, (_, i) => 36 + i);
+
 const oyente = {
-  esperadas: () => (enActividad() ? esperadasEnActividad() : porOir()),
+  // Esperando cualquier tecla, y ya sin el eco de la propia app.
+  esperadas: () => (oyendoCualquiera ? (sonoHace() > 0.8 ? TODAS : new Uint8Array()) : enActividad() ? esperadasEnActividad() : porOir()),
   nota: (t: number) => { presionar(t, 0.7, false); setTimeout(() => soltar(t), 250); },
 };
 /** Un mensaje corto que no interrumpe. */
@@ -63,20 +68,63 @@ function avisar(texto: string) {
 }
 microfono.siVuelveAlClasico(motivo => { ajustarRetraso(); avisar(motivo); });
 
-/** Enciende el micrófono si corresponde. Devuelve false si no se pudo. */
-async function escuchar(clasico = false) {
-  if (ajustes.entrada !== 'microfono') return true;
+/** Una pregunta con botones: lo elegido, o nada si cierra la hoja. */
+function preguntar<T>(cabeza: Node[], botones: { valor: T; texto: string; detalle?: string }[]) {
+  return new Promise<T | undefined>(listo => {
+    let elegido: T | undefined;
+    mostrarHoja('', ...cabeza, h('div', { class: 'tarjetas como-oigo' }, ...botones.map(b => h('button', { onclick: () => { elegido = b.valor; hoja.close(); } }, h('b', {}, b.texto), b.detalle ? h('small', {}, b.detalle) : undefined))));
+    // El cierre de la hoja anterior avisa tarde, con esta ya abierta: ese no cuenta.
+    const alCerrar = () => { if (hoja.open) return; hoja.removeEventListener('close', alCerrar); listo(elegido); };
+    hoja.addEventListener('close', alCerrar);
+  });
+}
+/** Eligió tocar en la pantalla: no se le vuelve a preguntar hasta que abra la app de nuevo. */
+let conPantalla = false;
+
+/** Se asegura de que la app pueda oír el piano antes de partir. Devuelve false si prefirió no seguir. */
+async function escuchar(clasico = false): Promise<boolean> {
+  if (conPantalla || midi.conectado) return true;
+  if (ajustes.entrada !== 'microfono') {
+    const como = await preguntar([h('h2', {}, '¿Cómo te escucho?'), h('p', { class: 'texto' }, 'Todavía no oigo tu piano.')], [
+      { valor: 'microfono' as const, texto: 'Con el micrófono', detalle: 'Para cualquier piano. Deja el aparato cerca.' },
+      ...(hayMidi ? [{ valor: 'cable' as const, texto: 'Con cable USB', detalle: 'Para pianos digitales y teclados.' }] : []),
+      { valor: 'pantalla' as const, texto: 'Toco en la pantalla', detalle: 'Sin piano, por ahora.' },
+    ]);
+    if (!como) return false;
+    if (como === 'pantalla') return (conPantalla = true);
+    if (como === 'cable') {
+      await conectar();
+      if (!midi.conectado) avisar('No encuentro el piano. Revisa el cable y que esté encendido, o usa el micrófono.');
+      return midi.conectado || escuchar(clasico);
+    }
+    ajustes.entrada = 'microfono';
+    guardarAjustes();
+    document.getElementById('estado-midi')?.replaceWith(estadoMidi());
+  }
   try {
     await microfono.encender(oyente, clasico);
     return true;
   } catch (e) {
     console.warn(e);
-    mostrarHoja('', h('h2', {}, 'No pude usar el micrófono'),
-      h('p', { class: 'texto' }, 'Toca el candado junto a la dirección, permite el micrófono y prueba otra vez. También puedes conectar el piano por USB.'),
-      h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => hoja.close() }, 'Entendido')));
-    return false;
+    const que = await preguntar([h('h2', {}, 'No pude usar el micrófono'), h('p', { class: 'texto' }, 'Toca el candado junto a la dirección y permite el micrófono. También puedes conectar el piano por USB.')], [
+      { valor: 'otra' as const, texto: 'Probar otra vez' }, { valor: 'pantalla' as const, texto: 'Toco en la pantalla' }]);
+    if (que === 'pantalla') return (conPantalla = true);
+    return que === 'otra' && escuchar(clasico);
   }
 }
+/** Se cortó a mitad de camino: lo enciende de nuevo, o pregunta, apenas la app esté a la vista. */
+let cortado = false;
+async function recuperarOido() {
+  if (!cortado || document.hidden) return;
+  cortado = false;
+  if ($('practica').hidden && $('actividad').hidden) return;
+  if (!(await escuchar())) return avisar('Ya no te escucho. Sal y vuelve a entrar para elegir cómo oírte.');
+  ajustarRetraso();
+  if (microfono.activo()) avisar('El micrófono se había cortado. Ya te escucho de nuevo.');
+}
+microfono.siSeCorta(() => { cortado = true; void recuperarOido(); });
+document.addEventListener('visibilitychange', () => void recuperarOido());
+
 async function empezarSesion(sesion: Sesion) {
   if (sesion.modo !== ESCUCHA && !(await escuchar())) { sesion.motor.free(); return; }
   practicar(sesion);
@@ -185,7 +233,20 @@ const avance = (v: number, de: number) => h('span', { class: 'barra' }, h('i', {
 
 const marco: Marco = {
   mostrarHoja, cerrar: () => hoja.close(), repintar: () => { pintarUsuario(); void ir(seccion); }, arpegio: n => arpegio(n), confeti: () => confeti(),
-  esperarTecla: f => { alTocarTecla = f; }, verCanciones: () => void ir('canciones'), verCerrada: p => hojaCerrada(p), nombreNota: conCifra,
+  esperarTecla: async f => {
+    alTocarTecla = f;
+    if (!f) {
+      if (oyendoCualquiera && $('practica').hidden) microfono.apagar();
+      return (oyendoCualquiera = false);
+    }
+    if (midi.conectado) return true;
+    if (ajustes.entrada !== 'microfono') return false;
+    oyendoCualquiera = true;
+    const oye = await microfono.encender(oyente).then(() => true, () => false);
+    // La cerró mientras se encendía.
+    if (alTocarTecla !== f) { if ($('practica').hidden) microfono.apagar(); return false; }
+    return (oyendoCualquiera = oye);
+  }, verCanciones: () => void ir('canciones'), verCerrada: p => hojaCerrada(p), nombreNota: conCifra,
 };
 const pintarUsuario = () => $('quien').replaceChildren(cara(usuario), h('small', {}, usuario.nombre));
 function pedirNombre(boton: string, actual: string, listo: (nombre: string) => void) {
@@ -777,12 +838,10 @@ function abrirJuego(j: Juego) {
 }
 
 function elegirConcierto() {
-  const conPiano = midi.conectado || ajustes.entrada === 'microfono';
   const o = conciertoAsi ??= { nivel: ajustes.nivel === 'lee' ? 1 : 0, piano: midi.conectado };
-  if (!conPiano) o.piano = false;
   mostrarHoja('elige-concierto', dialogo('cola', 'hola', 'Tú pones la melodía y yo el resto. Si te enredas, caen menos notas y el concierto sigue.', 'Concierto'),
     h('div', { class: 'concierto-como' },
-      conPiano && opciones('Con qué', [{ valor: false, texto: 'En la pantalla' }, { valor: true, texto: 'Con mi piano' }], o.piano, v => { o.piano = v; }),
+      opciones('Con qué', [{ valor: false, texto: 'En la pantalla' }, { valor: true, texto: 'Con mi piano' }], o.piano, v => { o.piano = v; }),
       opciones('Dificultad', (['Fácil', 'Normal', 'Difícil'] as const).map((texto, i) => ({ valor: i as 0 | 1 | 2, texto })), o.nivel, v => { o.nivel = v; })),
     h('h3', {}, 'Elige la canción'),
     h('div', { class: 'concierto-temas' }, ...CATALOGO.filter(p => abierta(p.id)).map(p => {
@@ -795,7 +854,8 @@ async function darConcierto(p: Pieza, o: OpcionesConcierto) {
   const motor = await abrirIncluida(p.id);
   if (o.piano) {
     motor.ajustar_piano(ajustes.grave, ajustes.agudo);
-    if (ajustes.entrada === 'microfono' && !(await escuchar())) { motor.free(); return; }
+    if (!(await escuchar())) { motor.free(); return; }
+    if (conPantalla && !midi.conectado) o.piano = false;
   }
   const tema = { notas: motor.notas(), pulsos: motor.pulsos(), compases: motor.compases() };
   motor.free();
@@ -830,7 +890,7 @@ function regalo(luego: () => unknown) {
     arpegio([72, 76, 79]);
     if ('juego' in s) mostrarHoja('abre-sorpresa', dialogo(s.de, 'feliz', `¿Una partida de ${JUEGOS[s.juego].nombre}? Hoy conmigo da el doble de teclas.`, 'Una invitación'),
       h('div', { class: 'acciones' }, h('button', { onclick: seguir.accion }, 'Ahora no'), h('button', { class: 'principal', onclick: () => { hoja.close(); cerrarPractica(); void ir('aprender'); abrirJuego(s.juego); } }, 'Jugar')));
-    else mostrarHoja('abre-sorpresa', confeti(), dialogo(s.de, 'feliz', s.negras ? 'Encontré una tecla negra y pensé en ti.' : `Te junté ${s.blancas} teclas blancas. Por venir a tocar.`, s.negras ? '+1 tecla negra' : `+${s.blancas} teclas blancas`),
+    else mostrarHoja('abre-sorpresa', confeti(), dialogo(s.de, 'feliz', s.regalo ? 'Un regalo de la casa, por estar aquí desde el comienzo.' : s.negras ? 'Encontré una tecla negra y pensé en ti.' : `Te junté ${s.blancas} teclas blancas. Por venir a tocar.`, s.negras ? '+1 tecla negra' : `+${s.blancas} teclas blancas`),
       h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: seguir.accion }, seguir.texto)));
   } });
   caja.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="20" width="34" height="22" rx="4" fill="var(--q)"/><rect x="4" y="13" width="40" height="10" rx="3" fill="var(--q)"/><path d="M4 23h40v3H4z" fill="#2a1a3e33"/><path d="M20 13h8v29h-8z" fill="#fff"/><path d="M24 13c-4-9-14-8-12-3 1 3 7 3 12 3zm0 0c4-9 14-8 12-3-1 3-7 3-12 3z" fill="#fff" stroke="#2a1a3e" stroke-width="2"/></svg>';
@@ -1588,6 +1648,7 @@ const conectar = () => conectarMidi({
   },
   estado: (texto, conectado) => {
     midi = { texto, conectado };
+    cable.conectado = conectado;
     if (!conectado) { apretadas.clear(); soltarTodo(); sostener(false); pedalMovido(false); }
     const e = document.getElementById('estado-midi');
     const nuevo = estadoMidi();
@@ -1636,6 +1697,7 @@ addEventListener('resize', () => repintarMini?.());
 
 sesionDeAudio(false);
 await iniciarWasm();
+dejarRegalo();
 revisar();
 revisarTeclas();
 pintarTeclas();

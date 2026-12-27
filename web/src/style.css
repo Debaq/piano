@@ -427,3 +427,5 @@ footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--linea)
   .niveles button { padding-inline: 6px; font-size: .84rem; }
 }
 .fila-cancion .quitar { position: static; flex: none; }
+.tarjetas.como-oigo { grid-auto-flow: row; margin-top: 16px; }
+.ultimo-premio { min-height: 40px; height: auto; padding: 4px 14px; white-space: normal; }

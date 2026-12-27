@@ -102,7 +102,8 @@ export const FIGURITAS: Premio[] = [...Object.entries(COMPOSITORES).map(([k, c])
   id: `${RAREZAS[rareza].traje}-${quien}`, nombre: `${ELENCO[quien].nombre} ${APODO[RAREZAS[rareza].traje]}`, quien, traje: RAREZAS[rareza].traje, rareza,
 })))];
 /** Las canciones cerradas: la mitad fácil del catálogo es común; la otra, rara. */
-const canciones = () => CATALOGO.flatMap((p, i): Premio[] => (abierta(p.id) ? [] : [{ id: `cancion-${p.id}`, nombre: p.nombre, cancion: p, rareza: i < CATALOGO.length / 2 ? 'comun' : 'rara' }]));
+const premioCancion = (p: Pieza, i: number): Premio => ({ id: `cancion-${p.id}`, nombre: p.nombre, cancion: p, rareza: i < CATALOGO.length / 2 ? 'comun' : 'rara' });
+const canciones = () => CATALOGO.flatMap((p, i) => (abierta(p.id) ? [] : [premioCancion(p, i)]));
 const DE_GRAMOLA = TIENDA.flatMap((a): Premio[] => (a.rareza ? [{ id: a.id, nombre: a.nombre, rareza: a.rareza, articulo: a }] : []));
 /** Lo que queda por salir de una rareza, por familias: cada familia tiene la misma opción. */
 const quedan = (r: Rareza) => [FIGURITAS.filter(f => f.traje), FIGURITAS.filter(f => f.compositor), canciones(), DE_GRAMOLA].map(x => x.filter(p => p.rareza === r && !sacada(p.id))).filter(x => x.length);
@@ -149,10 +150,20 @@ export function comprar(a: Articulo) {
   return true;
 }
 
-/** Saca algo que falte. Si la rareza que tocó ya está completa, da otra: primero hacia arriba. */
+const premioDe = (id = ''): Premio | undefined => FIGURITAS.find(f => f.id === id) ?? DE_GRAMOLA.find(p => p.id === id)
+  ?? CATALOGO.flatMap((p, i): Premio[] => (`cancion-${p.id}` === id ? [premioCancion(p, i)] : []))[0];
+export const ultimoPremio = () => premioDe(gramola.sacadas.at(-1));
+
+/** Lo que salió y todavía no se abre, por tipo de giro. Al volver a girar sale lo mismo: cerrar la cápsula no cuesta ni cambia la suerte. */
+const sinAbrir: { blanco?: string; negro?: string } = leer('gramola', {} as { sinAbrir?: object }).sinAbrir ?? {};
+
+/** Elige algo que falte, sin cobrar: se paga al abrir la cápsula. Si la rareza que tocó ya está completa, da otra: primero hacia arriba. */
 export function girar(negro: boolean, azar = Math.random): Premio | undefined {
   if (!alcanza(GIRO[negro ? 'negro' : 'blanco'], negro) || !quedanFiguritas(negro)) return;
   const orden = Object.keys(RAREZAS) as Rareza[];
+  const guardada = sinAbrir[negro ? 'negro' : 'blanco'];
+  const espera = orden.flatMap(x => quedan(x).flat()).find(p => p.id === guardada);
+  if (espera) return espera;
   let n = azar() * 100;
   let i = orden.findIndex(r => (n -= RAREZAS[r][negro ? 'negro' : 'blanco']) < 0);
   if (i < 0) i = 0;
@@ -161,12 +172,20 @@ export function girar(negro: boolean, azar = Math.random): Premio | undefined {
   const r = [...orden.slice(i), ...orden.slice(minimo, i).reverse()].find(x => quedan(x).length)!;
   const familias = quedan(r), familia = familias[Math.floor(azar() * familias.length)];
   const f = familia[Math.floor(azar() * familia.length)];
-  if (f.cancion) abrirCancion(f.cancion.id);
-  gramola.sacadas.push(f.id);
-  if (negro) gramola.negros++;
-  gramola.seguidas = orden.indexOf(r) >= 2 ? 0 : gramola.seguidas + 1;
-  guardar('gramola', gramola);
+  sinAbrir[negro ? 'negro' : 'blanco'] = f.id;
+  guardar('gramola', { ...gramola, sinAbrir });
   return f;
+}
+/** Abre la cápsula: recién aquí se cobra y el premio queda guardado. */
+export function abrirCapsula(p: Premio, negro: boolean) {
+  if (sacada(p.id) || !alcanza(GIRO[negro ? 'negro' : 'blanco'], negro)) return false;
+  if (p.cancion) abrirCancion(p.cancion.id);
+  gramola.sacadas.push(p.id);
+  if (negro) gramola.negros++;
+  gramola.seguidas = Object.keys(RAREZAS).indexOf(p.rareza) >= 2 ? 0 : gramola.seguidas + 1;
+  delete sinAbrir[negro ? 'negro' : 'blanco'];
+  guardar('gramola', { ...gramola, sinAbrir });
+  return true;
 }
 
 // ---------- Lo ganado en una vuelta ----------

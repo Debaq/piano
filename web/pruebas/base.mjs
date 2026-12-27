@@ -15,3 +15,8 @@ export const DEV = 'http://localhost:4183/';
 
 /** El camino, leído del código. */
 export const camino = () => import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(SRC + 'camino.ts', 'utf8').replace(/export enum Ayuda \{[^}]*\}/, 'const Ayuda={Cascada:0,ConNombres:1,SoloTeclas:2,Ninguna:3};'))));
+
+/** Para las pruebas que tocan sin piano: elige la pantalla cuando la app pregunta cómo escuchar. */
+export const enPantalla = p => p.addInitScript(() => addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
+  [...document.querySelectorAll('dialog[open] .como-oigo button')].find(b => b.textContent.includes('Toco en la pantalla'))?.click();
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] })));

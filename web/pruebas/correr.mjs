@@ -11,7 +11,7 @@ const TANDAS = [
   ['lecciones'], ['melodias'],
   ['app', 'micBien,micMal,entrenar'], ['app', 'leccion,ruta,usuarios'], ['app', 'mano,piano,importar'], ['app', 'niveles,premios'], ['app', 'respaldo,semana'], ['app', 'iphone,cifrado,repaso'],
   ['app', 'todas', { K: '0' }], ['app', 'todas', { K: '1' }], ['app', 'todas', { K: '2' }],
-  ['actividades', 'tempo,palmas,voz,firmes,reto'], ['actividades', 'dictado,dictadoMal,dictadoMic'], ['telefono'], ['pedal'], ['partituras'], ['estilo', 'color,metronomo,titulo'], ['estilo', 'acompana,cel'], ['versiones', 'facil,cuesta'], ['versiones', 'desafio,compra,pobre'], ['camino'], ['tienda'], ['rachas'], ['apariencia', 'practica,sonidos,tienda'],
+  ['actividades', 'tempo,palmas,voz,firmes,reto'], ['actividades', 'dictado,dictadoMal,dictadoMic'], ['telefono'], ['pedal'], ['partituras'], ['estilo', 'color,metronomo,titulo'], ['estilo', 'acompana,cel'], ['oir', 'micro,pantalla,capsula'], ['oir', 'oye,regalo'], ['versiones', 'facil,cuesta'], ['versiones', 'desafio,compra,pobre'], ['camino'], ['tienda'], ['rachas'], ['apariencia', 'practica,sonidos,tienda'],
   ['juegos', 'dedos,tarde,mitad,nada'], ['juegos', 'piano,todas'], ['juegos', 'lector,atrapa,eco'], ['juegos', 'memorice,cuerda,sorpresa'],
   ['lectura', 'sala,distancia,acorde'], ['lectura', 'escribir,signos,respaldo'], ['lectura', 'primera,adelante'], ['lectura', 'sinparar,callado'],
 ];

@@ -6,6 +6,8 @@ export interface OyenteMidi {
   estado(texto: string, conectado: boolean): void;
 }
 
+/** Si hay un piano por cable ahora. */
+export const cable = { conectado: false };
 export const hayMidi = 'requestMIDIAccess' in navigator;
 
 export async function conectarMidi(o: OyenteMidi) {

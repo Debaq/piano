@@ -1,10 +1,10 @@
 // Marcas de los juegos, las teclas que dan y las sorpresas. Todo suma: no hay nada que perder por no entrar.
-import { guardar, hoy, leer } from './guardado';
+import { clavesDe, guardar, hoy, leer, usuario } from './guardado';
 import { QUIENES, type Quien } from './elenco';
 
 export type Juego = 'concierto' | 'atrapa' | 'eco' | 'memorice' | 'cuerda';
 export const LISTA: Juego[] = ['concierto', 'atrapa', 'eco', 'memorice', 'cuerda'];
-export type Sorpresa = { de: Quien; juego: Juego } | { de: Quien; blancas: number; negras: number };
+export type Sorpresa = { de: Quien; juego: Juego } | { de: Quien; blancas: number; negras: number; regalo?: string };
 
 interface Datos {
   /** Lo mejor de cada juego; en Concierto, por canción. El Memorice guarda los turnos en negativo: menos es mejor. */
@@ -15,8 +15,10 @@ interface Datos {
   dia: { fecha: string; hechos: string[]; sorpresas: number; invitado?: Juego };
   vueltas: number;
   pendiente?: Sorpresa;
+  /** Regalos de una sola vez que ya recibió. */
+  regalos: string[];
 }
-const d: Datos = { marcas: {}, veces: {}, blancas: {}, negras: {}, dia: { fecha: '', hechos: [], sorpresas: 0 }, vueltas: 0, ...leer<Partial<Datos>>('juegos', {}) };
+const d: Datos = { marcas: {}, veces: {}, blancas: {}, negras: {}, dia: { fecha: '', hechos: [], sorpresas: 0 }, vueltas: 0, regalos: [], ...leer<Partial<Datos>>('juegos', {}) };
 const guarda = () => guardar('juegos', d);
 const deHoy = () => (d.dia.fecha === hoy() ? d.dia : (d.dia = { fecha: hoy(), hechos: [], sorpresas: 0 }));
 const suma = (x: Record<string, number>) => Object.values(x).reduce((a, b) => a + b, 0);
@@ -70,12 +72,25 @@ export function quizasSorpresa(azar = Math.random) {
   }
   guarda();
 }
+const REGALO = 'diciembre-2026';
+/** 200 teclas, una vez, para quien ya usaba la app. Si hay otra caja esperando, llega después. */
+export function dejarRegalo() {
+  if (d.regalos.includes(REGALO)) return;
+  if (!clavesDe(usuario).some(k => /^(dias|leccion:|ruta:|mejor:|juegos$|lectura$|gramola$)/.test(k))) d.regalos.push(REGALO);
+  else if (!d.pendiente) d.pendiente = { de: 'cola', blancas: 200, negras: 0, regalo: REGALO };
+  else return;
+  guarda();
+}
 export function abrirSorpresa() {
   const s = d.pendiente;
   if (!s) return;
   d.pendiente = undefined;
   if ('juego' in s) deHoy().invitado = s.juego;
-  else pagar(s.blancas, s.negras);
+  else {
+    pagar(s.blancas, s.negras);
+    if (s.regalo) d.regalos.push(s.regalo);
+  }
   guarda();
+  dejarRegalo();
   return s;
 }

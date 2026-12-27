@@ -5,9 +5,10 @@ import { calma, mascota } from './animar';
 import { Efectos, FONDOS, fondoDe, pielDe, pintarFondo, puesta } from './apariencia';
 import { clic, sonar } from './audio';
 import { h } from './dom';
-import { ajustes } from './guardado';
+import { ajustes, guardarAjustes } from './guardado';
 import { anotarNota, elegirNota } from './lectura-datos';
 import * as microfono from './microfono';
+import { cable } from './midi';
 import { BIEN, COLOR, LETRA, TINTA, ajustarLienzo, dibujarTeclado, esNegra, medirTeclas, nombre, type Marca, type Tecla } from './teclado';
 
 export interface Resultado { marca: number; puntaje: number; dice: string; texto: string }
@@ -29,8 +30,8 @@ const teclaFisica = (m: Marco, f: (e: KeyboardEvent) => void) => {
   m.limpiar(() => removeEventListener('keydown', oye));
 };
 /** Con micrófono, el piano se enciende solo si se pide: con los dedos no hace falta. */
-const botonPiano = (m: Marco) => ajustes.entrada === 'microfono' && !microfono.activo() && h('button', {
-  onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; if (await m.p.mic()) b.remove(); else { b.disabled = false; m.aviso('No pude usar el micrófono. Sigue con los dedos.'); } },
+const botonPiano = (m: Marco) => !cable.conectado && !microfono.activo() && h('button', {
+  onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; if (await m.p.mic()) { b.remove(); ajustes.entrada = 'microfono'; guardarAjustes(); } else { b.disabled = false; m.aviso('No pude usar el micrófono. Sigue con los dedos.'); } },
 }, 'Usar mi piano');
 
 // ---------- Concierto ----------

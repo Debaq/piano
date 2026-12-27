@@ -1,11 +1,11 @@
 // Pedal: se pregunta una vez, cambia los textos, la app resuena por quien no tiene y mira el pie de quien sí.
-import { CHROMIUM, DEV, SALIDA } from './base.mjs';
+import { CHROMIUM, DEV, SALIDA, enPantalla } from './base.mjs';
 import { chromium } from 'playwright-core';
 const nav = await chromium.launch({ executablePath: CHROMIUM, args: ['--autoplay-policy=no-user-gesture-required'] });
 const ok = (c, m) => { console.log(c ? 'ok   ' : 'FALLA', m); if (!c) process.exitCode = 1; };
 const pausa = ms => new Promise(r => setTimeout(r, ms));
 async function abrir(n, w, h, equipo = {}) {
-  const p = await (await nav.newContext({ viewport: { width: w, height: h }, hasTouch: true })).newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => ok(false, `${n}: ${e}`));
+  const p = await (await nav.newContext({ viewport: { width: w, height: h }, hasTouch: true })).newPage(); p.setDefaultTimeout(9000); await enPantalla(p); p.on('pageerror', e => ok(false, `${n}: ${e}`));
   await p.addInitScript(v => {
     const i = { name: 'Piano USB', state: 'connected', onmidimessage: null }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['1', i]]), onstatechange: null }); window.midi = (...b) => i.onmidimessage({ data: new Uint8Array(b) });
     const C = AudioNode.prototype.connect; AudioNode.prototype.connect = function (d, ...r) { if (d instanceof AudioDestinationNode) { window.oye = this.context.createAnalyser(); oye.fftSize = 4096; C.call(this, oye); } return C.call(this, d, ...r); };

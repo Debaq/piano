@@ -10,7 +10,7 @@ import { abierta } from './premios';
 import { ajustarLienzo, dibujarTeclado, medirTeclas } from './teclado';
 import { usuario, type Usuario } from './guardado';
 import {
-  precioCancion, COLECCIONES, FIGURITAS, GIRO, RAREZAS, TIENDA, alcanza, aspectoDeUsuario, completa, comprar, girar, misAvatares, misTitulos, ponerTitulo, tituloPuesto, paraSeguro, piezasDe, pintarTeclas, poner, puesto, quedanFiguritas, sacada, saldo, tiene,
+  abrirCapsula, precioCancion, ultimoPremio, COLECCIONES, FIGURITAS, GIRO, RAREZAS, TIENDA, alcanza, aspectoDeUsuario, completa, comprar, girar, misAvatares, misTitulos, ponerTitulo, tituloPuesto, paraSeguro, piezasDe, pintarTeclas, poner, puesto, quedanFiguritas, sacada, saldo, tiene,
   type Articulo, type Avatar, type Premio, type Rareza, type Tipo,
 } from './tienda';
 
@@ -20,8 +20,8 @@ export interface Marco {
   repintar(): void;
   arpegio(notas: number[]): void;
   confeti(): HTMLElement;
-  /** Avisa la próxima tecla que se toque en el piano. */
-  esperarTecla(f?: () => void): void;
+  /** Avisa la próxima tecla que se toque en el piano. Devuelve si de verdad puede oírlo. */
+  esperarTecla(f?: () => void): Promise<boolean>;
   verCanciones(): void;
   /** La hoja de una canción cerrada, donde se oye y se compra. */
   verCerrada(p: Pieza): void;
@@ -175,15 +175,17 @@ export function panelGramola(m: Marco) {
       for (const x of maquina.parentElement!.querySelectorAll<HTMLButtonElement>('.giro')) x.disabled = true;
       maquina.classList.add('gira');
       m.arpegio([48, 52, 55, 60, 64]);
-      setTimeout(() => hojaCapsula(p, m), calma.matches ? 100 : 1300);
+      setTimeout(() => hojaCapsula(p, negro, m), calma.matches ? 100 : 1300);
     };
     return b;
   };
+  const ultimo = ultimoPremio();
   const n = paraSeguro(), rarezas = Object.keys(RAREZAS) as Rareza[];
   return [
     h('section', { class: 'panel gramola' }, maquina, h('div', { class: 'gramola-lado' }, h('h2', {}, 'La Gramola'),
       h('p', {}, 'Dentro hay canciones cerradas, compositores, el elenco disfrazado y teclados, efectos y fondos que no están a la venta. Nunca sale algo repetido.'),
       h('div', { class: 'giros' }, boton(false), boton(true)),
+      ultimo && h('p', {}, 'Lo último que te salió: ', h('button', { class: 'ultimo-premio', onclick: () => hojaFigurita(ultimo, m) }, ultimo.nombre)),
       h('p', {}, n === 1 ? 'El próximo giro es épico o legendario, seguro.' : `Épica o legendaria segura en ${n} giros. El giro negro da rara o mejor.`),
       h('details', {}, h('summary', {}, 'Qué puede salir'), h('table', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Girar'), h('th', {}, 'Giro negro')),
         ...rarezas.map(r => h('tr', {}, h('td', {}, h('b', { style: `color:${RAREZAS[r].color}` }, RAREZAS[r].nombre), h('small', {}, RAREZAS[r].trae)), h('td', {}, `${RAREZAS[r].blanco} %`), h('td', {}, `${RAREZAS[r].negro} %`))))),
@@ -210,20 +212,24 @@ function hojaFigurita(p: Premio, m: Marco, nueva = false) {
         : h('button', { class: 'principal', disabled: en, onclick: () => { poner(tipo, p.id); m.cerrar(); m.repintar(); } }, en ? 'En uso' : p.articulo ? 'Usar' : 'Usar de avatar')));
 }
 
-/** La cápsula cerrada: se abre tocándola o con cualquier tecla del piano. */
-function hojaCapsula(p: Premio, m: Marco) {
+/** La cápsula cerrada: se abre tocándola o con cualquier tecla del piano. Se cobra al abrirla. */
+function hojaCapsula(p: Premio, negro: boolean, m: Marco) {
   m.repintar();
   let abierta = false;
   const abre = () => {
     if (abierta) return;
     abierta = true;
-    m.esperarTecla();
+    void m.esperarTecla();
+    if (!abrirCapsula(p, negro)) return m.cerrar();
+    m.repintar();
     m.arpegio({ comun: [60, 64, 67], rara: [60, 64, 67, 72], epica: [60, 63, 67, 72, 75, 79], legendaria: [60, 64, 67, 72, 76, 79, 84, 88] }[p.rareza]);
     hojaFigurita(p, m, true);
   };
   const capsula = h('button', { class: 'capsula', style: `--q:${RAREZAS[p.rareza].color}`, 'aria-label': 'Abrir la cápsula', onclick: abre }, h('i'), h('i'));
-  m.mostrarHoja('figura', capsula, h('h2', {}, '¿Qué será?'), h('p', { class: 'texto' }, 'Toca cualquier tecla de tu piano para abrirla, o toca la cápsula.'));
-  m.esperarTecla(abre);
+  const texto = h('p', { class: 'texto', role: 'status' }, 'Toca la cápsula para abrirla. Las teclas se gastan recién al abrirla.');
+  m.mostrarHoja('figura', capsula, h('h2', {}, '¿Qué será?'), texto);
+  // Solo se ofrece el piano si de verdad se puede oír.
+  void m.esperarTecla(abre).then(oye => { if (oye && !abierta) texto.textContent = 'Toca cualquier tecla de tu piano, o la cápsula. Las teclas se gastan recién al abrirla.'; });
 }
 
 // ---------- Elegir avatar ----------
