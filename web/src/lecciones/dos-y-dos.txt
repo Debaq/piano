@@ -1,4 +1,4 @@
 bpm=80
 pulsos=4
-D: E4 D4 F4 E4 | G4 F4 A4 G4 | C5 B4 A4 G4 | F4 E4 D4:2 |
+D: ( E4 D4 ) ( F4 E4 ) | ( G4 F4 ) ( A4 G4 ) | ( C5 B4 ) ( A4 G4 ) | ( F4 E4 ) D4:2 |
 I: C3:4 | E3:4 | F3:2 C3:2 | G2:4 |

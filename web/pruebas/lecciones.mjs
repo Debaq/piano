@@ -10,4 +10,10 @@ let mal=0,n=0; const seg=[]; for(const l of cam.LECCIONES){ if(l.actividad) cont
   if(!x.terminado()||x.puntaje()<99||!toc){ console.log('FALLA',l.id,g===21?'88':'61','fin',x.terminado(),'puntaje',x.puntaje(),'tocadas',toc,'mal',x.errores(),x.perdidas()); mal++; } n++; if(g===21&&l.tramo) seg.push([l.id,Math.round(c[l.tramo[1]]-c[l.tramo[0]])]); x.free(); } }
 console.log(n,'pasadas,',mal,'problemas; trozos de',Math.min(...seg.map(s=>s[1])),'a',Math.max(...seg.map(s=>s[1])),'s');
 
+// Las canciones del catálogo: que se puedan tocar enteras y que sigan de fácil a difícil, porque así se abren.
+let antes=0,canciones=0; for(const [,id] of readFileSync(S+'catalogo.ts','utf8').matchAll(/^  p\('([\w-]+)'/gm)){ const t=[`lecciones/${id}.txt`,`canciones/${id}.txt`].find(f=>existsSync(S+f));
+ const x=t?m.Motor.desde_texto(readFileSync(S+t,'utf8')):m.Motor.desde_midi(new Uint8Array(readFileSync(S+`canciones/${id}.mid`)),an[id]??0); const d=x.dificultad(3); if(d<antes-1e-9){ console.log('FALLA orden',id,d.toFixed(2),'va después de',antes.toFixed(2)); mal++; } antes=d;
+ x.ajustar_piano(21,108); x.configurar(0,3); x.reiniciar(); let k=0; while(!x.terminado()&&k++<60000){ x.avanzar(.05); if(x.esperando()) for(const q of x.esperadas()) x.tocar(q); } if(!x.terminado()||x.puntaje()<99){ console.log('FALLA',id,'fin',x.terminado(),'puntaje',x.puntaje()); mal++; } canciones++; x.free(); }
+console.log(canciones,'canciones,',mal,'problemas');
+
 if (mal) process.exitCode = 1;

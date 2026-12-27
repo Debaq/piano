@@ -12,7 +12,9 @@ let cola = 0.09;
 export const resonar = (si: boolean) => { cola = si ? 0.55 : 0.09; };
 
 /** En iPhone, pide sonar aunque el teléfono esté en silencio (iOS 16.4 o posterior). */
+let oyendo = false;
 export function sesionDeAudio(conMicrofono: boolean) {
+  oyendo = conMicrofono;
   const a = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
   if (a) a.type = conMicrofono ? 'play-and-record' : 'playback';
 }
@@ -137,17 +139,61 @@ export function sonar(tono: number, duracion: number, fuerza = 0.6) {
 export function presionar(tono: number, fuerza: number) {
   activarAudio();
   soltar(tono);
+  flotan.get(tono)?.(ctx!.currentTime);
+  flotan.delete(tono);
   activas.set(tono, crear(tono, fuerza));
   anotarSonido(tono, ctx!.currentTime + 0.3);
 }
 
+/** Con el pedal pisado, lo que se suelta sigue sonando. */
+let pisado = false;
+const flotan = new Map<number, (t: number) => void>();
+export function pedal(bajo: boolean) {
+  pisado = bajo;
+  if (bajo) return;
+  for (const callar of flotan.values()) callar(ctx!.currentTime);
+  flotan.clear();
+}
+
 export function soltar(tono: number) {
+  const callar = activas.get(tono);
+  if (pisado && callar) {
+    flotan.set(tono, callar);
+    activas.delete(tono);
+    return;
+  }
   activas.get(tono)?.(ctx!.currentTime);
   activas.delete(tono);
 }
 
-export function clic(fuerte: boolean) {
+type Golpe = (c: AudioContext, t: number, fuerte: boolean) => void;
+/** Un tono que se apaga: [frecuencia, volumen, segundos, y a qué frecuencia llega]. */
+function golpe(c: AudioContext, t: number, f: number, v: number, dura: number, hasta = f, onda: OscillatorType = 'sine') {
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = onda;
+  o.frequency.setValueAtTime(f, t);
+  if (hasta !== f) o.frequency.exponentialRampToValueAtTime(hasta, t + dura * 0.6);
+  g.gain.setValueAtTime(v, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dura);
+  o.connect(g).connect(salida);
+  o.start(t);
+  o.stop(t + dura + 0.01);
+}
+const METRONOMOS: Record<string, Golpe> = {
+  'metronomo-madera': (c, t, fuerte) => { golpe(c, t, fuerte ? 1250 : 880, fuerte ? 0.5 : 0.32, 0.07, undefined, 'triangle'); golpe(c, t, fuerte ? 2700 : 1900, 0.1, 0.03); },
+  'metronomo-campanilla': (c, t, fuerte) => { const f = fuerte ? 2093 : 1568; golpe(c, t, f, fuerte ? 0.26 : 0.15, 0.4); golpe(c, t, f * 2.76, fuerte ? 0.09 : 0.04, 0.2); },
+  'metronomo-gotas': (c, t, fuerte) => golpe(c, t, fuerte ? 700 : 480, fuerte ? 0.45 : 0.3, 0.12, fuerte ? 1900 : 1300),
+  'metronomo-tambor': (c, t, fuerte) => { golpe(c, t, fuerte ? 170 : 330, fuerte ? 0.8 : 0.35, fuerte ? 0.22 : 0.09, fuerte ? 55 : 190); golpe(c, t, fuerte ? 900 : 1500, 0.1, 0.02, undefined, 'triangle'); },
+};
+let metronomo: Golpe | undefined;
+export const ponerMetronomo = (id?: string) => { metronomo = METRONOMOS[id ?? '']; };
+
+/** `cual`: para probar uno sin dejarlo puesto. */
+export function clic(fuerte: boolean, cual?: string) {
   if (ctx?.state !== 'running') return;
+  // Escuchando por micrófono va el pitido de siempre: es el que el Oído sabe distinguir de una palma o del piano.
+  const suyo = cual ? METRONOMOS[cual] : oyendo ? undefined : metronomo;
+  if (suyo) return suyo(ctx, ctx.currentTime, fuerte);
   const t = ctx.currentTime;
   ultima = Math.max(ultima, t - 1.2);
   const o = ctx.createOscillator();

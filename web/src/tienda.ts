@@ -1,7 +1,7 @@
 // Lo que se gana y se gasta: teclas blancas y negras, colecciones por piezas, tienda y Gramola.
 // Lo ganado se calcula del avance; solo se guarda lo comprado, lo sacado y lo que se lleva puesto.
 import { puesta } from './apariencia';
-import { ponerTimbre } from './audio';
+import { ponerMetronomo, ponerTimbre } from './audio';
 import { teclasDeJuegos } from './juegos-datos';
 import { LECCIONES, guiaDe } from './camino';
 import { CATALOGO, type Pieza } from './catalogo';
@@ -9,7 +9,7 @@ import type { Traje } from './coleccion';
 import { COMPOSITORES } from './compositores';
 import { ELENCO, QUIENES, type Quien } from './elenco';
 import { diasPracticados, minutosTotales, guardar, leer, leerDeUsuario, type Usuario } from './guardado';
-import { abierta, abrirCancion, cuantasMedallas, estrellasCancion, hecha, totalEstrellas, unidadesListas } from './premios';
+import { abierta, abrirCancion, amistad, cuantasMedallas, desafios, estrellasCancion, hecha, rango, RANGOS, totalEstrellas, unidadesListas } from './premios';
 import { retosCompletos } from './retos';
 import { COLOR } from './teclado';
 
@@ -31,7 +31,7 @@ export const completa = (c: Coleccion) => piezasDe(c) >= c.piezas.length;
 
 // ---------- Tienda ----------
 
-export type Tipo = 'avatar' | 'marco' | 'piel' | 'efecto' | 'fondo' | 'sonido' | 'teclas' | 'confeti';
+export type Tipo = 'avatar' | 'marco' | 'piel' | 'efecto' | 'fondo' | 'sonido' | 'teclas' | 'confeti' | 'metronomo' | 'color';
 export interface Articulo { id: string; tipo: Tipo; nombre: string; precio: number; negras?: boolean; /** Solo sale en la Gramola. */ rareza?: 'epica' | 'legendaria'; quien?: Quien; colores?: [string, string]; signos?: string[] }
 const PRECIO: Record<Quien, number> = { tempo: 60, clavelina: 60, grave: 60, ocho: 80, coral: 80, eco: 80, trebol: 80, bemol: 100, pausa: 100, legato: 100, presta: 100, sincopa: 120, cola: 120, memo: 120, chispa: 120 };
 export const TIENDA: Articulo[] = [
@@ -74,6 +74,16 @@ export const TIENDA: Articulo[] = [
   { id: 'confeti-notas', tipo: 'confeti', nombre: 'Notas', precio: 80, signos: ['♪', '♫', '♩', '♬'] },
   { id: 'confeti-corazones', tipo: 'confeti', nombre: 'Corazones', precio: 80, signos: ['♥'] },
   { id: 'confeti-estrellas', tipo: 'confeti', nombre: 'Estrellas', precio: 3, negras: true, signos: ['★', '✦'] },
+  { id: 'metronomo-madera', tipo: 'metronomo', nombre: 'Madera', precio: 60 },
+  { id: 'metronomo-campanilla', tipo: 'metronomo', nombre: 'Campanilla', precio: 60 },
+  { id: 'metronomo-gotas', tipo: 'metronomo', nombre: 'Gotas', precio: 90 },
+  { id: 'metronomo-tambor', tipo: 'metronomo', nombre: 'Tambor', precio: 4, negras: true },
+  // Botones y fondo de la app.
+  { id: 'color-mar', tipo: 'color', nombre: 'Mar', precio: 100, colores: ['#0b6fa4', '#ebf3f8'] },
+  { id: 'color-bosque', tipo: 'color', nombre: 'Bosque', precio: 100, colores: ['#25764a', '#eef4ed'] },
+  { id: 'color-frambuesa', tipo: 'color', nombre: 'Frambuesa', precio: 100, colores: ['#b8246f', '#faeff4'] },
+  { id: 'color-cafe', tipo: 'color', nombre: 'Café', precio: 140, colores: ['#8a4f22', '#f7f0e8'] },
+  { id: 'color-uva', tipo: 'color', nombre: 'Uva', precio: 5, negras: true, colores: ['#7339b3', '#f3ecfb'] },
 ];
 
 // ---------- Gramola ----------
@@ -109,10 +119,22 @@ export const quedanFiguritas = (negro: boolean) => (Object.keys(RAREZAS) as Rare
 // ---------- Teclas ----------
 
 const suma = (x: number[]) => x.reduce((a, b) => a + b, 0);
-const gastado = (negras: boolean) => suma(TIENDA.filter(a => compras.has(a.id) && !!a.negras === negras).map(a => a.precio))
+/** Cada canción comprada guarda lo que costó («cancion-kalinka:180»), porque el precio cambia si crece el catálogo. */
+const enCanciones = () => suma([...new Map([...compras].filter(c => c.startsWith('cancion-')).map(c => c.split(':') as [string, string])).values()].map(Number).filter(Number.isFinite));
+/** De 50 a 250 teclas blancas, según su lugar de fácil a difícil. */
+export const precioCancion = (id: string) => Math.round((50 + (200 * CATALOGO.findIndex(p => p.id === id)) / (CATALOGO.length - 1)) / 10) * 10;
+export function comprarCancion(id: string) {
+  const precio = precioCancion(id);
+  if (abierta(id) || !alcanza(precio)) return false;
+  compras.add(`cancion-${id}:${precio}`);
+  guardar('compras', [...compras]);
+  abrirCancion(id);
+  return true;
+}
+const gastado = (negras: boolean) => (negras ? 0 : enCanciones()) + suma(TIENDA.filter(a => compras.has(a.id) && !!a.negras === negras).map(a => a.precio))
   + (negras ? GIRO.negro * gramola.negros : GIRO.blanco * (gramola.sacadas.length - gramola.negros));
 /** Los minutos también pagan: practicar vale aunque ese día no salga. */
-const ganado = () => ({ blancas: 5 * totalEstrellas() + minutosTotales() + teclasDeJuegos().blancas, negras: teclasDeJuegos().negras + cuantasMedallas() + retosCompletos() + 3 * COLECCIONES.filter(completa).length });
+const ganado = () => ({ blancas: 5 * totalEstrellas() + minutosTotales() + teclasDeJuegos().blancas, negras: teclasDeJuegos().negras + desafios() + cuantasMedallas() + retosCompletos() + 3 * COLECCIONES.filter(completa).length });
 export function saldo() {
   const g = ganado();
   return { blancas: Math.max(0, g.blancas - gastado(false)), negras: Math.max(0, g.negras - gastado(true)) };
@@ -163,9 +185,9 @@ export function revisarTeclas() {
 
 // ---------- Lo puesto ----------
 
-export type Puesto = Partial<Record<Tipo, string>>;
+export type Puesto = Partial<Record<Tipo | 'titulo' | 'companero', string>>;
 export const puesto: Puesto = leer('puesto', {});
-export function poner(tipo: Tipo, id?: string) {
+export function poner(tipo: keyof Puesto, id?: string) {
   if (id) puesto[tipo] = id; else delete puesto[tipo];
   guardar('puesto', puesto);
   pintarTeclas();
@@ -178,7 +200,37 @@ export function pintarTeclas() {
   const mio = (tipo: Tipo) => TIENDA.find(a => a.id === puesto[tipo] && tiene(a))?.id;
   Object.assign(puesta, { piel: mio('piel'), efecto: mio('efecto'), fondo: mio('fondo') });
   ponerTimbre(mio('sonido'));
+  ponerMetronomo(mio('metronomo'));
+  pintarApp(TIENDA.find(a => a.id === mio('color'))?.colores);
 }
+/** Los botones y el fondo; lo demás sale de esos dos. */
+function pintarApp(colores?: [string, string]) {
+  const raiz = document.documentElement.style;
+  const [accion, fondo] = colores ?? [];
+  const pon = (k: string, v?: string) => (v ? raiz.setProperty(k, v) : raiz.removeProperty(k));
+  pon('--accion', accion);
+  pon('--accion-borde', accion && `color-mix(in srgb, ${accion} 74%, black)`);
+  pon('--fondo', fondo);
+  pon('--linea', accion && `color-mix(in srgb, ${accion} 20%, white)`);
+  pon('--carril', accion && `color-mix(in srgb, ${accion} 15%, white)`);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', fondo ?? '#f3eff9');
+}
+
+// ---------- Título y acompañante ----------
+
+export interface Titulo { id: string; nombre: string }
+const TITULOS: Titulo[] = [...RANGOS.map(([nombre], i) => ({ id: `rango-${i + 1}`, nombre })), ...QUIENES.map(q => ({ id: `amigo-${q}`, nombre: `Inseparable de ${ELENCO[q].nombre}` }))];
+const SIN_TITULO = 'sin';
+/** Los rangos alcanzados y las amistades completas, lo último primero. */
+export const misTitulos = () => [...QUIENES.filter(q => amistad(q).nivel === 3).map(q => `amigo-${q}`), ...Array.from({ length: rango().numero }, (_, i) => `rango-${i + 1}`).reverse()].map(id => TITULOS.find(t => t.id === id)!);
+/** Sin elegir, el rango de ahora. */
+export const tituloPuesto = () => (puesto.titulo === SIN_TITULO ? undefined : misTitulos().find(t => t.id === puesto.titulo) ?? { id: '', nombre: rango().nombre });
+/** `undefined`: el del rango, que va cambiando. */
+export const ponerTitulo = (id?: string | false) => poner('titulo', id === false ? SIN_TITULO : id);
+
+/** Desde «Amigos» puede acompañar todo lo que se toca, en vez de quien guía cada lección. */
+export const puedeAcompanar = (q: Quien) => amistad(q).nivel >= 2;
+export const companero = () => QUIENES.find(q => q === puesto.companero && puedeAcompanar(q));
 export const signosConfeti = () => TIENDA.find(a => a.id === puesto.confeti)?.signos;
 
 const AVATARES: Avatar[] = [...COLECCIONES.map(c => c.regalo), ...FIGURITAS, ...TIENDA.flatMap(a => (a.quien ? [{ id: a.id, nombre: a.nombre, quien: a.quien }] : []))];
@@ -186,5 +238,5 @@ export const misAvatares = () => AVATARES.filter(a => compras.has(a.id) || sacad
 /** Cómo se ve una persona de este aparato. */
 export function aspectoDeUsuario(u: Usuario) {
   const p = leerDeUsuario<Puesto>(u, 'puesto', {});
-  return { avatar: AVATARES.find(a => a.id === p.avatar), marco: TIENDA.some(a => a.id === p.marco) ? p.marco : undefined };
+  return { avatar: AVATARES.find(a => a.id === p.avatar), marco: TIENDA.some(a => a.id === p.marco) ? p.marco : undefined, titulo: TITULOS.find(t => t.id === p.titulo)?.nombre };
 }

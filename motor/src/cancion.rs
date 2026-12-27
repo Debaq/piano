@@ -1,5 +1,6 @@
 //! Canciones: desde notación de texto propia o desde archivos MIDI.
 
+use crate::signos::{Lector, Signo, ACENTO, STACCATO};
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use std::collections::HashMap;
 
@@ -29,6 +30,8 @@ pub struct Cancion {
     pub pulsos: Vec<f64>,
     /// Las teclas negras se escriben con bemoles en vez de sostenidos.
     pub bemoles: bool,
+    /// Matices, ligaduras, staccato y pedal. Solo los trae la notación propia.
+    pub signos: Vec<Signo>,
 }
 
 impl Cancion {
@@ -48,17 +51,20 @@ impl Cancion {
                 None => unicas.push(n),
             }
         }
-        Ok(Cancion { notas: unicas, compases, negras_compas, pulsos, bemoles })
+        Ok(Cancion { notas: unicas, compases, negras_compas, pulsos, bemoles, signos: vec![] })
     }
 
     /// Formato: `bpm=90`, `pulsos=4`, y líneas `D:` / `I:` con notas.
     /// `C4` dura un pulso, `C4:2` dos, `C4+E4` es acorde, `-` silencio, `|` cierra compás.
+    /// `C4'` es staccato y `C4^` acento, después de la duración: `C4:.5'`.
+    /// Sueltos: `( )` ligadura, `pp p mf f ff` matices, `<` y `>` reguladores hasta `!` o el próximo matiz, `Ped *` pedal.
     /// Digitación: `C4@1`, o `posD=C4` / `posI=C3` para una posición de cinco dedos desde esa tecla.
     pub fn desde_texto(texto: &str) -> Result<Self, String> {
         let (mut bpm, mut pulsos) = (90.0, 4.0);
         let mut avance = [0.0f64; 3];
         let mut posicion: [Option<u8>; 3] = [None; 3];
         let mut notas = Vec::new();
+        let mut lectores: [Lector; 3] = Default::default();
         for linea in texto.lines().map(str::trim).filter(|l| !l.is_empty()) {
             if let Some((clave, valor)) = linea.split_once('=') {
                 if let Some(mano) = ["posD", "posI"].iter().position(|c| *c == clave.trim()) {
@@ -82,6 +88,7 @@ impl Cancion {
                 _ => return Err(format!("Línea desconocida: {linea}")),
             };
             let pos = &mut avance[mano as usize];
+            let lector = &mut lectores[mano as usize];
             for ficha in resto.split_whitespace() {
                 if ficha == "|" {
                     let c = *pos / pulsos;
@@ -90,11 +97,21 @@ impl Cancion {
                     }
                     continue;
                 }
+                if lector.ficha(ficha, *pos)? {
+                    continue;
+                }
+                let (ficha, toque) = match ficha.char_indices().last() {
+                    Some((i, '\'')) => (&ficha[..i], Some(STACCATO)),
+                    Some((i, '^')) => (&ficha[..i], Some(ACENTO)),
+                    _ => (ficha, None),
+                };
                 let (tonos, dur) = match ficha.split_once(':') {
                     Some((t, d)) => (t, d.parse::<f64>().map_err(|_| format!("Duración inválida: {ficha}"))?),
                     None => (ficha, 1.0),
                 };
                 if tonos != "-" {
+                    lector.nota(*pos);
+                    lector.signos.extend(toque.map(|t| (t, *pos, *pos)));
                     for t in tonos.split('+') {
                         let (nombre, dedo) = match t.split_once('@') {
                             Some((n, d)) => {
@@ -121,7 +138,14 @@ impl Cancion {
         let compases = (0..=total).map(|c| c as f64 * pulsos * 60.0 / bpm).collect();
         let pulsaciones = (0..=(total as f64 * pulsos) as usize).map(|p| p as f64 * 60.0 / bpm).collect();
         let bemoles = texto.split_whitespace().any(|f| f.as_bytes().get(1) == Some(&b'b') && f.as_bytes()[0].is_ascii_uppercase());
-        Cancion::nueva(notas, compases, vec![pulsos; total], pulsaciones, bemoles)
+        let mut c = Cancion::nueva(notas, compases, vec![pulsos; total], pulsaciones, bemoles)?;
+        for (mano, l) in lectores.iter().enumerate() {
+            l.terminar()?;
+            let seg = 60.0 / bpm;
+            c.signos.extend(l.signos.iter().map(|&(clase, a, b)| Signo { clase, inicio: a * seg, fin: b * seg, mano: mano as u8 }));
+        }
+        c.signos.sort_by(|a, b| a.inicio.total_cmp(&b.inicio));
+        Ok(c)
     }
 
     /// `anacrusa`: negras antes del primer compás completo.

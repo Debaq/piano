@@ -46,7 +46,7 @@ const casos = {
   async mano() {
     const [p] = await pagina('mano', 1024, 640); await conectar(p);
     await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); await pausa(500); await foto(p, 'canciones'); ok(!(await p.isVisible('#corregir')), 'corregir solo en tu música'); { await p.setViewportSize({ width: 1024, height: 2700 }); await pausa(200); await foto(p, 'catalogo'); await p.setViewportSize({ width: 1024, height: 640 }); }
-    ok(await p.locator('.cancion').count() === 84, '84 canciones');
+    ok(await p.locator('.cancion').count() === 100, '100 canciones');
     await p.click('.abrir:has-text("versión fácil")'); await p.waitForSelector('dialog[open]'); await pausa(300); await foto(p, 'cancion');
     await foto(p, 'ruta'); await p.click('dialog button:has-text("Libre")'); await p.click('dialog .der'); await p.click('dialog .principal:visible');
     ok((await p.textContent('#subtitulo')).includes('tú la derecha, la app la izquierda'), await p.textContent('#subtitulo'));
@@ -146,7 +146,7 @@ casos.niveles = async () => {
 };
 casos.premios = async () => {
   const [p] = await pagina('premios', 1180, 800, { 'leccion:do-central': 100 }); await conectar(p); await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); await pausa(400); await foto(p, 'cerradas');
-  const cerradas = () => p.locator('.cerrada').count(); const n = await cerradas(); ok(n > 73 && n < 81, `parte con ${84 - n} abiertas`);
+  const cerradas = () => p.locator('.cerrada').count(); const n = await cerradas(); ok(n > 89 && n < 97, `parte con ${100 - n} abiertas`);
   await p.click('.abrir:has-text("Para Elisa")'); await pausa(300); ok(/Te faltan/.test(await p.textContent('dialog')), 'cerrada: ' + await p.textContent('dialog .texto')); await foto(p, 'cerrada');
   await p.click('dialog button:has-text("Escucharla")'); await p.waitForSelector('#practica:not([hidden])'); await pausa(500); await p.click('#volver'); await p.waitForSelector('dialog[open]');
   ok(/Te faltan/.test(await p.textContent('dialog')), 'al volver de escuchar sigue cerrada'); await p.keyboard.press('Escape');

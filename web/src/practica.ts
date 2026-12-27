@@ -3,11 +3,12 @@ import { activarAudio, clic, sonar, resonar } from './audio';
 import { $, opciones } from './dom';
 import { ajustes, guardarAjustes, sumarPractica } from './guardado';
 import * as microfono from './microfono';
+import { AVISO, JuezPedal, cambiosDeArmonia, type Cambio, type Cuenta } from './pedal';
 import { Vista, type Aspecto } from './vista';
 
 export const ESPERA = 0, RITMO = 1, ESCUCHA = 2;
 
-export interface Resultado { puntaje: number; aciertos: number; precisas: number; perdidas: number; errores: number; compasDificil: number }
+export interface Resultado { puntaje: number; aciertos: number; precisas: number; perdidas: number; errores: number; compasDificil: number; pedal?: Cuenta; compases?: [seguidos: number, total: number] }
 export interface Sesion {
   titulo: string; motor: Motor; modo: number; manos: number; velocidad: number;
   tramo?: [number, number];
@@ -19,6 +20,10 @@ export interface Sesion {
   alLeer?(tono: number, bien: boolean): void;
   /** La app deja resonar lo que suena en ella, como con el pedal. */
   resuena?: boolean;
+  /** Muestra el pedal del piano y si se cambia con cada compás. */
+  pedal?: boolean;
+  /** Leer sin detenerse: cuenta un compás, marca el pulso siempre y mira compases, no notas. */
+  sinParar?: boolean;
   /** Pulsos por delante de la mano que se tapan, desde el primer acierto. */
   tapar?: number;
   /** La app toca lo que no practicas. */
@@ -63,20 +68,24 @@ export function practicar(nueva: Sesion) {
   // Con micrófono no: la resonancia de la app se confundiría con el piano.
   resonar(!!s.resuena && (s.modo === ESCUCHA || !microfono.activo()));
   medida = false;
+  $('pie').hidden = true;
   const m = s.motor;
   m.ajustar_piano(ajustes.grave, ajustes.agudo);
   m.quitar_repeticion();
   m.configurar(s.modo, s.manos);
   m.poner_velocidad(s.velocidad);
   m.poner_retraso(microfono.activo() ? microfono.retraso() : 0);
+  if (s.sinParar) m.sin_parar();
   if (s.tramo) s.bucle ? m.repetir(...s.tramo) : m.tramo(...s.tramo);
   else m.reiniciar();
   pulsos = m.pulsos();
   compases = m.compases();
+  armonias = s.pedal && s.modo !== ESCUCHA ? cambiosDeArmonia(m.notas(), compases) : undefined;
+  estrenarJuez();
   const usadas = m.notas().reduce((a, v, i) => (i % 4 === 3 ? a | v : a), 0);
   const mano = ['', 'derecha', 'izquierda'];
   const partes = [
-    s.modo === ESCUCHA ? 'Escucha y mira' : s.modo === ESPERA ? 'Paso a paso' : 'A tiempo',
+    s.sinParar ? 'Sin parar' : s.modo === ESCUCHA ? 'Escucha y mira' : s.modo === ESPERA ? 'Paso a paso' : 'A tiempo',
     s.modo !== ESCUCHA && usadas === 3 && s.manos !== 3 && (s.acompana ? `tú la ${mano[s.manos]}, la app la ${mano[3 - s.manos]}` : `solo la ${mano[s.manos]}`),
     m.octava() !== 0 && `${Math.abs(m.octava())} octava${Math.abs(m.octava()) > 1 ? 's' : ''} más ${m.octava() > 0 ? 'arriba' : 'abajo'}`,
     s.tramo && `compases ${s.tramo[0] + 1} a ${s.tramo[1]}`,
@@ -87,12 +96,13 @@ export function practicar(nueva: Sesion) {
   $('corregir').hidden = !s.alCorregir;
   $('app').hidden = true;
   $('practica').hidden = false;
-  racha = perdidasAntes = enredo = 0;
+  racha = perdidasAntes = enredo = calladas = 0;
+  $('conteo').textContent = '';
   posAntes = m.posicion();
   $('racha').textContent = $('cuenta').textContent = '';
   vista.aspecto = s.aspecto ?? { vista: ajustes.vista, nombres: ajustes.nombres, nombresTeclas: ajustes.nombres, dedos: ajustes.dedos };
   elegirVista();
-  $('vista').hidden = !!s.alLeer;
+  $('vista').hidden = !!s.alLeer || !!s.sinParar;
   tropiezos = 0;
   vista.cargar(m);
   mostrarVelocidad();
@@ -172,15 +182,17 @@ $('lento').onclick = () => cambiarVelocidad(-0.1);
 $('rapido').onclick = () => cambiarVelocidad(0.1);
 $('metronomo').onclick = () => { ajustes.metronomo = !ajustes.metronomo; guardarAjustes(); mostrarVelocidad(); };
 $('volver').onclick = () => { medir(); const salir = s!.alSalir; cerrarPractica(); salir(); };
-$('reiniciar').onclick = () => { medir(); medida = false; s!.motor.reiniciar(); racha = 0; posAntes = s!.motor.posicion(); void empezar(); };
+$('reiniciar').onclick = () => { medir(); medida = false; s!.motor.reiniciar(); estrenarJuez(); racha = 0; posAntes = s!.motor.posicion(); void empezar(); };
 $('pausa-flotante').onclick = pausar;
 $('tocar').onclick = () => (andando ? pausar() : void empezar());
 document.addEventListener('visibilitychange', () => { if (document.hidden && s) pausar(); });
 
 /** Avisa cuando va muy bien (cada diez seguidas) o cuando algo se enredó (cuatro errores seguidos). */
-let reaccion: ((que: 'racha' | 'enredo', n: number) => void) | undefined;
+let reaccion: ((que: 'racha' | 'enredo' | 'perdido', n: number) => void) | undefined;
 export const siReacciona = (f: typeof reaccion) => { reaccion = f; };
 let enredo = 0;
+/** Notas seguidas que pasaron sin tocar. */
+let calladas = 0;
 
 /** Errores en la nota que toca ahora. Leyendo, al segundo se destapa y se marca la tecla. */
 let tropiezos = 0;
@@ -190,11 +202,12 @@ export function notaTocada(tono: number) {
   if (!s || !andando) return;
   const r = s.motor.tocar(tono);
   if (r === 3) return;
-  if (r) s.alLeer?.(tono, !tropiezos);
+  if (r) { s.alLeer?.(tono, !tropiezos); mirarPie(tono); }
   tropiezos = r ? 0 : tropiezos + 1;
   racha = r ? racha + 1 : 0;
   enredo = r ? 0 : enredo + 1;
-  if (enredo === 4) { enredo = 0; reaccion?.('enredo', 4); }
+  if (r) calladas = 0;
+  if (enredo === 4) { enredo = 0; reaccion?.(s.sinParar ? 'perdido' : 'enredo', 4); }
   if (racha && racha % 10 === 0) {
     reaccion?.('racha', racha);
     const e = $('racha');
@@ -214,15 +227,71 @@ function marcarPulsos(pos: number) {
   if (pos < posAntes) posAntes = pos; // volvió al inicio del tramo
   const inicio = s!.tramo ? compases[s!.tramo[0]] : 0;
   // En modo a tiempo la cuenta previa suena siempre.
-  if (ajustes.metronomo || (s!.modo === RITMO && pos < inicio)) {
+  if (ajustes.metronomo || s!.sinParar || (s!.modo === RITMO && pos < inicio)) {
     const paso = pulsos.length > 1 ? pulsos[1] - pulsos[0] : 0.6;
-    for (let k = -8; k < 0; k++) if (k * paso > posAntes && k * paso <= pos) clic(false);
+    for (let k = -8; k < 0; k++) if (k * paso > posAntes && k * paso <= pos) clic(!!s!.sinParar && -k === porCompas());
     for (const p of pulsos) {
       if (p > pos) break;
       if (p > posAntes) clic(compases.some(c => Math.abs(c - p) < 0.01));
     }
   }
   posAntes = pos;
+}
+
+let juez = new JuezPedal();
+let pieAbajo = false;
+let ultimoCompas = -1;
+/** Por compás, si cambia la armonía. Solo en las lecciones de pedal. */
+let armonias: boolean[] | undefined;
+function estrenarJuez() {
+  juez = new JuezPedal();
+  juez.pisar(pieAbajo, ahoraMismo());
+  ultimoCompas = -1;
+  avisarPie();
+}
+const ahoraMismo = () => performance.now() / 1000;
+function avisarPie(c?: Cambio) {
+  $('pie').dataset.cambio = c ?? '';
+  $('pie-dice').textContent = c ? AVISO[c] : 'Pedal';
+}
+/** El pie pisó o soltó. Se muestra desde la primera vez que el piano lo manda. */
+export function pedalMovido(bajo: boolean) {
+  pieAbajo = bajo;
+  $('pie').classList.toggle('abajo', bajo);
+  if (!armonias) return;
+  if (bajo) $('pie').hidden = false;
+  const c = juez.pisar(bajo, ahoraMismo());
+  if (c && andando) avisarPie(c);
+}
+/** Al acertar la primera nota de un compás, mira qué hizo el pie. */
+function mirarPie(tono: number) {
+  if (!armonias) return;
+  const notas = s!.motor.notas(), estados = s!.motor.estados();
+  let inicio = -1;
+  for (let i = 0; i < estados.length; i++) if (estados[i] === 1 && notas[i * 4] === tono) inicio = Math.max(inicio, notas[i * 4 + 1]);
+  const k = compases.findLastIndex(c => c <= inicio + 0.01);
+  if (k < 0 || k === ultimoCompas) return;
+  // Un compás que empieza en silencio o con una nota que viene de antes no dice cuándo cambiar.
+  const alInicio = inicio - compases[k] < ((compases[k + 1] ?? Infinity) - compases[k]) * 0.25;
+  const c = juez.compas(ahoraMismo(), alInicio && k === ultimoCompas + 1 && armonias[k], vista.presionadas.size > 1);
+  ultimoCompas = k;
+  if (c) avisarPie(c);
+}
+
+/** Pulsos de un compás. */
+const porCompas = () => pulsos.filter(p => p < compases[1] - 0.01).length;
+/** La cuenta previa, en grande: 1, 2, 3, 4. */
+function contar(pos: number) {
+  const paso = pulsos.length > 1 ? pulsos[1] - pulsos[0] : 0.6, n = porCompas(), va = Math.floor(pos / paso + 0.001) + n + 1;
+  const texto = pos < 0 && va >= 1 ? String(va) : '';
+  if ($('conteo').textContent !== texto) $('conteo').textContent = texto;
+}
+/** Un compás se siguió si salió al menos la mitad. Solo cuenta los que ya pasaron. */
+function seguidos(m: Motor, hasta = Infinity): [number, number] {
+  const c = m.compases_seguidos();
+  let [bien, total] = [0, 0];
+  for (let i = 0; i < c.length; i += 3) if ((compases[c[i] + 1] ?? 0) <= hasta) { total++; if (c[i + 2] * 2 >= c[i + 1]) bien++; }
+  return [bien, total];
 }
 
 let antes = 0;
@@ -234,14 +303,21 @@ export function cuadro(ahora: number) {
   const m = s.motor;
   if (andando) {
     m.avanzar(dt);
+    const tarde = juez.revisar(ahoraMismo());
+    if (tarde) avisarPie(tarde);
     if (s.modo !== ESCUCHA) sinGuardar += dt;
     const auto = m.sacar_automaticas();
-    if (s.acompana || s.modo === ESCUCHA) for (let i = 0; i < auto.length; i += 2) sonar(auto[i], auto[i + 1], s.modo === ESCUCHA ? 0.7 : 0.5);
+    if (s.acompana || s.modo === ESCUCHA) for (let i = 0; i < auto.length; i += 3) sonar(auto[i], auto[i + 1], (s.modo === ESCUCHA ? 0.7 : 0.5) * auto[i + 2]);
     marcarPulsos(m.posicion());
-    if (m.perdidas() > perdidasAntes) racha = 0;
+    if (m.perdidas() > perdidasAntes) {
+      racha = 0;
+      calladas += m.perdidas() - perdidasAntes;
+      if (s.sinParar && calladas >= 4) { calladas = 0; reaccion?.('perdido', 4); }
+    }
+    if (s.sinParar) contar(m.posicion());
     perdidasAntes = m.perdidas();
     $('racha').textContent = racha >= 5 ? `${racha} seguidas` : '';
-    $('cuenta').textContent = s.modo === ESCUCHA ? '' : `${m.aciertos()} bien, ${m.errores() + m.perdidas()} mal`;
+    $('cuenta').textContent = s.modo === ESCUCHA ? '' : s.sinParar ? (([b, t]) => (t ? `${b} de ${t} compases` : ''))(seguidos(m, m.posicion())) : `${m.aciertos()} bien, ${m.errores() + m.perdidas()} mal`;
     if (m.terminado()) {
       pausar();
       medir();
@@ -249,11 +325,13 @@ export function cuadro(ahora: number) {
       s.alTerminar({
         puntaje: Math.round(m.puntaje()), aciertos: m.aciertos(), precisas: m.precisas(), perdidas: m.perdidas(), errores: m.errores(),
         compasDificil: errores.some(Boolean) ? errores.indexOf(Math.max(...errores)) + 1 : 0,
+        pedal: armonias && juez.cuenta,
+        compases: s.sinParar ? seguidos(m) : undefined,
       });
       if (!s) return;
     }
   }
-  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt, sinSoplar: !!s.alLeer && tropiezos < 2, tapar: tropiezos < 2 && s.motor.aciertos() ? s.tapar : undefined });
+  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt, sinSoplar: !!s.sinParar || (!!s.alLeer && tropiezos < 2), tapar: tropiezos < 2 && s.motor.aciertos() ? s.tapar : undefined });
   const [a, b] = s.tramo ? [compases[s.tramo[0]], compases[s.tramo[1]]] : [0, compases[compases.length - 1]];
   barra.style.transform = `scaleX(${Math.min(1, Math.max(0, (m.posicion() - a) / (b - a)))})`;
 }

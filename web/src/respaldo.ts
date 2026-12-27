@@ -1,5 +1,6 @@
 // Copia de respaldo en un archivo: personas, avance y canciones propias.
 // Al restaurar se junta con lo que haya: queda lo mejor de cada lado y no se borra nada.
+import { claveDe, partes } from './versiones';
 import {
   ES_MIA, agregarUsuario, ajustes, clavesDe, guardarAjustes, guardarDeUsuario, hoy, importadas, importar, leerDeUsuario, nombrar, soloEquipo, usuarios,
   type Apunte, type Usuario,
@@ -111,7 +112,7 @@ function juntar(clave: string, a: unknown, b: unknown): unknown {
         if (/^(sol|fa):\d{2,3}$/.test(k) && p >= 0 && p <= 1 && n > 0 && n >= (notas[k]?.[1] ?? 0)) notas[k] = [p, n];
       }
       const mayor = (k: string, tope: number) => Math.max(0, Math.floor(Math.max(numero(x[k], tope), numero(y[k], tope))));
-      return { notas, nivel: mayor('nivel', 8), tapa: mayor('tapa', 2), hechas: mayor('hechas', 1e5), bien: 0 };
+      return { notas, nivel: mayor('nivel', 8), tapa: mayor('tapa', 2), hechas: mayor('hechas', 1e5), bien: 0, paso: Math.min(1.1, Math.max(0.5, numero(x.paso, 1.1, 0), numero(y.paso, 1.1, 0)) || 0.7) };
     }
     case 'juegos': {
       const [x, y] = [objeto(a), objeto(b)];
@@ -125,7 +126,7 @@ function juntar(clave: string, a: unknown, b: unknown): unknown {
       const sacadas = union(x.sacadas, y.sacadas);
       return { sacadas, negros: Math.min(sacadas.length, Math.max(0, numero(x.negros, 999, 0), numero(y.negros, 999, 0))), seguidas: Math.max(0, numero(x.seguidas, 9, 0), numero(y.seguidas, 9, 0)) };
     }
-    case 'puesto': return a ?? Object.fromEntries(Object.entries(objeto(b)).filter(([k, v]) => ['avatar', 'marco', 'teclas', 'confeti', 'piel', 'efecto', 'fondo', 'sonido'].includes(k) && typeof v === 'string' && /^[a-z0-9-]{3,40}$/.test(v)));
+    case 'puesto': return a ?? Object.fromEntries(Object.entries(objeto(b)).filter(([k, v]) => ['avatar', 'marco', 'teclas', 'confeti', 'piel', 'efecto', 'fondo', 'sonido', 'metronomo', 'color', 'titulo', 'companero'].includes(k) && typeof v === 'string' && /^[a-z0-9-]{3,40}$/.test(v)));
     // Lo elegido en este aparato manda; en una persona nueva, lo que traía.
     case 'ajustes': return a ?? Object.fromEntries(Object.entries(objeto(b)).filter(([k, v]) => k in ajustes && !(k in soloEquipo(ajustes)) && typeof v === typeof ajustes[k as keyof typeof ajustes]
       && (k !== 'nivel' || ['', 'cero', 'algo', 'lee'].includes(v as string)) && (k !== 'meta' || (numero(v, 1e4) >= 5 && numero(v, 1e4) <= 30)) && (k !== 'vista' || v === 'partitura' || v === 'cascada')));
@@ -161,7 +162,8 @@ export async function restaurar(r: Respaldo): Promise<string[]> {
     await importar({ id: c.id, nombre: c.nombre, bytes });
     aqui.push({ id: c.id, midi: c.midi });
   }
-  const id = (x: string) => otroId.get(x) ?? x;
+  /** Con su versión, si trae: «id~facil». */
+  const id = (x: string) => { const [base, v] = partes(x); return claveDe(otroId.get(base) ?? base, v); };
   const conMisIds = (clave: string, v: unknown) => {
     if (clave === 'repaso') return Object.fromEntries(Object.entries(objeto(v)).map(([k, d]) => [id(k), d]));
     if (clave === 'diario') return lista(v).map(objeto).map(a => (typeof a.id === 'string' ? { ...a, id: id(a.id) } : a));

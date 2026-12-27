@@ -179,7 +179,7 @@ export class Vista {
       c.beginPath();
       c.rect(0, 0, ancho, base);
       c.clip();
-      this.partitura.dibujar(c, ancho, base, pos, estados, esperadas, mias, this.aspecto.nombres, this.aspecto.dedos, o.tapar);
+      this.partitura.dibujar(c, ancho, base, pos, estados, esperadas, mias, this.aspecto.nombres, this.aspecto.dedos, o.tapar, ajustes.pedal !== 'no');
       c.restore();
     } else this.cascada(pos, estados, esperadas, mias, marcas);
 

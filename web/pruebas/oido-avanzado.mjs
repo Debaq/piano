@@ -33,7 +33,7 @@ const casos = {
   },
   async malas() {
     const [p] = await abrir('malas', () => { localStorage.leccionX = 1; }); await elegir(p); await titulo(p, 'Oído avanzado listo'); await p.click('dialog button:has-text("Después")'); await p.click('#menu [data-s=aprender]'); await p.click('.paso >> nth=0'); await p.click('dialog:not(.escena) .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(2500);
-    for (let i = 0; i < 3; i++) { await toca(p, 65); await pausa(900); } const c = await p.textContent('#cuenta'); ok(/^0 bien/.test(c) && !/ 0 mal/.test(c), 'nota equivocada: ' + c);
+    for (let i = 0; i < 3; i++) { await toca(p, 65); await pausa(900); } const c = await p.textContent('#cuenta'); ok(/^0 bien/.test(c) && !/ 0 mal/.test(c), 'nota equivocada: ' + c + (await p.locator('.recado').count() ? '. Aviso en pantalla: ' + await p.locator('.recado').first().textContent() : ''));
     await p.click('#volver'); await p.waitForSelector('.unidad'); await p.click('#menu [data-s=ajustes]'); await p.click('button:has-text("Borrar la descarga")'); await p.waitForSelector('button:has-text("Entrenar con mi piano")'); ok(await equipo(p) === 'clasico' && !(await p.evaluate(() => caches.has('oido-avanzado'))), 'borrar vuelve al clásico');
   },
   async danada() { const [p] = await abrir('danada'); await p.route('**/oido-avanzado.bin*', r => r.fulfill({ body: Buffer.alloc(5000) })); await elegir(p); await titulo(p, 'No pude activarlo'); ok(await equipo(p) !== 'avanzado', 'descarga dañada no se activa'); await foto(p, 'danada'); },

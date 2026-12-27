@@ -5,14 +5,18 @@ import { ETAPAS, LECCIONES, UNIDADES, guiaDe, siguienteDe, type Leccion } from '
 import { CATALOGO, type Pieza } from './catalogo';
 import type { Forma } from './coleccion';
 import { ELENCO, QUIENES, type Quien } from './elenco';
+import { claveDe } from './versiones';
 import { ajustes, diasPracticados, estrellas, guardar, leer, mejorLeccion, metasCumplidas, pasoRuta, rachaDias } from './guardado';
 import { retosCompletos } from './retos';
 
 export const hecha = (l: Leccion) => mejorLeccion(l.id) >= 50;
 
-/** Una estrella por tocarla completa paso a paso, otra lenta y otra a tiempo. */
+/** Una estrella por tocarla completa paso a paso, otra lenta y otra a tiempo, en cualquiera de sus versiones. */
 export const PASOS_COMPLETA = ['todo:espera', 'todo:lento', 'todo:ritmo'];
-export const estrellasCancion = (id: string) => PASOS_COMPLETA.filter(c => pasoRuta(id, c) >= 80).length;
+export const estrellasCancion = (id: string) => PASOS_COMPLETA.filter(c => ([0, 1, 2] as const).some(v => pasoRuta(claveDe(id, v), c) >= 80)).length;
+/** Canciones tocadas a tiempo en Desafío. */
+export const desafioHecho = (id: string) => pasoRuta(claveDe(id, 2), 'todo:ritmo') >= 80;
+export const desafios = () => CATALOGO.filter(p => desafioHecho(p.id)).length;
 export const totalEstrellas = () => LECCIONES.reduce((a, l) => a + estrellas(mejorLeccion(l.id)), 0)
   + CATALOGO.reduce((a, p) => a + estrellasCancion(p.id), 0) + metasCumplidas() + retosCompletos();
 
@@ -33,7 +37,7 @@ export const proxima = (): Pieza | undefined => CATALOGO.find(p => !abiertas.has
 
 // ---------- Rangos y medallas ----------
 
-const RANGOS: [string, number][] = [
+export const RANGOS: [string, number][] = [
   ['Primeras notas', 0], ['Dedo curioso', 5], ['Aprendiz', 12], ['Pulso firme', 22], ['Dos manos', 34], ['Lector de pentagramas', 48], ['Amigo de los acordes', 64],
   ['Intérprete', 82], ['Paseante de escalas', 102], ['Caballero de las negras', 124], ['Solista de salón', 148], ['Narrador de melodías', 174], ['Bailarín de minuetos', 202],
   ['Alma de blues', 232], ['Solista', 264], ['Dedos de seda', 298], ['Domador de arpegios', 334], ['Arquitecto de fugas', 372], ['Pianista de medianoche', 412],

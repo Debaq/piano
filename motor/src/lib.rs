@@ -5,6 +5,8 @@ mod analisis;
 mod cancion;
 mod dedos;
 mod oido;
+mod signos;
+mod versiones;
 mod silencios;
 use cancion::{Cancion, Nota};
 use wasm_bindgen::prelude::*;
@@ -40,6 +42,10 @@ pub struct Motor {
     octava: i8,
     /// Demora de la entrada en segundos reales (el micrófono tarda en reconocer).
     retraso: f64,
+    /// Margen para acertar a tiempo, en segundos reales.
+    ventana: f64,
+    /// Cuenta previa mínima, en segundos de la canción.
+    entrada: f64,
     tramo: Option<(usize, usize)>,
     /// El tramo se repite sin fin, en vez de terminar.
     bucle: bool,
@@ -68,6 +74,8 @@ impl Motor {
             piano: (0, 127),
             octava: 0,
             retraso: 0.0,
+            ventana: VENTANA_RITMO,
+            entrada: 0.0,
             tramo: None,
             bucle: false,
             cola_auto: vec![],
@@ -128,7 +136,7 @@ impl Motor {
 
     fn rebobinar(&mut self) {
         self.estados = vec![PENDIENTE; self.cancion.notas.len()];
-        self.pos = self.limites().0 - ENTRADA * self.velocidad;
+        self.pos = self.limites().0 - self.entrada.max(ENTRADA * self.velocidad);
         self.esperando = false;
         self.sucio = false;
         self.terminado = false;
@@ -165,6 +173,15 @@ impl Motor {
         Cancion::desde_midi(bytes, anacrusa).map(Motor::nuevo)
     }
 
+    /// Otra versión de la canción: 1 fácil, 2 desafío. Con 0, la misma.
+    pub fn version(&self, cual: u8) -> Motor {
+        Motor::nuevo(match cual {
+            1 => versiones::facil(&self.cancion),
+            2 => versiones::desafio(&self.cancion),
+            _ => self.cancion.clone(),
+        })
+    }
+
     /// Plano: [tono, inicio, duración, mano] por nota.
     pub fn notas(&self) -> Vec<f64> {
         self.cancion.notas.iter().flat_map(|n| [n.tono as f64, n.inicio, n.duracion, n.mano as f64]).collect()
@@ -178,6 +195,11 @@ impl Motor {
     /// Silencios por dibujar: [inicio, negras, mano] cada uno. Con 0 negras, el compás entero.
     pub fn silencios(&self) -> Vec<f64> {
         silencios::silencios(&self.cancion).iter().flat_map(|s| [s.inicio, s.negras, s.mano as f64]).collect()
+    }
+
+    /// Signos de expresión: [clase, inicio, fin, mano] cada uno. Las clases están en `signos.rs`.
+    pub fn signos(&self) -> Vec<f64> {
+        self.cancion.signos.iter().flat_map(|s| [s.clase as f64, s.inicio, s.fin, s.mano as f64]).collect()
     }
 
     /// Duración de cada nota en negras.
@@ -240,6 +262,27 @@ impl Motor {
 
     pub fn poner_velocidad(&mut self, v: f64) {
         self.velocidad = v.clamp(0.1, 2.0);
+    }
+
+    /// Leer sin detenerse: un compás entero de cuenta y más margen para acertar.
+    pub fn sin_parar(&mut self) {
+        let c = &self.cancion.compases;
+        self.entrada = c[1] - c[0] + 0.3;
+        self.ventana = 0.28;
+        self.reiniciar();
+    }
+
+    /// Por compás con notas del alumno: [compás, notas, acertadas].
+    pub fn compases_seguidos(&self) -> Vec<u32> {
+        let mut v = vec![[0u32; 2]; self.errores_compas.len()];
+        for (n, e) in self.cancion.notas.iter().zip(&self.estados) {
+            if self.practicada(n) {
+                let c = &mut v[self.compas_de(n.inicio)];
+                c[0] += 1;
+                c[1] += (*e == ACERTADA) as u32;
+            }
+        }
+        v.iter().enumerate().filter(|(_, c)| c[0] > 0).flat_map(|(i, c)| [i as u32, c[0], c[1]]).collect()
     }
 
     /// Repite los compases [desde, hasta), contados desde 0.
@@ -315,12 +358,13 @@ impl Motor {
             }
             if self.estados[i] == PENDIENTE && self.en_tramo(n) && !self.practicada(n) {
                 self.estados[i] = AUTOMATICA;
-                self.cola_auto.extend([n.tono as f64, n.duracion / self.velocidad]);
+                let (dura, fuerza) = signos::sonido(&self.cancion.signos, n, self.modo == ESCUCHA);
+                self.cola_auto.extend([n.tono as f64, dura / self.velocidad, fuerza]);
             }
         }
         self.pos = sig;
         if self.modo == RITMO {
-            self.perder_hasta(self.pos - (VENTANA_RITMO + self.retraso) * self.velocidad);
+            self.perder_hasta(self.pos - (self.ventana + self.retraso) * self.velocidad);
         }
         if self.tramo.is_some() {
             let fin = self.limites().1;
@@ -360,7 +404,7 @@ impl Motor {
             }
             return 1;
         }
-        let ventana = VENTANA_RITMO * self.velocidad;
+        let ventana = self.ventana * self.velocidad;
         let pos = self.pos - self.retraso * self.velocidad;
         let mejor = self
             .pendientes()
@@ -404,7 +448,7 @@ impl Motor {
         v
     }
 
-    /// Notas que debe hacer sonar la app: [tono, duración real] por nota.
+    /// Notas que debe hacer sonar la app: [tono, duración real, volumen respecto de lo normal] por nota.
     pub fn sacar_automaticas(&mut self) -> Vec<f64> {
         std::mem::take(&mut self.cola_auto)
     }
@@ -507,6 +551,27 @@ mod tests {
     }
 
     #[test]
+    fn signos_de_expresion() {
+        let m = Motor::desde_texto("bpm=60\nD: p ( C4 D4 ) E4' F4^ | < G4:2 A4:2 | f C5:4 |\nI: Ped C3:4 * | Ped F2:4 * | C3:4 |").unwrap();
+        let s = m.signos();
+        let de = |c: u8| s.chunks(4).filter(|x| x[0] == c as f64).map(|x| (x[1], x[2], x[3])).collect::<Vec<_>>();
+        assert_eq!(de(signos::LIGADURA), [(0.0, 1.0, 1.0)]);
+        assert_eq!(de(signos::STACCATO), [(2.0, 2.0, 1.0)]);
+        assert_eq!(de(signos::ACENTO), [(3.0, 3.0, 1.0)]);
+        assert_eq!(de(signos::CRESCENDO), [(4.0, 8.0, 1.0)]);
+        assert_eq!(de(signos::PEDAL), [(0.0, 4.0, 2.0), (4.0, 8.0, 2.0)]);
+        assert_eq!((de(11), de(13)), (vec![(0.0, 0.0, 1.0)], vec![(8.0, 8.0, 1.0)]));
+        // Al escuchar: el staccato es corto salvo bajo el pedal, y el volumen crece hasta el forte.
+        let suena = |t: f64, pedal| signos::sonido(&m.cancion.signos, m.cancion.notas.iter().find(|n| n.inicio == t && n.mano == 1).unwrap(), pedal);
+        assert_eq!((suena(2.0, false).0, suena(2.0, true).0), (0.45, 2.0));
+        assert!((suena(3.0, false).1 - 0.845).abs() < 1e-9);
+        assert!((suena(6.0, false).1 - 0.95).abs() < 1e-9 && suena(8.0, false).1 == 1.25);
+        for malo in ["D: ( C4", "D: C4 )", "D: < C4", "D: * C4", "D: Ped C4", "D: Ped *", "D: ! C4"] {
+            assert!(Cancion::desde_texto(malo).is_err(), "{malo}");
+        }
+    }
+
+    #[test]
     fn une_voces_duplicadas() {
         let c = Cancion::desde_texto("bpm=60\nD: C4 D4\nI: C4:2").unwrap();
         assert_eq!(c.notas.len(), 2);
@@ -525,7 +590,7 @@ mod tests {
         assert_eq!(m.tocar(60), 1);
         correr(&mut m, 5.0);
         assert_eq!(m.posicion(), 1.0);
-        assert_eq!(m.sacar_automaticas(), vec![48.0, 4.0, 52.0, 4.0]);
+        assert_eq!(m.sacar_automaticas(), vec![48.0, 4.0, 1.0, 52.0, 4.0, 1.0]);
         for t in [62, 64, 65, 67] {
             assert_eq!(m.tocar(t), 1);
             correr(&mut m, 5.0);
@@ -547,6 +612,20 @@ mod tests {
         m.tocar(52);
         correr(&mut m, 0.5);
         assert!(m.posicion() > 0.4);
+    }
+
+    #[test]
+    fn sin_parar_cuenta_un_compas_y_deja_volver_a_entrar() {
+        let mut m = Motor::desde_texto(SIMPLE).unwrap();
+        m.configurar(RITMO, 1);
+        m.sin_parar();
+        assert!((m.posicion() + 4.3).abs() < 1e-9);
+        // Se pierde el primer compás entero y entra en el segundo, un cuarto de segundo tarde.
+        correr(&mut m, 4.3 + 4.25);
+        assert_eq!(m.tocar(67), 1);
+        correr(&mut m, 6.0);
+        assert!(m.terminado());
+        assert_eq!(m.compases_seguidos(), vec![0, 4, 0, 1, 1, 1]);
     }
 
     #[test]

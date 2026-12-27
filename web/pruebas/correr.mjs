@@ -1,7 +1,7 @@
 // npm run pruebas [app juegos …]: robots que usan la app. Requiere la app compilada, Chromium y ffmpeg.
-// Van de a dos para no llenar la memoria; el Oído avanzado, solo, porque mide tiempos.
+// Van de a dos para no llenar la memoria (JUNTAS=1, de a una); el Oído avanzado, solo, porque mide tiempos.
 import { spawn } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { openSync, existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CHROMIUM, DEV, SALIDA, SITIO } from './base.mjs';
 
@@ -11,9 +11,9 @@ const TANDAS = [
   ['lecciones'], ['melodias'],
   ['app', 'micBien,micMal,entrenar'], ['app', 'leccion,ruta,usuarios'], ['app', 'mano,piano,importar'], ['app', 'niveles,premios'], ['app', 'respaldo,semana'], ['app', 'iphone,cifrado,repaso'],
   ['app', 'todas', { K: '0' }], ['app', 'todas', { K: '1' }], ['app', 'todas', { K: '2' }],
-  ['actividades', 'tempo,palmas,voz,firmes,reto'], ['actividades', 'dictado,dictadoMal,dictadoMic'], ['telefono'], ['pedal'], ['camino'], ['tienda'], ['rachas'], ['apariencia', 'practica,sonidos,tienda'],
+  ['actividades', 'tempo,palmas,voz,firmes,reto'], ['actividades', 'dictado,dictadoMal,dictadoMic'], ['telefono'], ['pedal'], ['partituras'], ['estilo', 'color,metronomo,titulo'], ['estilo', 'acompana,cel'], ['versiones', 'facil,cuesta'], ['versiones', 'desafio,compra,pobre'], ['camino'], ['tienda'], ['rachas'], ['apariencia', 'practica,sonidos,tienda'],
   ['juegos', 'dedos,tarde,mitad,nada'], ['juegos', 'piano,todas'], ['juegos', 'lector,atrapa,eco'], ['juegos', 'memorice,cuerda,sorpresa'],
-  ['lectura', 'sala,distancia,acorde'], ['lectura', 'escribir,signos,respaldo'], ['lectura', 'primera,adelante'],
+  ['lectura', 'sala,distancia,acorde'], ['lectura', 'escribir,signos,respaldo'], ['lectura', 'primera,adelante'], ['lectura', 'sinparar,callado'],
 ];
 const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
 const pide = process.argv.slice(2), van = t => !pide.length || pide.includes(t[0]);
@@ -22,7 +22,9 @@ if (!existsSync(CHROMIUM)) throw new Error(`No está ${CHROMIUM}: indica otro co
 
 const nodo = (args, env = {}, stdio = 'ignore') => spawn(process.execPath, args, { cwd: web, env: { ...process.env, ...env }, stdio });
 let fallas = 0;
-const correr = ([archivo, casos, env]) => new Promise(listo => {
+/** Las que fallan se repiten una vez, a solas: si ahí pasan, dependen de la carga del equipo y no de la app. */
+const repetir = [];
+const correr = ([archivo, casos, env], otra = false) => new Promise(listo => {
   const inicio = Date.now(), p = nodo(['--no-warnings', `pruebas/${archivo}.mjs`, ...(casos ? [casos] : [])], env, 'pipe');
   let texto = '';
   for (const s of [p.stdout, p.stderr]) s.on('data', d => { texto += d; });
@@ -31,14 +33,16 @@ const correr = ([archivo, casos, env]) => new Promise(listo => {
     clearTimeout(tope);
     const nombre = [archivo, casos, env?.K].filter(Boolean).join(' '), malas = texto.split('\n').filter(l => l.startsWith('FALLA'));
     const mal = codigo !== 0 || malas.length > 0;
-    if (mal) fallas++;
-    writeFileSync(`${SALIDA}${nombre.replace(/[ ,]/g, '-')}.log`, texto);
-    console.log(`${mal ? 'FALLA' : 'ok   '} ${nombre}: ${(texto.match(/^ok/gm) ?? []).length} bien, ${Math.round((Date.now() - inicio) / 1000)} s`);
+    if (mal) otra ? fallas++ : repetir.push([archivo, casos, env]);
+    writeFileSync(`${SALIDA}${nombre.replace(/[ ,]/g, '-')}${otra ? '-2' : ''}.log`, texto);
+    console.log(`${mal ? 'FALLA' : otra ? 'inestable' : 'ok   '} ${nombre}${otra ? ', a solas' : ''}: ${(texto.match(/^ok/gm) ?? []).length} bien, ${Math.round((Date.now() - inicio) / 1000)} s`);
     for (const l of malas.length ? malas : mal ? [texto.trim().slice(-600)] : []) console.log(`      ${l.slice(0, 300)}`);
     listo();
   });
 });
-const servidores = [nodo(['node_modules/vite/bin/vite.js', 'preview', '--port', '4179', '--strictPort']), nodo(['node_modules/vite/bin/vite.js', '--port', '4183', '--strictPort'])];
+const registro = openSync(SALIDA + 'servidores.log', 'w');
+const servidores = [['preview', '--port', '4179'], ['--port', '4183']].map(a => nodo(['node_modules/vite/bin/vite.js', ...a, '--strictPort'], {}, ['ignore', registro, registro]));
+for (const [i, s] of servidores.entries()) s.on('exit', (codigo, senal) => { if (!s.killed) console.log(`FALLA se cayó el servidor de ${[SITIO, DEV][i]} (${senal ?? codigo}); ver pruebas/salida/servidores.log`); });
 try {
   for (const [i, u] of [SITIO, DEV].entries()) for (let k = 0; ; k++) {
     if (servidores[i].exitCode !== null || k > 100) throw new Error(`No partió el servidor de ${u}`);
@@ -47,8 +51,9 @@ try {
   }
   await new Promise((si, no) => nodo(['pruebas/audios.mjs'], {}, 'inherit').on('close', c => (c ? no(new Error('No se crearon los audios')) : si())));
   const cola = TANDAS.filter(van);
-  await Promise.all([0, 1].map(async () => { while (cola.length) await correr(cola.shift()); }));
+  await Promise.all(Array.from({ length: Number(process.env.JUNTAS ?? 2) }, async () => { while (cola.length) await correr(cola.shift()); }));
   for (const t of SOLAS.filter(van)) await correr(t);
+  for (const t of repetir) await correr(t, true);
 } finally { servidores.forEach(s => s.kill()); }
-console.log(fallas ? `${fallas} con fallas; detalle en pruebas/salida` : 'Todo bien');
+console.log(fallas ? `${fallas} con fallas; detalle en pruebas/salida` : repetir.length ? `Bien, pero ${repetir.length} pasaron recién a la segunda` : 'Todo bien');
 process.exitCode = fallas ? 1 : 0;

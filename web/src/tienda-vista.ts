@@ -1,14 +1,16 @@
 // Pantallas de Premios donde se junta, se compra y se gira: colecciones, tienda y Gramola.
 import { calma } from './animar';
 import { Efectos, fondoDe, pielDe, pintarFondo } from './apariencia';
-import { ponerTimbre, presionar, soltar } from './audio';
+import { activarAudio, clic, ponerTimbre, presionar, soltar } from './audio';
 import { dibujoAvatar, dibujoGramola, dibujoPiezas, dibujoPremio, tecla } from './coleccion';
 import { COMPOSITORES } from './compositores';
+import { CATALOGO, type Pieza } from './catalogo';
 import { h, opciones } from './dom';
+import { abierta } from './premios';
 import { ajustarLienzo, dibujarTeclado, medirTeclas } from './teclado';
 import { usuario, type Usuario } from './guardado';
 import {
-  COLECCIONES, FIGURITAS, GIRO, RAREZAS, TIENDA, alcanza, aspectoDeUsuario, completa, comprar, girar, misAvatares, paraSeguro, piezasDe, pintarTeclas, poner, puesto, quedanFiguritas, sacada, saldo, tiene,
+  precioCancion, COLECCIONES, FIGURITAS, GIRO, RAREZAS, TIENDA, alcanza, aspectoDeUsuario, completa, comprar, girar, misAvatares, misTitulos, ponerTitulo, tituloPuesto, paraSeguro, piezasDe, pintarTeclas, poner, puesto, quedanFiguritas, sacada, saldo, tiene,
   type Articulo, type Avatar, type Premio, type Rareza, type Tipo,
 } from './tienda';
 
@@ -21,6 +23,8 @@ export interface Marco {
   /** Avisa la próxima tecla que se toque en el piano. */
   esperarTecla(f?: () => void): void;
   verCanciones(): void;
+  /** La hoja de una canción cerrada, donde se oye y se compra. */
+  verCerrada(p: Pieza): void;
   nombreNota(n: string): string;
 }
 
@@ -36,7 +40,7 @@ export function fichaSaldo() {
   const s = saldo();
   return h('span', { class: 'dato saldo' }, monedas(s.blancas), monedas(s.negras, true));
 }
-const comoGanar = () => h('p', { class: 'como-ganar' }, tecla(), ' 1 por cada minuto que practicas, salga como salga, y 5 por cada ★ nueva. ', tecla(true), ' 1 por cada premio o reto del día completo, y 3 por colección.');
+const comoGanar = () => h('p', { class: 'como-ganar' }, tecla(), ' 1 por cada minuto que practicas, salga como salga, y 5 por cada ★ nueva. ', tecla(true), ' 1 por cada premio, reto del día completo o canción en Desafío, y 3 por colección.');
 
 // ---------- Colecciones ----------
 
@@ -52,8 +56,8 @@ export function panelColecciones(m: Marco) {
 
 // ---------- Tienda ----------
 
-const NOMBRES: Record<Tipo, string> = { piel: 'Teclados', efecto: 'Efectos', fondo: 'Fondos', sonido: 'Sonidos', avatar: 'Avatares', marco: 'Marcos', teclas: 'Manos', confeti: 'Confeti' };
-let viendo: Tipo = 'piel';
+const NOMBRES: Record<Tipo, string> = { piel: 'Teclados', efecto: 'Efectos', fondo: 'Fondos', sonido: 'Sonidos', avatar: 'Avatares', marco: 'Marcos', teclas: 'Manos', confeti: 'Confeti', metronomo: 'Metrónomos', color: 'Colores' };
+let viendo: Tipo | 'cancion' = 'cancion';
 
 function muestra(a: Articulo) {
   if (a.quien) return h('span', { class: 'muestra' }, dibujoAvatar({ quien: a.quien }));
@@ -65,6 +69,8 @@ function muestra(a: Articulo) {
     return h('span', { class: 'muestra lienzo' }, lienzo);
   }
   if (a.tipo === 'sonido') return h('span', { class: 'muestra sonido' }, dibujoPremio({ forma: 'disco', grado: TIENDA.indexOf(a) % 8, de: '♪' }));
+  if (a.tipo === 'metronomo') return h('span', { class: 'muestra' }, dibujoAvatar({ quien: 'tempo' }));
+  if (a.tipo === 'color') return h('span', { class: 'muestra app', style: `--a:${a.colores![0]};--f:${a.colores![1]}` }, h('i'), h('i'), h('i'));
   if (a.colores) return h('span', { class: 'muestra manos' }, ...[a.colores[1], a.colores[0]].flatMap((c, i) => [0, 1, 2].map(k => h('i', { style: `background:${c};height:${[60, 84, 46, 70, 52, 88][i * 3 + k]}%` }))));
   return h('span', { class: 'muestra signos' }, ...a.signos!.concat(a.signos!, a.signos!).slice(0, 5).map((s, i) => h('i', { style: `color:${COLORES_CONFETI[i % 4]}` }, s)));
 }
@@ -121,25 +127,34 @@ function probador(a: Articulo) {
   requestAnimationFrame(t => { antes = t; cuadro(t); });
   return lienzo;
 }
+/** Dos compases de cuatro. */
+function oirMetronomo(a: Articulo) {
+  activarAudio();
+  for (let i = 0; i < 8; i++) setTimeout(() => clic(i % 4 === 0, a.id), i * 480);
+}
 const sePrueba = (a: Articulo) => ['piel', 'efecto', 'fondo', 'sonido'].includes(a.tipo);
 export const COLORES_CONFETI = ['#d8431f', '#ffb800', '#4f49cf', '#13965c'];
 
 export function panelTienda(m: Marco) {
   const caja = h('div', { class: 'estante' });
   const usar = (a: Articulo) => { poner(a.tipo, puesto[a.tipo] === a.id ? undefined : a.id); m.repintar(); };
-  const pinta = () => caja.replaceChildren(...TIENDA.filter(a => a.tipo === viendo).map(a => {
+  const cerradas = () => CATALOGO.filter(p => !abierta(p.id)).map(p => h('button', { class: 'articulo', onclick: () => m.verCerrada(p) },
+    h('span', { class: 'muestra sonido' }, dibujoPremio({ forma: 'disco', grado: p.tono % 8, de: '♪' })), h('b', {}, p.nombre), h('small', {}, p.autor), monedas(precioCancion(p.id))));
+  const pinta = () => viendo === 'cancion' ? caja.replaceChildren(...(cerradas().length ? cerradas() : [h('p', { class: 'texto' }, 'Ya tienes todas las canciones.')])) : caja.replaceChildren(...TIENDA.filter(a => a.tipo === viendo).map(a => {
     const mio = tiene(a), en = puesto[a.tipo] === a.id;
     return h('button', { class: en ? 'articulo en-uso' : mio ? 'articulo mio' : 'articulo', onclick: () => (mio ? usar(a) : hojaCompra(a, m)) },
       muestra(a), h('b', {}, a.nombre), mio ? h('small', {}, en ? 'En uso. Quitar' : 'Usar') : a.rareza ? h('small', { class: 'en-gramola', style: `--q:${RAREZAS[a.rareza].color}` }, 'En la Gramola') : monedas(a.precio, a.negras));
   }));
   pinta();
   return h('section', { class: 'panel tienda' }, h('h2', {}, 'Tienda'), comoGanar(),
-    opciones('Qué ver', (Object.keys(NOMBRES) as Tipo[]).map(t => ({ valor: t, texto: NOMBRES[t] })), viendo, t => { viendo = t; pinta(); }), caja);
+    opciones<Tipo | 'cancion'>('Qué ver', [{ valor: 'cancion', texto: 'Canciones' }, ...(Object.keys(NOMBRES) as Tipo[]).map(t => ({ valor: t, texto: NOMBRES[t] }))], viendo, t => { viendo = t; pinta(); }), caja);
 }
 
 function hojaCompra(a: Articulo, m: Marco) {
   const s = saldo()[a.negras ? 'negras' : 'blancas'], falta = a.precio - s;
   m.mostrarHoja('compra', sePrueba(a) ? probador(a) : muestra(a), h('h2', {}, a.nombre), sePrueba(a) && h('p', { class: 'pista' }, a.tipo === 'fondo' ? 'Se ve en la vista Cascada.' : a.tipo === 'sonido' ? 'Toca las teclas: así sonará la app.' : 'Toca las teclas para probarlo.'),
+    a.tipo === 'metronomo' && h('button', { class: 'oir', onclick: () => oirMetronomo(a) }, 'Oírlo'), a.tipo === 'metronomo' && h('p', { class: 'pista' }, 'Con micrófono suena el de siempre, para no confundir a tu Oído.'),
+    a.tipo === 'color' && h('p', { class: 'pista' }, 'Cambia los botones y el fondo de la app.'),
     h('p', { class: 'texto' }, a.rareza ? `Sale de la Gramola, en los premios ${a.rareza === 'epica' ? 'épicos' : 'legendarios'}.` : falta > 0 ? `Te faltan ${falta} ${a.negras ? `negras. Cada premio o reto del día completo da una.` : `blancas. Cada minuto de práctica da una, y cada ★ nueva, cinco.`}` : `Te quedarían ${-falta}.`),
     h('div', { class: 'acciones' }, h('button', { onclick: m.cerrar }, 'Volver'),
       !a.rareza && falta <= 0 && h('button', { class: 'principal', onclick: () => { if (comprar(a)) { poner(a.tipo, a.id); m.arpegio([72, 76, 79, 84]); } m.cerrar(); m.repintar(); } }, 'Comprar ', monedas(a.precio, a.negras))));
@@ -219,6 +234,16 @@ export function elegirAvatar(m: Marco, volver: () => void) {
   m.mostrarHoja('', h('h2', {}, 'Tu avatar'), !mios.length && h('p', { class: 'texto' }, 'Los avatares se ganan en Colecciones y en la Gramola, o se compran en la Tienda. Todo está en Premios.'),
     h('div', { class: 'album' }, h('button', { class: 'figurita', 'aria-pressed': String(!puesto.avatar), onclick: () => pon() }, cara(usuario, { avatar: undefined }), h('small', {}, 'Tu inicial')),
       ...mios.map(a => h('button', { class: 'figurita', 'aria-pressed': String(puesto.avatar === a.id), onclick: () => pon(a.id) }, dibujoAvatar(a), h('small', {}, a.nombre)))),
+    h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: volver }, 'Listo')));
+}
+
+/** El título que va bajo el nombre: el rango de ahora, uno ya ganado o ninguno. */
+export function elegirTitulo(m: Marco, volver: () => void) {
+  const pon = (id?: string | false) => { ponerTitulo(id); m.repintar(); volver(); };
+  const boton = (texto: string, detalle: string, en: boolean, id?: string | false) => h('button', { 'aria-pressed': String(en), onclick: () => pon(id) }, h('b', {}, texto), detalle && h('small', {}, detalle));
+  const puestoAhora = tituloPuesto();
+  m.mostrarHoja('', h('h2', {}, 'Tu título'), h('p', { class: 'texto' }, 'Va junto a tu nombre. Ganas uno con cada rango y otro cuando te haces inseparable de alguien del elenco.'),
+    h('div', { class: 'tarjetas titulos' }, boton('Mi rango de ahora', 'Cambia solo cuando subes', puestoAhora?.id === ''), ...misTitulos().map(t => boton(t.nombre, '', puestoAhora?.id === t.id, t.id)), boton('Ninguno', '', !puestoAhora, false)),
     h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: volver }, 'Listo')));
 }
 

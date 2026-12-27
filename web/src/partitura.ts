@@ -18,14 +18,22 @@ export const SIGNO = { redonda: REDONDA, blanca: BLANCA, negra: NEGRA, sostenido
 export const pasoDe = (tono: number, bemoles = false) => Math.floor(tono / 12) * 7 - 7 + (bemoles ? GRADO_BEM : GRADO_SOST)[tono % 12];
 
 interface Nota { i: number; tono: number; paso: number; dedo: number; mano: number }
-interface Grupo { inicio: number; fin: number; figura: number; penta: number; notas: Nota[]; arriba: boolean; barra?: Barra }
+interface Grupo { inicio: number; fin: number; figura: number; penta: number; notas: Nota[]; arriba: boolean; barra?: Barra; staccato?: boolean; acento?: boolean; /** Lo más lejos que llega su ligadura, en este cuadro. */ arco?: { abajo: boolean; y: number } }
 interface Silencio { inicio: number; negras: number; penta: number; mano: number }
+interface Signo { clase: number; inicio: number; fin: number; mano: number }
+/** Los mismos números que `motor/src/signos.rs`. */
+const LIGADURA = 0, CRESCENDO = 1, DIMINUENDO = 2, PEDAL = 3, STACCATO = 5, ACENTO = 6, MATIZ = 10;
+const P = '\uE520', F = '\uE522';
+const MATICES = [P + P, P, '\uE52D', F, F + F];
+interface Arco { grupos: Grupo[]; abajo: boolean; mano: number }
 interface Barra { grupos: Grupo[]; arriba: boolean }
 
 /** Partitura que avanza hacia una línea fija. */
 export class Partitura {
   private grupos: Grupo[] = [];
   private silencios: Silencio[] = [];
+  private signos: Signo[] = [];
+  private arcos: Arco[] = [];
   private compases = new Float64Array() as Float64Array;
   private pentas: number[] = [];
   private pxNegra = 100;
@@ -89,6 +97,23 @@ export class Partitura {
       for (const x of g.barra.grupos) x.arriba = g.barra.arriba;
     }
     this.grupos = grupos;
+    this.signos = [];
+    this.arcos = [];
+    const planos = m.signos();
+    for (let i = 0; i < planos.length; i += 4) {
+      const [clase, inicio, fin, mano] = planos.subarray(i, i + 4);
+      const suyos = grupos.filter(g => g.notas[0].mano === mano && g.inicio > inicio - 0.01 && g.inicio < fin + 0.01);
+      if (clase === STACCATO) for (const g of suyos) g.staccato = true;
+      else if (clase === ACENTO) for (const g of suyos) g.acento = true;
+      else if (clase === LIGADURA) {
+        // Por el lado de las cabezas; si las plicas van mezcladas, por arriba.
+        const abajo = suyos.every(g => g.arriba);
+        if (suyos.length > 1) {
+          this.arcos.push({ grupos: suyos, abajo, mano });
+          for (const g of suyos) g.arco = { abajo, y: 0 };
+        }
+      } else this.signos.push({ clase, inicio, fin, mano });
+    }
     this.pentas = [...new Set(grupos.map(g => g.penta))].sort();
     // Cada mano calla en su pentagrama; si ninguna nota suya lo usa, no se dibuja.
     this.silencios = [];
@@ -114,7 +139,7 @@ export class Partitura {
   }
 
   dibujar(c: CanvasRenderingContext2D, ancho: number, alto: number, pos: number, estados: Uint8Array,
-    esperadas: Set<number>, mias: (mano: number, tono: number) => boolean, nombres: boolean, dedos: boolean, tapar?: number) {
+    esperadas: Set<number>, mias: (mano: number, tono: number) => boolean, nombres: boolean, dedos: boolean, tapar?: number, conPedal = true) {
     const doble = this.pentas.length > 1;
     const e = Math.min(alto / (alto < 300 ? (doble ? 22 : 13) : doble ? 25 : 15), 16); // espacio entre líneas
     const alturaTotal = doble ? 15 * e : 4 * e;
@@ -163,6 +188,13 @@ export class Partitura {
       c.fillStyle = mias(s.mano, 60) ? '#6d5c82' : '#c3b8d1';
       signo(SILENCIO[String(s.negras)], sx, linea(s.penta) - (s.negras ? 2 : 3) * e);
     }
+    /** Dónde termina la plica. */
+    const puntaDe = (g: Grupo) => {
+      const ys = (g.barra?.grupos ?? [g]).flatMap(q => q.notas.map(n => y(n, q.penta)));
+      const largo = g.barra ? 3.2 * e : 3.5 * e;
+      return g.arriba ? Math.min(...ys) - largo : Math.max(...ys) + largo;
+    };
+    this.expresion(c, { e, x, y, linea, alto, ancho, puntaDe, mias, conPedal });
     const conHalo = new Set<number>();
     for (const g of this.grupos) {
       const gx = x(g.inicio);
@@ -186,11 +218,7 @@ export class Partitura {
       let fondo = baja + e;
       if (g.figura < 4) {
         const xs = g.arriba ? gx + 0.55 * e : gx - 0.55 * e;
-        let punta: number;
-        if (g.barra) {
-          const todas = g.barra.grupos.flatMap(q => q.notas.map(n => y(n, q.penta)));
-          punta = g.arriba ? Math.min(...todas) - 3.2 * e : Math.max(...todas) + 3.2 * e;
-        } else punta = g.arriba ? alta - 3.5 * e : baja + 3.5 * e;
+        const punta = puntaDe(g);
         c.fillStyle = color;
         c.fillRect(xs - 0.8, Math.min(punta, g.arriba ? baja : alta), 1.6, Math.abs(punta - (g.arriba ? baja : alta)));
         if (g.barra) {
@@ -239,15 +267,36 @@ export class Partitura {
         }
       });
 
+      let sobre = Math.min(tope, base - 4 * e) - 0.9 * e;
+      c.fillStyle = color;
+      if (g.staccato) {
+        const lado = g.arriba ? 1 : -1, cerca = g.arriba ? baja : alta;
+        // Sobre una línea no se vería: baja o sube medio espacio más.
+        const enLinea = Math.abs(((base - cerca) / e) % 1) < 0.1;
+        c.beginPath();
+        c.arc(gx, cerca + lado * (enLinea ? 1.5 : 1.05) * e, 0.24 * e, 0, 7);
+        c.fill();
+        if (!g.arriba) sobre = Math.min(sobre, alta - 2.1 * e);
+      }
+      if (g.arco && !g.arco.abajo) sobre = Math.min(sobre, g.arco.y - 0.5 * e);
+      if (g.acento) { signo('\uE4A0', gx, sobre + 0.1 * e); sobre -= 1.2 * e; }
       if (dedos) {
-        const arriba = Math.min(tope, base - 4 * e) - 0.9 * e;
+        const arriba = sobre;
         const conDedo = g.notas.filter(n => n.dedo && mias(n.mano, n.tono));
         c.font = `800 ${1.35 * e}px ${LETRA}`;
-        conDedo.forEach((n, k) => { c.fillStyle = colorDe(n); c.fillText(String(n.dedo), gx, arriba - k * 1.3 * e); });
+        // Con borde blanco: que ni un regulador ni una plica los tape.
+        c.strokeStyle = '#fff';
+        c.lineWidth = 0.35 * e;
+        c.lineJoin = 'round';
+        conDedo.forEach((n, k) => {
+          if (this.signos.length) c.strokeText(String(n.dedo), gx, arriba - k * 1.3 * e);
+          c.fillStyle = colorDe(n);
+          c.fillText(String(n.dedo), gx, arriba - k * 1.3 * e);
+        });
       }
       if (nombres) {
         c.font = `650 ${Math.max(11, 1.05 * e)}px ${LETRA}`;
-        const abajo = Math.max(fondo, base) + 1.7 * e;
+        const abajo = Math.max(Math.max(fondo, base) + 1.7 * e, g.arco?.abajo ? g.arco.y + 1.3 * e : 0);
         [...g.notas].reverse().forEach((n, k) => { c.fillStyle = colorDe(n); c.fillText(nombre(n.tono, this.bemoles), gx, abajo + k * 1.15 * e); });
       }
     }
@@ -278,6 +327,66 @@ export class Partitura {
       signo(CLAVE[p], 1.4 * e, linea(p) - (p === SOL ? e : 3 * e));
     }
     if (doble) c.fillRect(0, y0, 3, alturaTotal);
+  }
+
+  /** Ligaduras, matices, reguladores y pedal. Staccato y acento van con su nota. */
+  private expresion(c: CanvasRenderingContext2D, o: {
+    e: number; alto: number; ancho: number; conPedal: boolean; x(t: number): number; y(n: Nota, p: number): number;
+    linea(p: number): number; puntaDe(g: Grupo): number; mias(mano: number, tono: number): boolean;
+  }) {
+    const { e, x, linea } = o;
+    const fuera = (a: number, b: number) => b < -60 || a > o.ancho + 60;
+    const signo = (s: string, px: number, py: number, tam = 4) => { c.font = `${tam * e}px ${SIGNOS}`; c.fillText(s, px, py); };
+    const tinta = (mano: number) => (o.mias(mano, 60) ? '#4a3862' : '#ab9fbd');
+    for (const a of this.arcos) {
+      const lado = a.abajo ? 1 : -1;
+      const borde = (g: Grupo) => (a.abajo ? o.y(g.notas[0], g.penta) + 0.9 * e : g.arriba && g.figura < 4 ? o.puntaDe(g) - 0.4 * e : o.y(g.notas.at(-1)!, g.penta) - 0.9 * e);
+      const [xa, xb] = [x(a.grupos[0].inicio), x(a.grupos.at(-1)!.inicio)];
+      if (fuera(xa, xb)) continue;
+      const ys = a.grupos.map(g => borde(g) + (g.staccato ? lado * 0.7 * e : 0));
+      const [ya, yb] = [ys[0], ys.at(-1)!];
+      // La curva pasa por fuera de todas las notas que abraza.
+      const medio = (a.abajo ? Math.max(...ys) : Math.min(...ys)) + lado * 0.9 * e;
+      for (const g of a.grupos) g.arco!.y = medio;
+      const control = (medio - (ya + yb) / 8) / 0.75;
+      const [p1, p2] = [xa + (xb - xa) * 0.22, xb - (xb - xa) * 0.22];
+      c.fillStyle = tinta(a.mano);
+      c.beginPath();
+      c.moveTo(xa, ya);
+      c.bezierCurveTo(p1, control, p2, control, xb, yb);
+      c.bezierCurveTo(p2, control - lado * 0.32 * e, p1, control - lado * 0.32 * e, xa, ya);
+      c.fill();
+    }
+    // Entre los dos pentagramas, o debajo del único que hay.
+    const yMatiz = linea(this.pentas[0]) + (this.pentas.length > 1 ? 4.6 : 4.3) * e;
+    const yPedal = Math.min(linea(this.pentas.at(-1)!) + 4.4 * e, o.alto - 0.6 * e);
+    for (const s of this.signos) {
+      const [xa, xb] = [x(s.inicio), x(s.fin)];
+      if (fuera(xa, xb)) continue;
+      c.fillStyle = c.strokeStyle = tinta(s.mano);
+      if (s.clase >= MATIZ) {
+        // A la izquierda de su nota: justo debajo van los dedos de la otra mano.
+        c.textAlign = 'right';
+        signo(MATICES[s.clase - MATIZ], xa - 1.1 * e, yMatiz, 4.4);
+        c.textAlign = 'center';
+      }
+      else if (s.clase === PEDAL) {
+        if (!o.conPedal) continue;
+        signo('\uE650', xa, yPedal, 3.2);
+        // Se suelta justo antes del que sigue.
+        signo('\uE655', xb - 2.6 * e, yPedal, 3.2);
+      } else if (s.clase === CRESCENDO || s.clase === DIMINUENDO) {
+        const [ini, fin] = [xa - 0.6 * e, xb - 3.4 * e];
+        const [chico, grande] = s.clase === CRESCENDO ? [ini, fin] : [fin, ini];
+        c.lineWidth = 0.18 * e;
+        c.lineJoin = 'round';
+        c.beginPath();
+        c.moveTo(grande, yMatiz - 1.1 * e);
+        c.lineTo(chico, yMatiz - 0.4 * e);
+        c.lineTo(grande, yMatiz + 0.3 * e);
+        c.stroke();
+      }
+    }
   }
 
   /** Dónde estallan las chispas de un acierto. */

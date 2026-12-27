@@ -8,9 +8,11 @@ interface Datos {
   /** Cuántos pulsos por delante se tapa la partitura. */
   tapa: number;
   hechas: number; bien: number;
+  /** Velocidad de «Sin parar», de PASO_MIN a PASO_MAX. */
+  paso: number;
 }
 export const NIVELES_LECTURA = 8;
-const d: Datos = { notas: {}, nivel: 0, tapa: 0, hechas: 0, bien: 0, ...leer<Partial<Datos>>('lectura', {}) };
+const d: Datos = { notas: {}, nivel: 0, tapa: 0, hechas: 0, bien: 0, paso: 0.7, ...leer<Partial<Datos>>('lectura', {}) };
 const guarda = () => guardar('lectura', d);
 export const nivelLectura = () => d.nivel || (ajustes.nivel === 'lee' ? 5 : ajustes.nivel === 'algo' ? 3 : 1);
 export const melodiasLeidas = () => d.hechas;
@@ -65,6 +67,19 @@ export function anotarLectura(puntaje: number, nivel: number, conTapa: boolean):
   }
   guarda();
   return que;
+}
+
+export const PASO_MIN = 0.5, PASO_MAX = 1.1;
+export const pasoLectura = () => Math.min(PASO_MAX, Math.max(PASO_MIN, d.paso));
+/** Un nivel más fácil que lo que se lee con calma: aquí lo nuevo es no detenerse. */
+export const nivelSinParar = () => Math.max(1, nivelLectura() - 1);
+/** Ajusta el pulso de la próxima. `parte`: compases seguidos, de 0 a 1. */
+export function anotarSinParar(parte: number): 'sube' | 'baja' | undefined {
+  d.hechas++;
+  const antes = pasoLectura();
+  d.paso = Math.round(Math.min(PASO_MAX, Math.max(PASO_MIN, antes + (parte >= 0.85 ? 0.05 : parte < 0.5 ? -0.1 : 0))) * 100) / 100;
+  guarda();
+  return d.paso > antes ? 'sube' : d.paso < antes ? 'baja' : undefined;
 }
 
 // ---------- Melodías nuevas ----------

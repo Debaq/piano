@@ -1,4 +1,4 @@
 bpm=56
 pulsos=4
 D: E4+G4+C5:4 | F4+A4+C5:4 | D4+G4+B4:4 | E4+G4+C5:4 |
-I: C3:4 | F2:4 | G2:4 | C3:4 |
+I: Ped C3:4 * | Ped F2:4 * | Ped G2:4 * | Ped C3:4 * |

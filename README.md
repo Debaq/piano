@@ -10,13 +10,16 @@ App para aprender piano en tablet y celular, en español y gratis. Escucha el pi
 
 **Aprender**
 - 388 lecciones en 48 unidades y 6 etapas, de «Primeros pasos» a «Avanzado». 93 son actividades sin partitura que tocar: palmas, tempo, canto, dictado, lectura, signos y gimnasia de dedos.
-- 84 canciones y obras, libres de derechos, con el nivel calculado y que se abren al avanzar. También se pueden agregar archivos MIDI propios.
+- 100 canciones y obras, libres de derechos, con el nivel calculado. Se abren al juntar estrellas, en la Gramola o comprándolas con teclas en la Tienda. También se pueden agregar archivos MIDI propios.
+- Casi todas en varias versiones: Fácil (melodía y bajo), Original y Desafío (con octavas). El avance va por separado; las estrellas valen igual.
 - Práctica paso a paso, con ritmo o solo escuchando; una mano mientras la app toca la otra; por trozos y a otra velocidad. En cascada o en partitura.
+- Las partituras de las lecciones traen matices, staccato, acentos, ligaduras y pedal, y al escucharlas suenan así.
 - Las ayudas (nombres, dedos, teclas marcadas) se retiran de a poco. Notas en Do Re Mi o en cifrado inglés.
 - 15 personajes que enseñan, conversan y tienen voz.
 
 **Sala de lectura**
 - Primera vista: melodías inventadas en el momento, en 8 niveles que se ajustan a cada persona.
+- Sin parar: un compás de cuenta y el pulso no espera. Se cuentan los compases seguidos, no las notas, y la velocidad se ajusta sola.
 - Ojos adelante: una hoja tapa lo que se está tocando.
 - Distancias, acordes de un vistazo, escribir la nota con el dedo y 21 signos con su sonido.
 - Mapa de notas: guarda cuáles cuestan y las repite más.
@@ -25,9 +28,10 @@ App para aprender piano en tablet y celular, en español y gratis. Escucha el pi
 
 **Para volver cada día:** reto diario, rachas con comodines, sorpresas, repaso de los compases que cuestan y resumen de la semana.
 
-**Premios:** estrellas, 142 medallas, teclas blancas y negras para la tienda y la Gramola, 12 compositores para coleccionar, y pieles, efectos, fondos y sonidos para el piano. Todo se gana tocando; no se paga nada.
+**Premios:** estrellas, 142 medallas, teclas blancas y negras para la tienda y la Gramola, 12 compositores para coleccionar, y pieles, efectos, fondos y sonidos para el piano; también metrónomos y colores para la app. Un título junto al nombre y un personaje amigo que acompaña. Todo se gana tocando; no se paga nada.
 
 **Piano y sonido**
+- Pedal: por MIDI, muestra si el pie cambia después de la mano, sin tocar el puntaje. A quien no tiene, le enseña a ligar con los dedos.
 - Ajuste al tamaño del teclado y entrenamiento del micrófono con cada piano.
 - Oído avanzado (de prueba): una red neuronal que corre en el mismo aparato y se descarga al activarla.
 
@@ -56,7 +60,7 @@ Robots que usan la app como una persona: tocan por MIDI y micrófono simulados, 
 
 Van de a dos para no llenar la memoria. Capturas y registros quedan en `web/pruebas/salida/`. Si Chromium no está en `/usr/bin/chromium`, se indica con la variable `CHROMIUM`. Los tiempos dependen del equipo: una falla con otra carga encima se repite a solas.
 
-Cada push a `main` corre los tests y publica en GitHub Pages. La versión que se ve en la app es el commit.
+Cada push a `main` corre los tests y publica en GitHub Pages. Aparte, `pruebas.yml` corre las pruebas de pantalla; no frena la publicación, y si algo falla deja las capturas y registros en la página de esa corrida. La versión que se ve en la app es el commit.
 
 Para probar en una tablet Android por USB, con depuración activa: `adb reverse tcp:4173 tcp:4173` y abrir `http://localhost:4173` en Chrome.
 
@@ -64,6 +68,8 @@ Para probar en una tablet Android por USB, con depuración activa: `adb reverse 
 
 - `motor/src/lib.rs`: avanza la canción, espera al alumno y evalúa.
 - `motor/src/cancion.rs`: lee la notación propia y archivos MIDI.
+- `motor/src/signos.rs`: matices, ligaduras, staccato, acentos y pedal de la notación propia, y cómo suenan.
+- `motor/src/versiones.rs`: arma la versión Fácil y el Desafío de cualquier canción, también de los MIDI propios. `web/src/versiones.ts` decide cuáles se ofrecen.
 - `motor/src/analisis.rs`: separa manos, mide dificultad y divide en trozos.
 - `motor/src/oido.rs`: reconoce las notas esperadas por micrófono y se entrena con cada piano.
 - `oido/`: Oído avanzado, opcional: red neuronal que transcribe piano en el mismo aparato. Se descarga al activarlo (`web/public/oido-avanzado.bin`).
@@ -79,6 +85,7 @@ Para probar en una tablet Android por USB, con depuración activa: `adb reverse 
 - `web/src/apariencia.ts`: pieles del teclado, efectos al acertar y fondos de la cascada. Los sonidos extra están en `audio.ts`.
 - `web/src/lectura.ts`: distancias, acordes de un vistazo, escribir notas, signos y el mapa de notas. En `lectura-datos.ts`: qué notas cuestan, el nivel y el inventor de melodías para leer a primera vista.
 - `web/src/juegos.ts`: Concierto, Atrapa la nota, Eco, Memorice y Equilibrista. Sus marcas y las sorpresas están en `juegos-datos.ts`.
+- `web/src/pedal.ts`: mira si el pedal se cambia a tiempo en cada compás.
 - `web/src/retos.ts`, `repaso.ts` y `resumen.ts`: reto del día, compases que cuestan y resumen de la semana.
 - `web/src/respaldo.ts`: copia de respaldo en un archivo y cómo se junta al restaurar.
 - `web/src/`: pantallas, partitura, cascada, sonido y entradas.
@@ -95,11 +102,13 @@ Para probar en una tablet Android por USB, con depuración activa: `adb reverse 
 Archivo `.txt` o `.mid` en `web/src/canciones/` y su ficha en `web/src/catalogo.ts`; el nivel se calcula solo.
 Las lecciones van en `web/src/lecciones/`. En los `.txt`: `D:` derecha, `I:` izquierda, `C4:2` dos pulsos,
 `C4+E4` acorde, `C4@1` dedo, `posD=C4` posición de cinco dedos, `-` silencio, `|` fin de compás.
+Signos: `C4:2'` staccato, `C4:2^` acento, `( … )` ligadura, `pp p mf f ff` matices, `<` y `>` reguladores hasta `!` o el próximo matiz, `Ped … *` pedal.
 Las lecciones y actividades se anotan en `web/src/camino.ts`: una lección puede ser una partitura propia, un trozo de una obra (`archivo`, `tramo`, `manos`) o la obra entera; cada letra del ritmo es una figura (`n` negra, `c` corchea, `s` silencio).
 
 ## Qué sigue
 
 **Probar en aparatos reales**
+- El pedal por MIDI con un piano real: si el plazo para cambiarlo (0,6 s) resulta cómodo.
 - Oído avanzado con pianos y salas reales, sobre todo en acordes suaves y con gente hablando.
 - En iPhone: el tamaño de las teclas en los juegos, la inclinación en Equilibrista y si el dedo tapa la nota en «Escribe».
 
@@ -107,14 +116,8 @@ Las lecciones y actividades se anotan en `web/src/camino.ts`: una lección puede
 - Reentrenar el Oído avanzado, si hace falta. Etapas y costos en [docs/plan-reentrenar-oido.md](docs/plan-reentrenar-oido.md).
 
 **Mejoras**
-- Correr las pruebas de pantalla en GitHub antes de publicar; hoy se corren a mano.
-- Más canciones populares libres, en especial intermedias.
-- Mostrar matices, staccato, ligaduras y pedal en las partituras de las lecciones; hoy solo se enseñan en «Signos».
-- Mostrar por MIDI si el pedal se cambia a tiempo, sin bajar puntaje. Hoy la app no lee el pedal; a quien no tiene le enseña a ligar con los dedos.
-- Lectura a primera vista con ritmo, sin que la app espere.
-
-**Ideas**
-- Más personalización: sonidos de metrónomo, acompañante, títulos junto al nombre y colores de la app.
+- Matices, ligaduras y pedal también en las obras: vienen de archivos MIDI, que no los traen.
+- Más piezas de Kevin MacLeod (CC BY 4.0): publica varias partituras de piano en PDF.
 
 ## Licencia
 
@@ -122,8 +125,9 @@ El código es [MIT](LICENSE). La música, los sonidos y las tipografías conserv
 
 ## Origen de la música y los sonidos
 
-- Los `.mid` vienen de [Mutopia Project](https://www.mutopiaproject.org/), todos marcados como dominio público.
-- Los `.txt` son arreglos propios de obras en dominio público.
+- Los `.mid` vienen de [Mutopia Project](https://www.mutopiaproject.org/), todos marcados como dominio público, salvo los dos que siguen.
+- «Light Thought» y «Danse Morialta», de Kevin MacLeod ([incompetech.com](https://incompetech.com)), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Pasadas a MIDI desde sus partituras; a «Danse Morialta» se le quitaron los compases 48 a 70.
+- Los `.txt` son arreglos propios de obras en dominio público. Las melodías de las populares irlandesas, escocesas, galesas e inglesas se cotejaron en [The Session](https://thesession.org), y las de «Santa Lucía» y «Kalinka», en la colección ABC de John Chambers.
 - Sonido: [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano), de Alexander Holm, CC BY 3.0 (recortado a mono y 6 s).
 - Oído avanzado: modelo de Taegyun Kwon, Dasaem Jeong y Juhan Nam, [Polyphonic Piano Transcription Using Autoregressive Multi-State Note Model](https://arxiv.org/abs/2010.01104) (ISMIR 2020), desde [online_amt](https://github.com/jdasam/online_amt), licencia MIT ([texto](oido/LICENCIA-MODELO)). Entrenado con [MAESTRO](https://magenta.tensorflow.org/datasets/maestro), CC BY-NC-SA 4.0. Pesos pasados a 8 bits.
 - Signos musicales: subconjunto de Bravura, de Steinberg, SIL OFL 1.1 (`web/src/signos-OFL.txt`).
