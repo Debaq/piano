@@ -11,6 +11,11 @@ const SALTO: usize = 512;
 const ATRAS: usize = 6;
 /// Claridad mínima para creer que sonó una tecla y no una voz, un golpe o la tele.
 const CLARA: f32 = 0.55;
+/// Fuerza que le basta a la última nota de un acorde ya repetido.
+/// Armónicos de la app que se dan por presentes, y cuánto debe crecer aparte de ellos la nota del alumno.
+const AJENOS: f32 = 4.0;
+const PROPIA: f32 = 0.45;
+const RESCATE: f32 = 0.08;
 const MIN_TONO: usize = 28;
 const MAX_TONO: usize = 100;
 
@@ -56,6 +61,12 @@ pub struct Oido {
     tope: f32,
     /// Saltos seguidos en que lo que suena parece una tecla.
     claros: u8,
+    /// Saltos que quedan desde la última nota reconocida: mientras, puede haber una mano sonando.
+    piano: u16,
+    /// El ataque en curso partió por un tono que crecía, no por el volumen: se le pide más.
+    suave: bool,
+    /// Veces que se repitió el acorde y le faltó la misma nota.
+    repetido: u8,
 }
 
 #[wasm_bindgen]
@@ -74,6 +85,9 @@ impl Oido {
             ambiente: 0.0,
             tope: 0.0,
             claros: 0,
+            piano: 0,
+            suave: false,
+            repetido: 0,
             historia: Vec::new(),
             ruido: 1e-4,
             nivel: 0.0,
@@ -98,11 +112,15 @@ impl Oido {
 
     /// Recibe audio y las notas esperadas. Devuelve tonos recién tocados;
     /// los que no se esperaban vienen sumados a 128.
-    pub fn escuchar(&mut self, audio: &[f32], esperadas: &[u8]) -> Vec<u8> {
+    /// `acompanan`: notas que pueden sonar junto a ellas y no se informan: las ya acertadas del mismo acorde
+    /// y, con 128 sumado, las que toca la app por el parlante.
+    pub fn escuchar(&mut self, audio: &[f32], esperadas: &[u8], acompanan: &[u8]) -> Vec<u8> {
         self.entrada.extend_from_slice(audio);
         let mut salida = Vec::new();
+        let (de_la_app, acertadas): (Vec<u8>, Vec<u8>) = acompanan.iter().partition(|t| **t >= 128);
+        let de_la_app: Vec<u8> = de_la_app.iter().map(|t| t - 128).collect();
         while self.entrada.len() >= VENTANA {
-            self.paso(esperadas, &mut salida);
+            self.paso(esperadas, &acertadas, &de_la_app, &mut salida);
             self.entrada.drain(..SALTO);
         }
         salida
@@ -162,7 +180,7 @@ fn mediana(mut v: Vec<f32>) -> f32 {
 }
 
 impl Oido {
-    fn paso(&mut self, esperadas: &[u8], salida: &mut Vec<u8>) {
+    fn paso(&mut self, esperadas: &[u8], acertadas: &[u8], de_la_app: &[u8], salida: &mut Vec<u8>) {
         // Energía del tramo más nuevo: marca el ataque sin esperar a la ventana completa.
         let nuevo = &self.entrada[VENTANA - SALTO..VENTANA];
         let energia = (nuevo.iter().map(|x| x * x).sum::<f32>() / SALTO as f32).sqrt();
@@ -186,10 +204,17 @@ impl Oido {
             if self.ataque == 0 {
                 self.base = self.historia[self.historia.len() - 3].clone();
                 self.dichas = [false; 128];
-                (self.tope, self.claros) = (0.0, 0);
+                (self.tope, self.claros, self.suave) = (0.0, 0, false);
             }
             self.ataque = 11;
+        } else if suena && self.piano > 0 && self.ataque == 0 && self.historia.len() > ATRAS && esperadas.iter().any(|t| self.crece(*t)) {
+            // Con una mano ya sonando, la otra apenas sube el volumen total: se nota en su propio tono.
+            self.base = self.historia[0].clone();
+            self.dichas = [false; 128];
+            (self.tope, self.claros, self.suave) = (energia, 0, true);
+            self.ataque = 7;
         }
+        self.piano = self.piano.saturating_sub(1);
         self.energia_previa = energia.max(self.energia_previa * 0.93);
 
         self.ambiente *= 0.9995;
@@ -217,17 +242,19 @@ impl Oido {
         for (f, r) in fuerza.iter_mut().zip(&self.referencia) {
             *f /= r;
         }
-        let maxima = fuerza.iter().cloned().fold(0.0, f32::max);
+        let todo = fuerza.iter().cloned().fold(0.0, f32::max);
+        // El parlante puede sonar más fuerte que el piano: lo suyo no sirve para comparar.
+        let maxima = fuerza.iter().enumerate().filter(|(t, _)| !de_la_app.contains(&(*t as u8))).map(|x| *x.1).fold(0.0, f32::max);
         if maxima <= 0.0 {
             return;
         }
         // Las que ya se reconocieron en este ataque también explican lo que suena.
-        let conocidas: Vec<u8> = esperadas.iter().copied().chain((0..128).filter(|d| self.dichas[*d as usize])).collect();
+        let conocidas: Vec<u8> = esperadas.iter().chain(acertadas).chain(de_la_app).copied().chain((0..128).filter(|d| self.dichas[*d as usize])).collect();
         // Lo que no sobresale de la sala tiene que parecerse mucho más a un piano.
         let pide = if self.tope < self.ambiente * 1.3 { 0.7 } else { CLARA };
         let claridad = self.claridad(&conocidas);
         self.claros = if claridad > pide { self.claros + 1 } else { 0 };
-        let clara = self.claros > 1 || claridad > 0.8;
+        let clara = if self.suave { self.claros > 2 } else { self.claros > 1 || claridad > 0.8 };
         for &t in esperadas {
             if !clara {
                 break;
@@ -241,15 +268,30 @@ impl Oido {
                 if self.entrenando {
                     self.ensayo.push((t, desvio, cruda[i], energia));
                 }
+                if !de_la_app.is_empty() && self.propia(t, de_la_app) < todo * PROPIA {
+                    continue;
+                }
                 self.dichas[i] = true;
                 self.descanso[i] = 10;
+                self.piano = 280;
                 salida.push(t);
+            }
+        }
+        // Un acorde repetido al que siempre le falta la misma: hay graves que un teléfono no alcanza a separar.
+        if acertadas.len() < 2 || esperadas.len() != 1 {
+            self.repetido = 0;
+        } else if self.ataque == 0 && clara && !self.dichas[esperadas[0] as usize & 127] {
+            self.repetido += 1;
+            if self.repetido > 1 && fuerza[esperadas[0] as usize & 127] > maxima * RESCATE {
+                self.repetido = 0;
+                self.dichas[esperadas[0] as usize & 127] = true;
+                salida.push(esperadas[0]);
             }
         }
         // Al cerrar el ataque, si nada esperado sonó, informa la nota más clara.
         if self.ataque == 0 && !self.dichas.iter().any(|d| *d) {
             let i = (0..128).max_by(|a, b| fuerza[*a].total_cmp(&fuerza[*b])).unwrap();
-            let pariente = esperadas.iter().any(|e| (*e as i32 - i as i32) % 12 == 0);
+            let pariente = esperadas.iter().chain(acertadas).chain(de_la_app).any(|e| (*e as i32 - i as i32) % 12 == 0);
             let mut suenan: Vec<u8> = (0..128).filter(|t| fuerza[*t as usize] > maxima * 0.6).collect();
             suenan.sort_by(|a, b| fuerza[*b as usize].total_cmp(&fuerza[*a as usize]));
             suenan.truncate(3);
@@ -291,6 +333,38 @@ impl Oido {
         }
         let azar = bandas as f32 / (b - a) as f32;
         ((dentro / total - azar) / (1.0 - azar)).max(0.0)
+    }
+
+    /// Cuánto creció una nota en los armónicos que no comparte con lo que toca la app.
+    fn propia(&self, tono: u8, de_la_app: &[u8]) -> f32 {
+        let actual = self.historia.last().unwrap();
+        let hz = |t: u8| 440.0 * 2f32.powf((t as f32 - 69.0) / 12.0);
+        (1..=4).map(|k| {
+            let f = hz(tono) * k as f32;
+            let ajena = de_la_app.iter().any(|a| {
+                let n = (f / hz(*a)).round().max(1.0);
+                if n > AJENOS { return false; }
+                (1200.0 * (f / (hz(*a) * n)).log2()).abs() < 60.0 || (f - hz(*a) * n).abs() < 2.5 * self.hz_por_banda
+            });
+            let c = f * 2f32.powf(self.afinacion / 1200.0) / self.hz_por_banda;
+            let i = c.round() as usize;
+            if ajena || i + 1 >= actual.len() { return 0.0; }
+            (i - 1..=i + 1).map(|i| (actual[i] - self.base[i] * 1.1).max(0.0).sqrt()).fold(0.0, f32::max)
+        }).sum()
+    }
+
+    /// Si la nota viene creciendo sobre lo que ya sonaba: su fundamental y algún otro armónico.
+    fn crece(&self, tono: u8) -> bool {
+        let (actual, antes) = (self.historia.last().unwrap(), &self.historia[0]);
+        let f0 = 440.0 * 2f32.powf((tono as f32 - 69.0 + self.afinacion / 100.0) / 12.0) / self.hz_por_banda;
+        let sube = |k: usize| {
+            let c = f0 * k as f32;
+            let ancho = (c * 0.015).max(1.0);
+            let (a, b) = ((c - ancho).round() as usize, (c + ancho).round() as usize);
+            let cumbre = |e: &[f32]| e.get(a..=b).map_or(0.0, |v| v.iter().cloned().fold(0.0, f32::max));
+            cumbre(actual) > cumbre(antes) * 1.8 + 0.2
+        };
+        self.descanso.get(tono as usize) == Some(&0) && (1..=4).filter(|k| sube(*k)).count() > 1
     }
 
     /// Si el tono está donde estaba 30 ms antes. Una voz que pasa resbalando por la nota no lo está.
@@ -500,7 +574,7 @@ mod tests {
             let t = (n + 1) as f32 * 512.0 / HZ;
             let i = (((t - 0.5) / paso).max(0.0) as usize).min(suena.len() - 1);
             let faltan: Vec<u8> = espera[i].iter().copied().filter(|e| !oidas[i].contains(e)).collect();
-            for r in o.escuchar(b, &faltan) {
+            for r in o.escuchar(b, &faltan, &[]) {
                 if r >= 128 {
                     errores += 1;
                 } else {
@@ -569,7 +643,7 @@ mod tests {
         let mut o = Oido::new(HZ);
         o.entrenar();
         for t in teclas {
-            assert_eq!(o.escuchar(&toca(&[&[t]], 1.5), &[t]), vec![t], "entrenando {t}");
+            assert_eq!(o.escuchar(&toca(&[&[t]], 1.5), &[t], &[]), vec![t], "entrenando {t}");
         }
         let perfil = o.terminar_entrenamiento();
         println!("perfil: afinación {:.0}", perfil[0]);
@@ -580,7 +654,7 @@ mod tests {
             casos.iter().map(|c| {
                 let mut o = Oido::new(HZ);
                 if let Some(p) = perfil { o.cargar_perfil(p); }
-                o.escuchar(&toca(&[c], 1.0), c).iter().filter(|t| **t < 128).count()
+                o.escuchar(&toca(&[c], 1.0), c, &[]).iter().filter(|t| **t < 128).count()
             }).sum::<usize>()
         };
         let (sin, con) = (contar(None), contar(Some(&perfil)));
@@ -614,7 +688,7 @@ mod tests {
         for (n, b) in x.chunks(512).enumerate() {
             let i = ((((n + 1) as f32 * 512.0 / HZ - 0.5) / 0.7).max(0.0) as usize).min(r.len() - 1);
             let faltan: Vec<u8> = r[i].iter().copied().filter(|e| !oidas[i].contains(e)).collect();
-            for t in o.escuchar(b, &faltan) {
+            for t in o.escuchar(b, &faltan, &[]) {
                 if t >= 128 { inventadas += 1 } else { oidas[i].push(t); bien += 1 }
             }
         }
@@ -631,7 +705,7 @@ mod tests {
                 let x: Vec<f32> = ruido.iter().take(20 * HZ as usize).map(|a| a * vol).collect();
                 for espera in [&[60u8][..], &[48, 67, 74]] {
                     m += x.len() as f32 / HZ / 60.0;
-                    for r in Oido::new(HZ).escuchar(&x, espera) {
+                    for r in Oido::new(HZ).escuchar(&x, espera, &[]) {
                         if r < 128 { f += 1 } else { e += 1 }
                     }
                 }
@@ -676,14 +750,129 @@ mod tests {
             let golpe = (s as f32 / u32::MAX as f32 - 0.5) * 0.4 * (-(t % 0.9) * 60.0).exp();
             voz + golpe
         }).collect();
-        let r = Oido::new(HZ).escuchar(&x, &[48, 60, 64, 67]);
+        let r = Oido::new(HZ).escuchar(&x, &[48, 60, 64, 67], &[]);
         println!("voces y golpes: {r:?}");
         assert!(r.len() <= 4);
+    }
+
+    /// Micrófono de teléfono: casi no oye los graves.
+    fn de_telefono(x: &mut [f32]) {
+        let a = 1.0 / (1.0 + std::f32::consts::TAU * 250.0 / HZ);
+        for _ in 0..2 {
+            let (mut antes, mut y) = (0.0, 0.0);
+            for v in x.iter_mut() {
+                y = a * (y + *v - antes);
+                antes = *v;
+                *v = y;
+            }
+        }
+    }
+
+    /// Alguien que toca `suena` hasta tres veces esperando `pide`, como en Paso a paso.
+    /// Cada mano con su fuerza y `corre` segundos entre una y otra. Devuelve en qué intento salió cada nota.
+    fn dos_manos(suena: &[u8], pide: &[u8], fuerza: (f32, f32), corre: f32, telefono: bool) -> (Vec<(u8, usize)>, usize) {
+        const PASO: f32 = 1.2;
+        let mut x = mezcla(&[&[], &[], &[]], PASO);
+        for i in 0..3 {
+            for &t in suena {
+                let (v, mas) = if t < 60 { (fuerza.0, 0.0) } else { (fuerza.1, corre) };
+                let ini = ((0.5 + i as f32 * PASO + mas) * HZ) as usize;
+                for (k, a) in muestra(t).unwrap_or_else(|| sintetica(t)).iter().enumerate().take(HZ as usize) {
+                    if ini + k < x.len() { x[ini + k] += a * v * ((HZ - k as f32) / (0.1 * HZ)).min(1.0); }
+                }
+            }
+        }
+        if telefono { de_telefono(&mut x); }
+        let mut o = Oido::new(HZ);
+        let (mut oidas, mut errores) = (vec![], 0);
+        for (n, b) in x.chunks(512).enumerate() {
+            let i = ((((n + 1) as f32 * 512.0 / HZ - 0.5) / PASO).max(0.0) as usize).min(2);
+            let faltan: Vec<u8> = pide.iter().copied().filter(|p| !oidas.iter().any(|(t, _)| t == p)).collect();
+            if faltan.is_empty() { break; }
+            let ya: Vec<u8> = oidas.iter().map(|x: &(u8, usize)| x.0).collect();
+            for t in o.escuchar(b, &faltan, &ya) {
+                if t < 128 { oidas.push((t, i)); } else { errores += 1; }
+            }
+        }
+        (oidas, errores)
+    }
+
+    const PARES: [&[u8]; 14] = [&[48, 60], &[48, 64], &[48, 67], &[43, 67], &[43, 62], &[41, 69], &[45, 72], &[53, 69], &[55, 74], &[48, 52, 55, 64], &[43, 47, 50, 67], &[41, 45, 48, 72], &[48, 55, 76], &[36, 48, 64, 67]];
+
+    #[test]
+    fn oye_las_dos_manos() {
+        for telefono in [false, true] {
+            let (mut a_la_primera, mut al_final, mut total, mut notas, mut errores) = (0, 0, 0, 0, 0);
+            for p in PARES {
+                for fuerza in [(0.7, 0.7), (0.35, 0.7), (0.7, 0.35), (0.2, 0.2)] {
+                    for corre in [0.0, 0.03, 0.08, 0.2, 0.45] {
+                        let (o, e) = dos_manos(p, p, fuerza, corre, telefono);
+                        total += 1;
+                        notas += p.len();
+                        errores += e;
+                        al_final += (o.len() == p.len()) as usize;
+    a_la_primera += (o.len() == p.len() && o.iter().all(|x| x.1 == 0)) as usize;
+                    }
+                }
+            }
+            println!("dos manos, teléfono {telefono}: a la primera {a_la_primera}/{total}, en tres {al_final}/{total}, errores {errores} ({notas} notas)");
+            assert!(a_la_primera * 100 >= total * 90 && al_final * 100 >= total * 98, "no oye las dos manos");
+        }
+    }
+
+    /// La app toca la izquierda por el parlante y el alumno la derecha, a la vez.
+    #[test]
+    fn oye_una_mano_sobre_el_parlante() {
+        let casos: [(&[u8], u8); 10] = [(&[48], 64), (&[48], 67), (&[43], 71), (&[41], 69), (&[48, 52, 55], 72), (&[48, 52, 55], 64), (&[43, 47, 50], 74), (&[53, 57], 65), (&[45, 52], 72), (&[43, 50], 71)];
+        let (mut bien, mut solo_app, mut total) = (0, 0, 0);
+        for (app, alumno) in casos {
+            for volumen in [0.15, 0.35, 0.7] {
+                for corre in [0.0, 0.05, 0.12] {
+                    let mut x = mezcla(&[&[]], 2.0);
+                    let mut toca = |t: u8, v: f32, mas: f32| {
+                        let ini = ((0.5 + mas) * HZ) as usize;
+                        for (k, a) in muestra(t).unwrap_or_else(|| sintetica(t)).iter().enumerate().take(HZ as usize) { x[ini + k] += a * v; }
+                    };
+                    for t in app { toca(*t, volumen, 0.0); }
+                    let marcadas: Vec<u8> = app.iter().map(|t| t + 128).collect();
+                    toca(alumno, 0.5, corre);
+                    total += 1;
+                    bien += Oido::new(HZ).escuchar(&x, &[alumno], &marcadas).contains(&alumno) as usize;
+                    let mut y = mezcla(&[&[]], 2.0);
+                    for t in app {
+                        for (k, a) in muestra(*t).unwrap_or_else(|| sintetica(*t)).iter().enumerate().take(HZ as usize) { y[(0.5 * HZ) as usize + k] += a * volumen; }
+                    }
+                    solo_app += Oido::new(HZ).escuchar(&y, &[alumno], &marcadas).contains(&alumno) as usize;
+                }
+            }
+        }
+        println!("sobre el parlante: oye {bien}/{total}; con la app sola, de más {solo_app}/{total}");
+        assert!(bien * 100 >= total * 55 && solo_app == 0, "confunde el parlante con el alumno");
+    }
+
+    /// Con una sola mano no se da por tocada la otra.
+    #[test]
+    fn una_mano_no_vale_por_dos() {
+        for telefono in [false, true] {
+            let (mut de_mas, mut total) = (0, 0);
+            for p in PARES {
+                for izquierda in [true, false] {
+                    let suena: Vec<u8> = p.iter().copied().filter(|t| (*t < 60) == izquierda).collect();
+                    let (o, _) = dos_manos(&suena, p, (0.7, 0.7), 0.0, telefono);
+                    total += p.len() - suena.len();
+                    let malas: Vec<_> = o.iter().filter(|x| !suena.contains(&x.0)).collect();
+                    de_mas += malas.len();
+                    if !malas.is_empty() { println!("  {suena:?} pasa por {malas:?}"); }
+                }
+            }
+            println!("una sola mano, teléfono {telefono}: de más {de_mas}/{total}");
+            assert!(de_mas <= 14, "da por tocada la otra mano");
+        }
     }
 
     #[test]
     fn el_silencio_no_dice_nada() {
         let x = mezcla(&[&[]], 3.0);
-        assert!(Oido::new(HZ).escuchar(&x, &[60, 64]).is_empty());
+        assert!(Oido::new(HZ).escuchar(&x, &[60, 64], &[]).is_empty());
     }
 }

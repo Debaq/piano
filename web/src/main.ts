@@ -29,7 +29,7 @@ import { atrapa, concierto, cuerda, eco, memorice, type OpcionesConcierto, type 
 import { POR_JUEGO, leyoHoy, pagarLectura, LISTA, abrirSorpresa, anotarJuego, da, dejarRegalo, marca, pendiente, quizasSorpresa, type Juego } from './juegos-datos';
 import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
-import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, pedalMovido, porOir, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
+import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, pedalMovido, porOir, yaAcertadas, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
 import { crearRespaldo, leerRespaldo, parejas, restaurar } from './respaldo';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { NOMBRE_VERSION, claveDe, enVersion, nivelesDe, partes, type Version } from './versiones';
@@ -59,6 +59,7 @@ const TODAS = Uint8Array.from({ length: 61 }, (_, i) => 36 + i);
 const oyente = {
   // Esperando cualquier tecla, y ya sin el eco de la propia app.
   esperadas: () => (oyendoCualquiera ? (sonoHace() > 0.8 ? TODAS : new Uint8Array()) : enActividad() ? esperadasEnActividad() : porOir()),
+  acertadas: () => (oyendoCualquiera || enActividad() ? new Uint8Array() : yaAcertadas()),
   nota: (t: number) => { presionar(t, 0.7, false); setTimeout(() => soltar(t), 250); },
 };
 /** Un mensaje corto que no interrumpe. */
@@ -1771,6 +1772,6 @@ if (usuarios.length > 1 && !sessionStorage.getItem('elegido')) hojaUsuarios();
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void conectar(); }, () => {});
 void navigator.storage?.persist?.();
 requestAnimationFrame(cuadro);
-// Lo deja cargado antes de la primera canción.
-if (ajustes.entrada === 'microfono' && ajustes.oido === 'avanzado') setTimeout(() => microfono.cargarAvanzado().catch(() => {}), 2500);
+// Lo deja cargado antes de la primera canción, desde el primer toque: antes, el audio nacería bloqueado.
+if (ajustes.entrada === 'microfono' && ajustes.oido === 'avanzado') addEventListener('click', () => setTimeout(() => microfono.cargarAvanzado().catch(() => {}), 500), { once: true });
 void vigilarVersion(() => !$('practica').hidden || enActividad() || hoja.open, () => seccion);

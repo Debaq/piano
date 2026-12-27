@@ -1,5 +1,5 @@
 import { Oido } from './wasm/motor.js';
-import { contexto, sesionDeAudio, sonoHace } from './audio';
+import { alVolver, contexto, sesionDeAudio, siSeRehace, sonando, sonoHace } from './audio';
 import { ajustes, guardarAjustes } from './guardado';
 import { USO_MAXIMO, preparar, type Avanzado } from './oido-avanzado';
 
@@ -9,6 +9,8 @@ export const retraso = () => (avanzado ? 0.18 : 0.09);
 interface Oyente {
   /** Notas que podrían sonar ahora. */
   esperadas(): Uint8Array;
+  /** Las ya acertadas que pueden volver a sonar, como al repetir un acorde al que le falta una. */
+  acertadas?(): Uint8Array;
   nota(tono: number): void;
 }
 
@@ -46,6 +48,7 @@ let prueba: { tono: number; lista(): void; otra(): void } | undefined;
 export const activo = () => !!pista?.getTracks().some(t => t.readyState === 'live');
 let alCortarse: (() => void) | undefined;
 export const siSeCorta = (f: typeof alCortarse) => { alCortarse = f; };
+siSeRehace(() => { if (!pista) return; apagar(); alCortarse?.(); });
 export const usaAvanzado = () => !!avanzado;
 export const nivel = () => (avanzado ?? oido)?.nivel() ?? 0;
 
@@ -55,18 +58,17 @@ export async function encender(o: Oyente, clasico = false) {
   if (pista) apagar();
   sesionDeAudio(true);
   // Los filtros para voz deforman el piano: se piden apagados.
-  const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+    .catch(e => { sesionDeAudio(false); throw e; });
   try {
-    const c = contexto();
-    await c.audioWorklet.addModule('./captura.js');
-    oido = new Oido(c.sampleRate);
-    if (ajustes.perfil.length) oido.cargar_perfil(new Float32Array(ajustes.perfil));
     const alOir = (notas: Uint8Array) => {
       // El sonido de la app llega con el mismo retraso que las notas.
       const demora = retraso() - 0.09;
       for (const t of notas) {
         if (prueba) { if (t === prueba.tono) prueba.lista(); else prueba.otra(); }
         else if (t < 128) o.nota(t);
+        // Repitió el acorde completo: la que ya estaba bien no es un error.
+        else if (o.acertadas?.().includes(t - 128)) continue;
         // Un error solo cuenta si la app estaba callada: podría ser su propio sonido.
         else if (sonoHace() > 1.5 + demora) o.nota(t - 128);
       }
@@ -85,6 +87,15 @@ export async function encender(o: Oyente, clasico = false) {
         alCambiar?.('No pude partir con el Oído avanzado. Sigo con el clásico.');
       }
     }
+    // Recién aquí: mientras cargaba lo anterior, el audio pudo hacerse de nuevo.
+    let c = contexto();
+    for (;;) {
+      await c.audioWorklet.addModule('./captura.js');
+      if (c === contexto()) break;
+      c = contexto();
+    }
+    oido = new Oido(c.sampleRate);
+    if (ajustes.perfil.length) oido.cargar_perfil(new Float32Array(ajustes.perfil));
     const fuente = c.createMediaStreamSource(s);
     const captura = new AudioWorkletNode(c, 'captura', { numberOfOutputs: 0 });
     captura.port.onmessage = ({ data }) => {
@@ -97,11 +108,13 @@ export async function encender(o: Oyente, clasico = false) {
         soltarAvanzado();
         alCambiar?.('El Oído avanzado se estaba atrasando. Por ahora sigo con el clásico.');
       }
-      alOir(oido.escuchar(data as Float32Array, quiere));
+      const suenan = prueba ? [] : [...(o.acertadas?.() ?? []), ...sonando().map(t => t + 128)];
+      alOir(oido.escuchar(data as Float32Array, quiere, new Uint8Array(suenan)));
     };
     fuente.connect(captura);
     nodos = [fuente, captura];
     pista = s;
+    alVolver();
     // `apagar` no dispara esto: solo una llamada, otra app o el permiso retirado.
     s.getTracks().forEach(t => { t.onended = () => { if (pista !== s) return; apagar(); alCortarse?.(); }; });
   } catch (e) {
@@ -113,12 +126,14 @@ export async function encender(o: Oyente, clasico = false) {
 }
 
 export function apagar() {
-  if (pista) sesionDeAudio(false);
+  // Primero se suelta el micrófono: cambiar la sesión con él abierto puede dejar mudo al iPhone.
+  const habia = !!pista;
   pista?.getTracks().forEach(t => t.stop());
   nodos.forEach(n => n.disconnect());
   oido?.free();
   oido = avanzado = pista = prueba = oidas = undefined;
   nodos = [];
+  if (habia) { sesionDeAudio(false); alVolver(); }
 }
 
 /** Teclas para entrenar: Do y Sol repartidos por el piano, hasta nueve. */

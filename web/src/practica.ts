@@ -219,6 +219,7 @@ export function notaTocada(tono: number) {
 }
 /** Notas que el oído debe buscar ahora. */
 export const porOir = () => (s && andando && s.modo !== ESCUCHA ? s.motor.cercanas() : new Uint8Array());
+export const yaAcertadas = () => (s && andando && s.modo !== ESCUCHA ? s.motor.acertadas_cerca() : new Uint8Array());
 export const notaSoltada = (tono: number) => void vista.presionadas.delete(tono);
 export const soltarTodo = () => vista.presionadas.clear();
 export const teclaEn = (x: number, y: number) => vista.teclaEn(x, y);

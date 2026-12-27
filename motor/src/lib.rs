@@ -448,6 +448,23 @@ impl Motor {
         v
     }
 
+    /// Tonos ya acertados que se tocan junto a los de `cercanas`: al repetir un acorde vuelven a sonar.
+    pub fn acertadas_cerca(&self) -> Vec<u8> {
+        let (desde, hasta) = if self.modo == ESPERA {
+            let Some(&i) = self.grupo().first() else { return vec![] };
+            let t = self.cancion.notas[i].inicio;
+            (t - ACORDE, t + ACORDE)
+        } else {
+            let pos = self.pos - self.retraso * self.velocidad;
+            (pos - 0.6 * self.velocidad, pos + 0.3 * self.velocidad)
+        };
+        let mut v: Vec<u8> = self.cancion.notas.iter().zip(&self.estados)
+            .filter(|(n, e)| **e == ACERTADA && n.inicio >= desde && n.inicio <= hasta)
+            .map(|(n, _)| n.tono).collect();
+        v.dedup();
+        v
+    }
+
     /// Notas que debe hacer sonar la app: [tono, duración real, volumen respecto de lo normal] por nota.
     pub fn sacar_automaticas(&mut self) -> Vec<f64> {
         std::mem::take(&mut self.cola_auto)

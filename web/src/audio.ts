@@ -11,6 +11,50 @@ let salida: GainNode;
 let cola = 0.09;
 export const resonar = (si: boolean) => { cola = si ? 0.55 : 0.09; };
 
+// A veces el audio parte trabado, o queda así al volver de una llamada o cambiar de audífonos: dice que suena,
+// pero su reloj no avanza. Se nota mirando el reloj, y la única salida es hacerlo de nuevo.
+const PLAZO = 1500;
+let vigia = 0;
+let alRehacer: (() => void) | undefined;
+/** Avisa que el audio se hizo de nuevo: lo que estaba conectado al anterior ya no sirve. */
+export const siSeRehace = (f: typeof alRehacer) => { alRehacer = f; };
+function vigilar() {
+  if (vigia || !ctx) return;
+  const c = ctx, desde = c.currentTime;
+  vigia = window.setTimeout(() => {
+    vigia = 0;
+    if (c === ctx && !document.hidden && c.currentTime === desde) rehacer();
+  }, PLAZO);
+}
+function rehacer() {
+  const viejo = ctx;
+  ctx = undefined;
+  activas.clear();
+  flotan.clear();
+  // El reloj parte de cero: lo anotado con el anterior no vale.
+  sonadas.clear();
+  ultima = -99;
+  void viejo?.close().catch(() => {});
+  activarAudio();
+  alRehacer?.();
+}
+/** Todo toque despierta el sonido, y no solo los botones que lo usan: el navegador solo lo permite ahí. */
+function despertar() {
+  activarAudio();
+  vigilar();
+}
+for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, despertar, { capture: true, passive: true });
+/** Al volver a la app o al cambiar el micrófono, si ya había sonado. */
+export const alVolver = () => { if (ctx && !document.hidden) despertar(); };
+document.addEventListener('visibilitychange', alVolver);
+addEventListener('pageshow', alVolver);
+/** Si puede sonar ahora. Si no, lo intenta para la próxima. */
+function listo() {
+  if (ctx?.state === 'running') return true;
+  if (ctx) activarAudio();
+  return false;
+}
+
 /** En iPhone, pide sonar aunque el teléfono esté en silencio (iOS 16.4 o posterior). */
 let oyendo = false;
 export function sesionDeAudio(conMicrofono: boolean) {
@@ -26,8 +70,11 @@ export function activarAudio() {
     ponerVolumen();
     salida.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
     void cargar(ctx);
+    // En iPhone, una llamada o el micrófono lo interrumpen sin que nadie toque la pantalla.
+    const c = ctx;
+    c.onstatechange = () => { if (c === ctx && c.state !== 'running' && c.state !== 'closed') alVolver(); };
   }
-  if (ctx.state !== 'running') void ctx.resume();
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {});
 }
 
 export function contexto() {
@@ -39,6 +86,8 @@ export function contexto() {
 const sonadas = new Map<number, number>();
 let ultima = -99;
 const anotarSonido = (tono: number, hasta: number) => { sonadas.set(tono, hasta); ultima = Math.max(ultima, hasta); };
+/** Tonos de la app que todavía pueden oírse por el parlante. */
+export const sonando = () => [...sonadas.keys()].filter(t => t >= 0 && sonoHace(t) < 0.6);
 /** Segundos desde que la app dejó de tocar ese tono, o cualquiera. */
 export const sonoHace = (tono?: number) => (ctx?.currentTime ?? 0) - (tono === undefined ? ultima : sonadas.get(tono) ?? -99);
 
@@ -47,9 +96,11 @@ export const ponerVolumen = () => { if (ctx) salida.gain.value = ajustes.volumen
 async function cargar(c: AudioContext) {
   await Promise.all(Object.entries(archivos).map(async ([ruta, url]) => {
     const [, nota, octava] = /(\w+?)(\d)\.mp3$/.exec(ruta)!;
+    const tono = (Number(octava) + 1) * 12 + GRADO[nota];
+    if (muestras.has(tono)) return;
     try {
       const datos = await (await fetch(url)).arrayBuffer();
-      muestras.set((Number(octava) + 1) * 12 + GRADO[nota], await c.decodeAudioData(datos));
+      muestras.set(tono, await c.decodeAudioData(datos));
     } catch (e) { console.warn('Sonido no disponible', nota, octava, e); }
   }));
 }
@@ -131,7 +182,7 @@ function crear(tono: number, fuerza: number) {
 }
 
 export function sonar(tono: number, duracion: number, fuerza = 0.6) {
-  if (ctx?.state !== 'running') return;
+  if (!ctx || !listo()) return;
   anotarSonido(tono, ctx.currentTime + duracion);
   crear(tono, fuerza)(ctx.currentTime + duracion);
 }
@@ -190,7 +241,7 @@ export const ponerMetronomo = (id?: string) => { metronomo = METRONOMOS[id ?? ''
 
 /** `cual`: para probar uno sin dejarlo puesto. */
 export function clic(fuerte: boolean, cual?: string) {
-  if (ctx?.state !== 'running') return;
+  if (!ctx || !listo()) return;
   // Escuchando por micrófono va el pitido de siempre: es el que el Oído sabe distinguir de una palma o del piano.
   const suyo = cual ? METRONOMOS[cual] : oyendo ? undefined : metronomo;
   if (suyo) return suyo(ctx, ctx.currentTime, fuerte);
@@ -208,7 +259,7 @@ export function clic(fuerte: boolean, cual?: string) {
 
 /** Una palma, para mostrar un ritmo. */
 export function palma() {
-  if (ctx?.state !== 'running') return;
+  if (!ctx || !listo()) return;
   const t = ctx.currentTime;
   const datos = ctx.createBuffer(1, ctx.sampleRate * 0.12, ctx.sampleRate);
   const x = datos.getChannelData(0);
