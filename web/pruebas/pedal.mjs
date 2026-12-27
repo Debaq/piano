@@ -34,7 +34,7 @@ const casos = {
     await p.click('#pausa-flotante'); await p.click('#volver'); await paso(p, 'Un compás, una armonía'); ok(/Deja apretada cada tecla/.test(await p.textContent('dialog')), 'no vuelve a preguntar');
   },
   async con() {
-    const p = await abrir('con', 1180, 820); await p.click('#estado-midi'); await paso(p, 'El agua, izquierda'); for (let i = 0; i < 4 && await p.locator('dialog.escena[open]').count(); i++) await p.click('dialog .principal'); await p.click('dialog button:has-text("Sí, tiene")'); ok(/el pedal une/.test(await p.textContent('dialog')), 'con pedal, el texto de siempre');
+    const p = await abrir('con', 1180, 820); await p.click('#estado-midi'); await paso(p, 'El agua, izquierda'); for (let i = 0; i < 4 && await p.locator('dialog.escena[open]').count(); i++) await p.click('dialog .principal'); await p.click('dialog button:has-text("Sí, tiene")'); await p.waitForSelector('dialog :text("Arpegios de punta a punta")'); ok(/el pedal une/.test(await p.textContent('dialog')), 'con pedal, el texto de siempre');
     await p.evaluate(() => document.querySelector('#hoja').close()); await paso(p, 'Acordes sin huecos'); // sin mano que acompañe
     const r = await resuena(p); ok(r < 0.1, 'con pedal, la app no agrega nada: ' + r.toFixed(3));
     await p.click('#volver'); await p.click('#menu [data-s=ajustes]'); const b = p.locator('button:has-text("Tiene pedal")'); await b.scrollIntoViewIfNeeded(); await pausa(200); await p.screenshot({ path: SALIDA + 'pedal-ajustes.png' });

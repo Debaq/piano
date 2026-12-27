@@ -76,6 +76,20 @@ const casos = {
     }
     await final(p, 'voz una octava abajo', 100);
   },
+  async vozCerca() { // medio tono corrida y corta: al comienzo vale
+    const p = await abrir('vozCerca', 1180, 820, '', 'Canta Do');
+    for (const [i, t] of [60, 62, 64, 62, 60].entries()) {
+      await p.waitForFunction(x => document.querySelector('#act-aviso').textContent === x, `Canta ${['Do', 'Re', 'Mi', 'Re', 'Do'][i]}`); await pausa(1450);
+      await p.evaluate(x => cantar(x + .75, .7), t); await pausa(i === 4 ? 100 : 600);
+    }
+    await final(p, 'voz tres cuartos de semitono corrida', 100);
+  },
+  async vozCuesta() { // siempre muy grave: orienta y al final deja seguir
+    const p = await abrir('vozCuesta', 390, 760, '', 'Canta Do'); await pausa(1450);
+    await p.evaluate(() => cantar(56, 100));
+    await p.waitForFunction(() => /^Un poco más agudo/.test(document.querySelector('#act-aviso').textContent)); await foto(p, 'voz-pista'); ok(true, 'voz: dice hacia dónde ir');
+    await p.waitForFunction(() => document.querySelector('#act-aviso').textContent === 'Canta Re', null, { timeout: 25000 }); ok(true, 'voz: tras las pistas deja seguir');
+  },
   async leer() {
     const p = await abrir('leer', 844, 390, 'Tu mano izquierda', 'Lee la clave de Fa'); await foto(p, 'leer');
     // prueba botones hasta acertar: la primera vez solo acierta por suerte

@@ -34,6 +34,8 @@ import { crearRespaldo, leerRespaldo, parejas, restaurar } from './respaldo';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { NOMBRE_VERSION, claveDe, enVersion, nivelesDe, partes, type Version } from './versiones';
 import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
+import { NOVEDADES, hayNovedades, novedadesVistas } from './novedades';
+import { anotarPractica, apagarAviso, calendario, encenderAviso, horaRecordatorio, puedeAvisar } from './recordatorio';
 import { dibujarDisco, dibujarPortada, type Aspecto } from './vista';
 
 declare const VERSION: { commit: string; fecha: string };
@@ -311,6 +313,7 @@ function aprender() {
         h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
       estadoMidi())),
     preguntaInicial(),
+    ...(usuario.nombre && ajustes.nivel && hayNovedades() ? [tarjetaNovedades()] : []),
     ...(usuario.nombre && ajustes.nivel && pendiente() ? [regalo(() => {})] : []),
     retoDeHoy(),
     actual
@@ -1194,7 +1197,7 @@ async function canciones(error = '') {
     ...(propias.length ? [grupo('Tu música', propias)] : []),
     ...(sigue.length ? [h('section', { class: 'seccion-canciones' }, h('h2', {}, recientes.length ? 'Sigue tocando' : 'Para empezar'), h('div', { class: 'destacadas' }, ...sigue.map(x => tarjeta(x.p, x.d))))] : []),
     h('section', { class: 'seccion-canciones' }, h('div', { class: 'estanteria' }, h('h2', {}, 'Todas'), busca), niveles, lugar),
-    h('p', { class: 'nota' }, 'Clásicos de Mutopia Project, en dominio público. «Light Thought» y «Danse Morialta» (abreviada), de Kevin MacLeod (', enlace('https://incompetech.com', 'incompetech.com'), '), con licencia ', enlace('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), '. Los demás son melodías populares y clásicas libres, con arreglos propios. Sonido: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).'),
+    h('p', { class: 'nota' }, 'Clásicos de Mutopia Project y de MuseScore (conjunto PDMX), en dominio público. «Light Thought» y «Danse Morialta» (abreviada), de Kevin MacLeod (', enlace('https://incompetech.com', 'incompetech.com'), '), con licencia ', enlace('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), '. Los demás son melodías populares y clásicas libres, con arreglos propios. Sonido: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).'),
   ];
 }
 
@@ -1501,9 +1504,48 @@ function miPiano() {
       interruptor('metronomo', 'Metrónomo', 'Marca el pulso mientras practicas')),
     h('section', { class: 'panel' }, h('h2', {}, 'Meta diaria'),
       opciones('Meta diaria', [5, 10, 15, 20, 30].map(v => ({ valor: v, texto: `${v} min` })), ajustes.meta, v => { ajustes.meta = v; guardarAjustes(); })),
+    panelRecordatorio(),
     panelRespaldo(),
   ];
 }
+
+function panelRecordatorio() {
+  const hora = h('input', { type: 'time', class: 'hora', value: '19:00', 'aria-label': 'Hora del recordatorio' });
+  const dice = h('p', { class: 'nota', role: 'status' }, puedeAvisar()
+    ? 'El aviso llega después de esa hora, cuando el aparato lo permita, y solo si ese día no has tocado. El calendario es más puntual.'
+    : 'Este navegador no deja avisar con la app cerrada, pero tu calendario sí puede hacerlo todos los días.');
+  const avisos = puedeAvisar() && h('button', { onclick: async () => {
+    if (avisos && avisos.dataset.si) { await apagarAviso(); pinta(''); dice.textContent = 'Listo, no te aviso más.'; return; }
+    const falta = await encenderAviso(hora.value || '19:00');
+    if (!falta) pinta(hora.value || '19:00');
+    dice.textContent = falta === 'permiso' ? 'Falta el permiso. Toca el candado junto a la dirección y permite las notificaciones.'
+      : falta ? 'Para avisarte con la app cerrada, primero instálala en este aparato. Mientras tanto, sirve el calendario.' : `Listo. Te aviso después de las ${hora.value}, si ese día no has tocado.`;
+  } });
+  function pinta(puesta: string) {
+    if (puesta) hora.value = puesta;
+    if (!avisos) return;
+    avisos.textContent = puesta ? 'No avisarme más' : 'Avisarme';
+    if (puesta) avisos.dataset.si = '1'; else delete avisos.dataset.si;
+  }
+  pinta('');
+  void horaRecordatorio().then(pinta, () => {});
+  hora.onchange = () => { if (avisos && avisos.dataset.si && hora.value) void encenderAviso(hora.value); };
+  return h('section', { class: 'panel' }, h('h2', {}, 'Recordatorio'), h('p', {}, 'Todos los días, a la hora que te acomode.'),
+    h('div', { class: 'acciones recordatorio' }, hora, avisos, h('button', { onclick: () => {
+      const url = URL.createObjectURL(new Blob([calendario(hora.value || '19:00', location.href.split(/[?#]/)[0])], { type: 'text/calendar' }));
+      h('a', { href: url, download: 'practicar-piano.ics' }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      dice.textContent = 'Abre el archivo que se descargó y tu calendario te recordará. Para quitarlo, borra ese evento.';
+    } }, 'Agregar a mi calendario')), dice);
+}
+
+/** Lo que cambió, contado una vez. */
+function tarjetaNovedades() {
+  const t = h('section', { class: 'panel novedades' }, h('h2', {}, 'Novedades'), h('ul', {}, ...NOVEDADES.map(n => h('li', {}, n))),
+    h('button', { onclick: () => { novedadesVistas(); t.remove(); } }, 'Entendido'));
+  return t;
+}
+
 
 const afinacionEnPalabras = (c: number) => (Math.abs(c) < 6 ? 'Tu piano está afinado.' : `Tu piano está ${Math.abs(Math.round(c))} centésimas de semitono ${c < 0 ? 'bajo' : 'alto'}. Ya lo tengo en cuenta.`);
 
@@ -1698,7 +1740,11 @@ addEventListener('resize', () => repintarMini?.());
 sesionDeAudio(false);
 await iniciarWasm();
 dejarRegalo();
+// Quien recién llega no necesita saber qué cambió.
+if (!usuario.nombre && usuarios.length === 1) novedadesVistas();
 revisar();
+void anotarPractica().catch(() => {});
+document.addEventListener('visibilitychange', () => { if (document.hidden) void anotarPractica().catch(() => {}); });
 revisarTeclas();
 pintarTeclas();
 pintarUsuario();

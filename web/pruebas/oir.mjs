@@ -1,6 +1,7 @@
 // Que la app siempre pueda oír, que cerrar la cápsula no cueste teclas y el regalo de una sola vez.
 import { CHROMIUM, SALIDA, SITIO } from './base.mjs';
 import { chromium } from 'playwright-core';
+import { readFileSync } from 'node:fs';
 
 const nav = await chromium.launch({ executablePath: CHROMIUM, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const ok = (c, m) => { console.log(c ? 'ok   ' : 'FALLA', m); if (!c) process.exitCode = 1; };
@@ -95,6 +96,30 @@ const casos = {
     const junto = await p.evaluate(async () => localStorage.juegos); ok(junto.includes('diciembre-2026'), 'queda anotado');
     const q = await abrir('nuevo'); ok(!(await q.locator('.sorpresa').count()), 'quien recién llega no lo recibe');
   },
+};
+casos.avisos = async () => {
+  const p = await abrir('avisos', YA); await p.waitForSelector('.novedades'); await foto(p, 'novedades');
+  ok(await p.evaluate(() => { const s = document.getElementById('seccion'); return s.scrollWidth <= s.clientWidth + 1; }), 'novedades sin desborde');
+  await p.click('.novedades button'); await p.reload(); await p.waitForSelector('.unidad');
+  ok(!(await p.locator('.novedades').count()), 'las novedades se cuentan una vez');
+  await p.click('#menu [data-s=ajustes]'); await p.fill('.hora', '07:30'); await p.locator('.recordatorio').scrollIntoViewIfNeeded(); await pausa(700); await foto(p, 'recordatorio');
+  const [baja] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Agregar a mi calendario")')]);
+  const ics = readFileSync(await baja.path(), 'utf8');
+  ok(/DTSTART:\d{8}T073000\r\n/.test(ics) && ics.includes('RRULE:FREQ=DAILY') && ics.includes('BEGIN:VALARM'), 'evento diario a las 7:30 con alarma');
+  // El aviso con la app cerrada: se despierta al trabajador como lo haría el navegador.
+  await p.context().grantPermissions(['notifications'], { origin: new URL(SITIO).origin });
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  const sw = p.context().serviceWorkers()[0] ?? await p.context().waitForEvent('serviceworker');
+  const prueba = estado => sw.evaluate(async e => {
+    const d = new Date(), hoy = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; if (e.practico) e.practico = hoy;
+    for (const n of await registration.getNotifications()) n.close();
+    await (await caches.open('recordatorio')).put('./recordatorio.json', new Response(JSON.stringify(e)));
+    let muestra = 0; const de = registration.showNotification; registration.showNotification = async () => { muestra++; };
+    await recordar(); await recordar(); registration.showNotification = de; return muestra;
+  }, estado);
+  ok(await prueba({ hora: '00:00' }) === 1, 'avisa una vez al día');
+  ok(await prueba({ hora: '00:00', practico: '1' }) === 0, 'si ya practicó, no avisa');
+  ok(await prueba({ hora: '' }) === 0, 'apagado no avisa');
 };
 await Promise.all((process.argv[2]?.split(',') ?? Object.keys(casos)).map(n => casos[n]().catch(e => ok(false, `${n}: ${String(e).split('\n').slice(0, 3).join(' ')}`))));
 await nav.close();

@@ -429,3 +429,5 @@ footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--linea)
 .fila-cancion .quitar { position: static; flex: none; }
 .tarjetas.como-oigo { grid-auto-flow: row; margin-top: 16px; }
 .ultimo-premio { min-height: 40px; height: auto; padding: 4px 14px; white-space: normal; }
+.novedades { margin-bottom: 18px; } .novedades ul { margin: 8px 0 14px; padding-left: 20px; display: grid; gap: 5px; }
+.recordatorio { justify-content: flex-start; } .hora { font: inherit; min-height: 48px; padding: 6px 14px; border-radius: 14px; border: 2px solid var(--linea, #ddd3ea); background: #fff; color: inherit; }

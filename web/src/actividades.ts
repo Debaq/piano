@@ -15,7 +15,7 @@ export type Actividad =
   | { tipo: 'palmas'; ritmo: string; compas: number; bpm: number }
   /** El metrónomo se calla después del primer compás. */
   | { tipo: 'tempo'; tempos: [string, number][] }
-  | { tipo: 'voz'; notas: number[]; ayuda: boolean }
+  | { tipo: 'voz'; notas: number[]; ayuda: boolean; /** Cuánta afinación pide: 0 al comienzo, 2 al final. */ exige?: 0 | 1 | 2 }
   | { tipo: 'leer'; notas: number[]; cuantas: number }
   /** Escuchar y repetir. `salto`: cuántos lugares de `teclas` puede haber entre una nota y la otra. */
   | { tipo: 'dictado'; teclas: number[]; largo: number; salto: number; cuantas: number }
@@ -249,7 +249,7 @@ export function abrirActividad(p: Pedido) {
   if (!a) return p.jugar?.(m);
   if (a.tipo === 'palmas') ritmo(m, [{ fs: leerRitmo(a.ritmo), compas: a.compas, bpm: a.bpm, mudo: Infinity, nombre: '' }], false);
   else if (a.tipo === 'tempo') ritmo(m, a.tempos.map(([n, bpm]) => ({ fs: leerRitmo('nnnnnnnnnnnn'), compas: 4, bpm, mudo: 4, nombre: `${n}, ${bpm} pulsos por minuto` })), true);
-  else if (a.tipo === 'voz') void cantar(m, a.notas, a.ayuda);
+  else if (a.tipo === 'voz') void cantar(m, a.notas, a.ayuda, a.exige ?? 0);
   else if (a.tipo === 'leer') leer(m, a.notas, a.cuantas);
   else if (a.tipo === 'distancia') distancia(m, a);
   else if (a.tipo === 'acorde') acorde(m, a);
@@ -416,33 +416,41 @@ async function sentirMovimiento(m: Marco, golpe: () => void) {
 
 // ---------- Voz ----------
 
-async function cantar(m: Marco, notas: number[], ayuda: boolean) {
+/** Semitonos de diferencia que se aceptan y segundos que hay que sostener. Con 0,95 basta estar más cerca de esa nota que de la vecina. */
+const EXIGE = [{ margen: 0.95, dura: 0.3 }, { margen: 0.8, dura: 0.45 }, { margen: 0.6, dura: 0.6 }];
+/** Segundos cantando otra cosa antes de dar una pista, y pistas antes de dejar seguir. */
+const BUSCA = 2.5, PISTAS = 3, CASI = '#e0a100';
+
+async function cantar(m: Marco, notas: number[], ayuda: boolean, exige: 0 | 1 | 2) {
+  const { margen, dura } = EXIGE[exige];
   const lienzo = lienzoDe('Notas por cantar');
   const aguja = h('div', { class: 'aguja' }, h('small', {}, 'Más agudo'), h('i', {}), h('b', {}), h('small', {}, 'Más grave'));
   const [bola, zona] = [aguja.querySelector('b')!, aguja.querySelector('i')!];
   const estado = notas.map(() => '');
-  let [i, firme, fallada] = [0, 0, false];
+  let [i, firme, busca, pistas, callado, avisos] = [0, 0, 0, 0, 0, 0];
   const oir = () => { sonar(notas[i], 1); };
   const pinta = () => {
     if (lienzo.clientWidth) dibujarNotas(ajustarLienzo(lienzo), lienzo.clientWidth, lienzo.clientHeight,
       notas.map((tono, k) => ({ tono, color: estado[k] || (k === i ? COLOR[1] : '#ab9fbd'), texto: nombre(tono) })));
   };
-  const pasar = async (cantada: boolean) => {
+  const pasar = async (color: string) => {
     if (i >= notas.length) return;
-    estado[i++] = cantada ? BIEN : MAL;
-    firme = 0;
+    estado[i++] = color;
+    [firme, busca, pistas, callado, avisos] = [0, 0, 0, 0, 0];
     pinta();
     if (i < notas.length) { pide(); return; }
     const bien = estado.filter(e => e === BIEN).length;
     await espera(700);
-    m.fin(Math.round(((conMic ? 100 : 60) * bien) / notas.length), bien === notas.length ? 'Lo que se canta, después se toca solo.' : 'Escucha la nota, imagínala un segundo y recién ahí canta.');
+    const casi = estado.filter(e => e === CASI).length;
+    m.fin(Math.round(((conMic ? 100 : 60) * (bien + casi / 2)) / notas.length), bien === notas.length ? 'Lo que se canta, después se toca solo.'
+      : casi ? 'Las amarillas quedaron cerca. Afinar se aprende cantando: cada vez sale un poco más.' : 'Escucha la nota, imagínala un segundo y recién ahí canta.');
   };
   const pide = () => { m.aviso(`Canta ${nombre(notas[i])}`); if (ayuda || i === 0) oir(); };
   const conMic = await m.p.mic();
   if (!m.viva()) return;
   m.poner(lienzo, ...(conMic ? [aguja] : []), h('div', { class: 'acciones' },
     h('button', { onclick: oir }, 'Oír la nota'),
-    h('button', { class: conMic ? undefined : 'principal', onclick: () => pasar(!conMic) }, conMic ? 'Saltar' : 'Ya la canté')));
+    h('button', { class: conMic ? undefined : 'principal', onclick: () => pasar(conMic ? MAL : BIEN) }, conMic ? 'Saltar' : 'Ya la canté')));
   pinta();
   addEventListener('resize', pinta);
   m.limpiar(() => removeEventListener('resize', pinta));
@@ -460,16 +468,27 @@ async function cantar(m: Marco, notas: number[], ayuda: boolean) {
     const tono = [...ultimas].sort((a, b) => a - b)[ultimas.length >> 1];
     const paso = audio.length / contexto().sampleRate;
     bola.hidden = !tono;
-    if (!tono) { firme = Math.max(0, firme - paso); return; }
+    if (!tono) {
+      firme = Math.max(0, firme - paso / 2);
+      callado += paso;
+      if (callado > 6 && avisos < 2) { callado = 0; avisos++; m.aviso(`No te oigo. Acércate y canta ${nombre(notas[i])} un poco más fuerte`); oir(); }
+      return;
+    }
+    callado = 0;
     // Vale en cualquier octava: cada voz tiene la suya.
     const d = ((((tono - notas[i] + 6) % 12) + 12) % 12) - 6;
-    const bien = Math.abs(d) < 0.6;
-    firme = bien ? firme + paso : Math.max(0, firme - paso * 2);
-    fallada = !bien;
+    const bien = Math.abs(d) < margen + pistas * 0.2;
+    firme = bien ? firme + paso : Math.max(0, firme - paso);
+    if (!bien) busca += paso;
     bola.style.top = `${50 - (Math.max(-6, Math.min(6, d)) / 6) * 42}%`;
-    bola.style.background = fallada ? COLOR[1] : BIEN;
-    zona.style.setProperty('--lleno', String(Math.min(1, firme / 0.6)));
-    if (firme >= 0.6) void pasar(true);
+    bola.style.background = bien ? BIEN : COLOR[1];
+    zona.style.setProperty('--lleno', String(Math.min(1, firme / dura)));
+    if (firme >= dura) return void pasar(BIEN);
+    if (busca < BUSCA) return;
+    busca = 0;
+    if (++pistas > PISTAS) return void pasar(CASI);
+    m.aviso(`${d > 0 ? 'Un poco más grave' : 'Un poco más agudo'}. Escucha: ${nombre(notas[i])}`);
+    oir();
   });
   m.limpiar(() => microfono.oirCrudo());
 }
