@@ -1,7 +1,7 @@
 // Reto del día: tres actividades cortas, iguales durante todo el día y distintas mañana.
 import type { Actividad } from './actividades';
 import { LECCIONES } from './camino';
-import { masDificil, type Repaso } from './repaso';
+import { conDificiles, masDificil, olvidar, type Repaso } from './repaso';
 import { aMedida } from './lectura';
 import { ajustes, apuntar, guardar, hoy, leer, mejorLeccion } from './guardado';
 
@@ -26,8 +26,7 @@ function azarDe(texto: string) {
 
 export function retosDe(fecha: string): Reto[] {
   const azar = azarDe(fecha);
-  const pasadas = LECCIONES.filter(l => mejorLeccion(l.id) >= 50).length;
-  const nivel = Math.max(ajustes.nivel === 'lee' ? 2 : ajustes.nivel === 'algo' ? 1 : 0, Math.min(2, Math.floor(pasadas / 18)));
+  const nivel = nivelDe(fecha);
   const sacar = <T>(de: T[], n: number) => { const quedan = [...de]; return Array.from({ length: n }, () => quedan.splice(azar(quedan.length), 1)[0]); };
   const hasta = <T>(grupos: T[][]) => grupos.slice(0, nivel + 1).flat();
   const mano = azar(2) ? 1 : 2;
@@ -46,22 +45,43 @@ export function retosDe(fecha: string): Reto[] {
 
 // ---------- Avance ----------
 
-interface Avance { fecha: string; hechos: boolean[]; completos: number; repaso?: Repaso }
+interface Avance { fecha: string; hechos: boolean[]; completos: number; repaso?: Repaso; /** Qué tan exigente es hoy, y con qué ajuste se decidió. */ nivel?: [number, string] }
 const avance = leer<Avance>('retos', { fecha: '', hechos: [], completos: 0 });
+const nuevoDia = (fecha: string) => Object.assign(avance, { fecha, hechos: [], repaso: undefined, nivel: undefined });
+/** Se decide una vez al día: si no, pasar una lección cambiaría el reto a medio hacer. */
+function nivelDe(fecha: string) {
+  if (avance.fecha === fecha && avance.nivel?.[1] === ajustes.nivel) return avance.nivel[0];
+  const pasadas = LECCIONES.filter(l => mejorLeccion(l.id) >= 50).length;
+  const nivel = Math.max(ajustes.nivel === 'lee' ? 2 : ajustes.nivel === 'algo' ? 1 : 0, Math.min(2, Math.floor(pasadas / 18)));
+  if (fecha === hoy()) {
+    if (avance.fecha !== fecha) nuevoDia(fecha);
+    avance.nivel = [nivel, ajustes.nivel];
+    guardar('retos', avance);
+  }
+  return nivel;
+}
 const completo = () => avance.hechos.length > 0 && Array.from({ length: avance.repaso ? 4 : 3 }, (_, i) => avance.hechos[i]).every(Boolean);
 /** El cuarto paso: lo que más cuesta. Se elige una vez al día, para que no cambie mientras se practica. */
 export function repasoDeHoy() {
-  if (avance.fecha !== hoy()) Object.assign(avance, { fecha: hoy(), hechos: [], repaso: undefined });
+  if (avance.fecha !== hoy()) nuevoDia(hoy());
   if (!avance.repaso && !completo()) {
     avance.repaso = masDificil();
     if (avance.repaso) guardar('retos', avance);
   }
   return avance.repaso;
 }
+const sumarDia = () => { avance.completos++; apuntar('reto', 'reto', 'Reto del día', 0, 1); };
 export function quitarRepaso(id: string) {
   if (avance.repaso?.id !== id) return;
+  const antes = completo();
   avance.repaso = undefined;
+  // Era lo único que faltaba, y ya no se puede hacer: el día queda completo.
+  if (!antes && completo()) sumarDia();
   guardar('retos', avance);
+}
+/** Olvida lo que cuesta de canciones que ya no están: las quitó otra persona, o el avance llegó sin ellas. */
+export function limpiarRepasos(existe: (id: string) => boolean) {
+  for (const id of new Set([...conDificiles(), ...(avance.repaso ? [avance.repaso.id] : [])])) if (!existe(id)) { olvidar(id); quitarRepaso(id); }
 }
 export const retoHecho = (i: number) => avance.fecha === hoy() && !!avance.hechos[i];
 /** Días con el reto completo. Cada uno vale una estrella. */
@@ -69,9 +89,9 @@ export const retosCompletos = () => avance.completos;
 /** `fecha` es la del reto que se abrió: pudo pasar la medianoche mientras lo hacía. */
 export function anotarReto(i: number, puntaje: number, fecha: string) {
   if (puntaje < 50 || fecha !== hoy()) return;
-  if (avance.fecha !== fecha) Object.assign(avance, { fecha, hechos: [], repaso: undefined });
+  if (avance.fecha !== fecha) nuevoDia(fecha);
   const antes = completo();
   avance.hechos[i] = true;
-  if (!antes && completo()) { avance.completos++; apuntar('reto', 'reto', 'Reto del día', 0, 1); }
+  if (!antes && completo()) sumarDia();
   guardar('retos', avance);
 }

@@ -6,7 +6,10 @@ export const PIANOS: [number, number, number][] = [
 ];
 
 const leerDe = <T>(clave: string, base: T): T => {
-  try { return JSON.parse(localStorage.getItem(clave) ?? '') as T; } catch { return base; }
+  const v = localStorage.getItem(clave);
+  // Casi todo lo que se pregunta al abrir aún no existe: pasar por el error demoraba el arranque hasta 10 s en un teléfono.
+  if (v === null) return base;
+  try { return JSON.parse(v) as T; } catch { return base; }
 };
 
 // ---------- Quién toca ----------

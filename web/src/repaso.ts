@@ -36,6 +36,7 @@ export function masDificil(): Repaso | undefined {
   return mejor;
 }
 
+export const conDificiles = () => Object.keys(dificiles);
 export function olvidar(id: string) {
   delete dificiles[id];
   guardar('repaso', dificiles);

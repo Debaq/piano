@@ -16,7 +16,8 @@ function siempre(m: Marco, lienzo: HTMLCanvasElement, f: (c: CanvasRenderingCont
   const pinta = () => { if (lienzo.clientWidth) f(ajustarLienzo(lienzo), lienzo.clientWidth, lienzo.clientHeight); };
   const ro = new ResizeObserver(pinta);
   ro.observe(lienzo);
-  m.limpiar(() => ro.disconnect());
+  addEventListener('resize', pinta); // también avisa que llegó la fuente de signos
+  m.limpiar(() => { ro.disconnect(); removeEventListener('resize', pinta); });
   return pinta;
 }
 interface Pregunta { opciones: string[]; buena: string; aviso: string; pista: string; dibuja(c: CanvasRenderingContext2D, w: number, alto: number, resuelta: boolean): void; suena(): void; explica: string; tecla?(tono: number): boolean | undefined }

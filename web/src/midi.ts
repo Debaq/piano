@@ -10,12 +10,16 @@ export interface OyenteMidi {
 export const cable = { conectado: false };
 export const hayMidi = 'requestMIDIAccess' in navigator;
 
+/** Una sola conexión: con dos, cada tecla llegaría dos veces. */
+let pedido: Promise<MIDIAccess> | undefined;
+
 export async function conectarMidi(o: OyenteMidi) {
   if (!hayMidi) return o.estado('Este navegador no recibe MIDI', false);
   let acceso: MIDIAccess;
   try {
-    acceso = await navigator.requestMIDIAccess();
+    acceso = await (pedido ??= navigator.requestMIDIAccess());
   } catch {
+    pedido = undefined;
     return o.estado('Falta el permiso MIDI', false);
   }
   const alMensaje = (e: MIDIMessageEvent) => {

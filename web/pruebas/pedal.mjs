@@ -54,7 +54,7 @@ const casos = {
   },
   /** Acordes sin huecos: cambia bien, lo deja pisado y suelta antes. */
   async pie() {
-    const p = await abrir('pie', 844, 390, { pedal: 'si' }); await p.click('#estado-midi'); await paso(p, 'Acordes sin huecos'); await p.click('dialog .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(800);
+    const p = await abrir('pie', 844, 390, { pedal: 'si' }); await p.click('#estado-midi'); await paso(p, 'Acordes sin huecos'); await p.click('dialog .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(1300); // en el primer segundo el motor no evalúa: es la entrada
     ok(await p.isHidden('#pie'), 'sin pisar no aparece');
     const acorde = async () => { const n = await p.evaluate(async () => { const P = await import('/src/practica.ts'); let e = []; for (let i = 0; i < 400 && !(e = [...P.porOir()]).length; i++) await new Promise(r => setTimeout(r, 20)); window.van = e; for (const t of e) midi(0x90, t, 90); return e.length; }); toco = Date.now(); return n; };
     const suelta = () => p.evaluate(() => { for (const t of van) midi(0x80, t, 0); }), pie = b => p.evaluate(b => midi(0xb0, 64, b ? 127 : 0), b), dice = () => p.textContent('#pie-dice');

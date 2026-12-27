@@ -37,6 +37,42 @@ export function soltarAvanzado() {
   cargado?.oido.then(a => a.cerrar(), () => {});
   cargado = avanzado = undefined;
 }
+/** Mira lo que entra y lo que se oye, sin cambiarlo. */
+interface Espia { audio(bloque: Float32Array): void; notas(n: Uint8Array): void }
+let espia: Espia | undefined;
+export const espiar = (e?: Espia) => { espia = e; };
+
+/** Cómo le va al aparato escuchando, desde que se encendió el micrófono. */
+let marcha: { desde: number; ultimo: number; vista: number; muestras: number; frecuencia: number; bloques: number; trabajo: number; pausaMayor: number; atraso: number; pedidas: number; ajenas: number } | undefined;
+type Marcha = Record<'segundos' | 'perdido' | 'trabajo' | 'pausaMayor' | 'atraso' | 'pedidas' | 'ajenas', number>;
+let marchaAnterior: Marcha | undefined;
+function anotarBloque(largo: number, frecuencia: number, llego: number) {
+  marcha ??= { desde: llego, ultimo: llego, vista: 0, muestras: -largo, frecuencia, bloques: 0, trabajo: 0, pausaMayor: 0, atraso: 0, pedidas: 0, ajenas: 0 };
+  const pausa = llego - marcha.ultimo;
+  marcha.ultimo = llego;
+  marcha.trabajo += performance.now() - llego;
+  marcha.atraso = Math.max(marcha.atraso, avanzado?.atraso() ?? 0);
+  // Con la app en segundo plano el audio se detiene: eso no es un atraso.
+  if (pausa > 5000) return;
+  marcha.bloques++;
+  marcha.vista += pausa;
+  marcha.muestras += largo;
+  marcha.pausaMayor = Math.max(marcha.pausaMayor, pausa);
+}
+/** `perdido`: parte del sonido que no llegó. `trabajo`: milisegundos por bloque. `atraso`: segundos del Oído avanzado. */
+export function resumenMarcha(): Marcha | undefined {
+  if (!marcha) return marchaAnterior;
+  const { vista, muestras, frecuencia, bloques, trabajo, pausaMayor, atraso, pedidas, ajenas } = marcha;
+  return {
+    segundos: Math.round(vista / 1000), perdido: vista > 1000 ? Math.max(0, 1 - muestras / frecuencia / (vista / 1000)) : 0,
+    trabajo: trabajo / Math.max(1, bloques), pausaMayor: Math.round(pausaMayor), atraso, pedidas, ajenas,
+  };
+}
+/** Lo que el navegador dice del micrófono: si de verdad apagó los filtros, y cuál es. */
+export function fichaPista() {
+  const t = pista?.getAudioTracks()[0];
+  return t ? { microfono: t.label, ...t.getSettings(), deviceId: undefined, groupId: undefined } : {};
+}
 let pista: MediaStream | undefined;
 let nodos: AudioNode[] = [];
 /** Mientras hay una actividad, el audio va a ella y no al oído del piano. */
@@ -62,6 +98,8 @@ export async function encender(o: Oyente, clasico = false) {
     .catch(e => { sesionDeAudio(false); throw e; });
   try {
     const alOir = (notas: Uint8Array) => {
+      if (notas.length) espia?.notas(notas);
+      if (marcha) for (const t of notas) t < 128 ? marcha.pedidas++ : marcha.ajenas++;
       // El sonido de la app llega con el mismo retraso que las notas.
       const demora = retraso() - 0.09;
       for (const t of notas) {
@@ -101,15 +139,22 @@ export async function encender(o: Oyente, clasico = false) {
     captura.port.onmessage = ({ data }) => {
       if (crudo) return crudo(data as Float32Array);
       if (!oido) return;
+      const llego = performance.now(), largo = (data as Float32Array).length;
+      espia?.audio((data as Float32Array).slice()); // copia: el avanzado se lleva el original
+      revisar(data as Float32Array);
+      anotarBloque(largo, c.sampleRate, llego);
+    };
+    const revisar = (data: Float32Array) => {
+      if (!oido) return;
       const quiere = prueba ? new Uint8Array([prueba.tono]) : o.esperadas().filter(t => sonoHace(t) > 0.6 + retraso() - 0.09);
       if (avanzado) {
-        if (avanzado.atraso() < 1) return avanzado.escuchar(data as Float32Array, quiere);
+        if (avanzado.atraso() < 1) return avanzado.escuchar(data, quiere);
         // Se quedó atrás: por esta vez sigue el clásico.
         soltarAvanzado();
         alCambiar?.('El Oído avanzado se estaba atrasando. Por ahora sigo con el clásico.');
       }
       const suenan = prueba ? [] : [...(o.acertadas?.() ?? []), ...sonando().map(t => t + 128)];
-      alOir(oido.escuchar(data as Float32Array, quiere, new Uint8Array(suenan)));
+      alOir(oido.escuchar(data, quiere, new Uint8Array(suenan)));
     };
     fuente.connect(captura);
     nodos = [fuente, captura];
@@ -128,6 +173,8 @@ export async function encender(o: Oyente, clasico = false) {
 export function apagar() {
   // Primero se suelta el micrófono: cambiar la sesión con él abierto puede dejar mudo al iPhone.
   const habia = !!pista;
+  marchaAnterior = resumenMarcha();
+  marcha = undefined;
   pista?.getTracks().forEach(t => t.stop());
   nodos.forEach(n => n.disconnect());
   oido?.free();

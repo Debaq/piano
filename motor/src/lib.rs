@@ -516,6 +516,15 @@ mod tests {
     }
 
     #[test]
+    fn midi_sin_duracion_tiene_un_compas() {
+        let b = [b"MThd\0\0\0\x06\0\0\0\x01\x01\xe0MTrk\0\0\0\x0c".as_slice(), &[0, 0x90, 60, 80, 0, 0x80, 60, 0, 0, 0xff, 0x2f, 0]].concat();
+        let m = Motor::desde_midi(&b, 0.0).unwrap();
+        assert_eq!(m.compases().len(), 2);
+        m.silencios();
+        m.version(1).trozos();
+    }
+
+    #[test]
     fn notacion() {
         let c = Cancion::desde_texto(SIMPLE).unwrap();
         assert_eq!(c.notas.len(), 8);

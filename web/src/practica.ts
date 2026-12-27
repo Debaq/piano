@@ -4,6 +4,7 @@ import { $, opciones } from './dom';
 import { ajustes, guardarAjustes, sumarPractica } from './guardado';
 import * as microfono from './microfono';
 import { AVISO, JuezPedal, cambiosDeArmonia, type Cambio, type Cuenta } from './pedal';
+import { DORMIDO, QUIETO, despierta } from './vigilia';
 import { Vista, type Aspecto } from './vista';
 
 export const ESPERA = 0, RITMO = 1, ESCUCHA = 2;
@@ -46,7 +47,8 @@ let posAntes = 0;
 let sinGuardar = 0;
 let pulsos = new Float64Array() as Float64Array;
 let compases = new Float64Array() as Float64Array;
-let vigilia: WakeLockSentinel | undefined;
+/** Cuándo tocó algo por última vez, en segundos. */
+let ultimoToque = 0;
 
 function elegirVista() {
   $('vista').replaceChildren(opciones('Vista', [{ valor: 'partitura' as const, texto: 'Partitura' }, { valor: 'cascada' as const, texto: 'Cascada' }], vista.aspecto.vista, v => {
@@ -106,7 +108,7 @@ export function practicar(nueva: Sesion) {
   tropiezos = 0;
   vista.cargar(m);
   mostrarVelocidad();
-  void empezar();
+  empezar();
 }
 
 function mostrarVelocidad() {
@@ -117,12 +119,19 @@ function mostrarVelocidad() {
 
 export function pausar() {
   andando = false;
+  callarTecla();
   $('practica').classList.remove('tocando');
   $('tocar').textContent = 'Seguir';
-  void vigilia?.release();
-  vigilia = undefined;
+  despierta(false);
   if (sinGuardar) sumarPractica(sinGuardar);
   sinGuardar = 0;
+}
+
+/** Se perdió el piano: se detiene lo que estaba tocando. */
+export function pausarSiToca() {
+  if (!s || !andando || s.modo === ESCUCHA) return false;
+  pausar();
+  return true;
 }
 
 function corregir(si: boolean) {
@@ -145,14 +154,14 @@ export function corregirEn(x: number, y: number) {
   vista.cargar(s.motor);
 }
 
-async function empezar() {
+function empezar() {
   corregir(false);
   activarAudio();
   andando = true;
   $('practica').classList.add('tocando');
   $('tocar').textContent = 'Pausa';
-  vigilia = await navigator.wakeLock?.request('screen').catch(() => undefined);
-  if (!andando) void vigilia?.release();
+  ultimoToque = esperaDesde = ahoraMismo();
+  despierta(true);
 }
 
 let medida = false;
@@ -182,13 +191,28 @@ $('lento').onclick = () => cambiarVelocidad(-0.1);
 $('rapido').onclick = () => cambiarVelocidad(0.1);
 $('metronomo').onclick = () => { ajustes.metronomo = !ajustes.metronomo; guardarAjustes(); mostrarVelocidad(); };
 $('volver').onclick = () => { medir(); const salir = s!.alSalir; cerrarPractica(); salir(); };
-$('reiniciar').onclick = () => { medir(); medida = false; s!.motor.reiniciar(); estrenarJuez(); racha = 0; posAntes = s!.motor.posicion(); void empezar(); };
+$('reiniciar').onclick = () => { callarTecla(); medir(); medida = false; s!.motor.reiniciar(); estrenarJuez(); racha = 0; posAntes = s!.motor.posicion(); empezar(); };
 $('pausa-flotante').onclick = pausar;
-$('tocar').onclick = () => (andando ? pausar() : void empezar());
+$('tocar').onclick = () => (andando ? pausar() : empezar());
 document.addEventListener('visibilitychange', () => { if (document.hidden && s) pausar(); });
 
-/** Avisa cuando va muy bien (cada diez seguidas) o cuando algo se enredó (cuatro errores seguidos). */
-let reaccion: ((que: 'racha' | 'enredo' | 'perdido', n: number) => void) | undefined;
+/** Avisa cuando va muy bien (cada diez seguidas), cuando algo se enredó (cuatro errores seguidos) o cuando no halla la tecla. */
+let reaccion: ((que: 'racha' | 'enredo' | 'perdido' | 'tecla' | 'nada', n: number, tonos?: number[]) => void) | undefined;
+/** Segundos esperando una nota antes de decir dónde está. */
+const PEGADO = 9;
+/** Desde cuándo espera la nota de ahora, y si ya se dijo cuál es. */
+let esperaDesde = 0, dicha = false;
+function decirTecla() {
+  const tonos = [...s!.motor.esperadas()];
+  if (!tonos.length) return;
+  dicha = true;
+  reaccion?.('tecla', tonos.length, tonos);
+}
+function callarTecla() {
+  if (dicha) reaccion?.('nada', 0);
+  dicha = false;
+}
+export const masLento = () => { if (s) cambiarVelocidad(-0.1); };
 export const siReacciona = (f: typeof reaccion) => { reaccion = f; };
 let enredo = 0;
 /** Notas seguidas que pasaron sin tocar. */
@@ -198,6 +222,7 @@ let calladas = 0;
 let tropiezos = 0;
 /** Nota tocada por el alumno, desde cualquier entrada. */
 export function notaTocada(tono: number) {
+  ultimoToque = ahoraMismo();
   vista.presionadas.add(tono);
   if (!s || !andando) return;
   const r = s.motor.tocar(tono);
@@ -206,8 +231,9 @@ export function notaTocada(tono: number) {
   tropiezos = r ? 0 : tropiezos + 1;
   racha = r ? racha + 1 : 0;
   enredo = r ? 0 : enredo + 1;
-  if (r) calladas = 0;
-  if (enredo === 4) { enredo = 0; reaccion?.(s.sinParar ? 'perdido' : 'enredo', 4); }
+  if (r) { calladas = 0; callarTecla(); }
+  // Paso a paso la música espera: ir más lento no ayuda, saber cuál es la tecla sí.
+  if (enredo === 4) { enredo = 0; s.modo === ESPERA ? decirTecla() : reaccion?.(s.sinParar ? 'perdido' : 'enredo', 4); }
   if (racha && racha % 10 === 0) {
     reaccion?.('racha', racha);
     const e = $('racha');
@@ -306,7 +332,14 @@ export function cuadro(ahora: number) {
     m.avanzar(dt);
     const tarde = juez.revisar(ahoraMismo());
     if (tarde) avisarPie(tarde);
-    if (s.modo !== ESCUCHA) sinGuardar += dt;
+    if (s.modo !== ESCUCHA) {
+      const quieto = ahoraMismo() - ultimoToque;
+      if (quieto < QUIETO) sinGuardar += dt;
+      else if (quieto > DORMIDO) pausar(); // se fue: que la pantalla se pueda apagar
+    }
+    if (!m.esperando()) esperaDesde = ahoraMismo();
+    // Leyendo no: encontrarla es el ejercicio.
+    else if (s.modo === ESPERA && !s.alLeer && !dicha && ahoraMismo() - Math.max(esperaDesde, ultimoToque) > PEGADO) decirTecla();
     const auto = m.sacar_automaticas();
     if (s.acompana || s.modo === ESCUCHA) for (let i = 0; i < auto.length; i += 3) sonar(auto[i], auto[i + 1], (s.modo === ESCUCHA ? 0.7 : 0.5) * auto[i + 2]);
     marcarPulsos(m.posicion());

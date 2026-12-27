@@ -266,7 +266,8 @@ impl Cancion {
             compases.push(segundos(tick));
             negras_compas.push(anacrusa);
         }
-        while tick < fin as f64 {
+        // Al menos un compás, aunque todas las notas estén en el comienzo y sin duración.
+        while compases.len() < 2 || tick < fin as f64 {
             let (negras, pulso) = cifras.iter().rev().find(|c| c.0 as f64 <= tick + 0.5).map_or((4.0, 1.0), |c| (c.1, c.2));
             for p in 0..(negras / pulso).round() as usize {
                 pulsos.push(segundos(tick + p as f64 * pulso * tpq));

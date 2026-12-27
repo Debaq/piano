@@ -12,10 +12,15 @@ const ANACRUSA: Record<string, number> = {
   elisa: 0.5, francesa: 0.5, chopin4: 1, chopin7: 1, ensueno: 1, gondola: 0.5, czerny1: 1, czerny2: 0.5, maple: 0.5, 'minueto-lam': 1, coral: 0.5, impertinencia: 1, tambourin: 2, gavota: 1, turca: 1, sonata20: 1, 'vals-si': 1, 'minueto-aylesford': 1, 'guillermo-tell': 1, 'jupiter': 1, 'escipion': 1, 'campesino': 0.5, 'piececita': 2, 'huerfano': 0.5, 'siciliana-68': 0.5, 'romance-68': 1, 'primera-pena': 0.5, 'papageno': 1, 'minueto-k1': 1, 'vals-lam': 1, 'primavera': 1, 'salley': 1, 'pesebre': 1, 'liadov': 1, 'cabeza': 1, 'militar': 1, 'allegro-k3': 0.5, 'minueto-k1f': 1, 'minueto-k1e': 1, 'cazador': 0.5, 'luna': 1, 'folclorica': 1, 'danza-alemana': 1, 'wachet': 0.5, 'diabelli': 1, 'mayo': 0.5, 'vals-beethoven': 1.5, 'sonata16': 1, 'america': 1,
 };
 
+/** Si la app trae esa canción o lección. */
+export const incluida = (id: string) => [`./lecciones/${id}.txt`, `./canciones/${id}.txt`].some(x => x in textos) || `./canciones/${id}.mid` in midis;
 export async function abrirIncluida(id: string): Promise<Motor> {
   const texto = textos[`./lecciones/${id}.txt`] ?? textos[`./canciones/${id}.txt`];
   if (texto) return Motor.desde_texto(texto);
-  const r = await fetch(midis[`./canciones/${id}.mid`]);
+  const url = midis[`./canciones/${id}.mid`];
+  if (!url) throw new Error(`No existe ${id}`);
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`No se pudo descargar ${id}`);
   return Motor.desde_midi(new Uint8Array(await r.arrayBuffer()), ANACRUSA[id] ?? 0);
 }
 

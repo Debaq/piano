@@ -4,10 +4,12 @@ import iniciarWasm, { Motor } from './wasm/motor.js';
 import { trasActualizar, vigilarVersion } from './actualizar';
 import { abrirActividad, dibujarMuestra, enActividad, esperadasEnActividad, masFacil, teclaEnActividad, type Actividad, type Marco as MarcoJuego } from './actividades';
 import { animarCamino, animarFinal, mascota } from './animar';
-import { activarAudio, ponerVolumen, sonoHace, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla, pedal as sostener } from './audio';
+import { activarAudio, ponerVolumen, sonar, sonoHace, sesionDeAudio, presionar as sonarTecla, soltar as callarTecla, pedal as sostener } from './audio';
 import { Ayuda, ETAPAS, LECCIONES, UNIDADES, guiaDe, unidadDe, type Leccion, type Unidad, conPedal } from './camino';
-import { CATALOGO, NIVELES, abrirIncluida, type Abrir, type Pieza } from './catalogo';
+import { CATALOGO, NIVELES, abrirIncluida, incluida, type Abrir, type Pieza } from './catalogo';
 import { $, h, opciones } from './dom';
+import { evaluar } from './evaluacion';
+import { conSignos, fuentesListas, letras } from './fuentes';
 import { FORMAS, dibujoPremio } from './coleccion';
 import { alcanza, aspectoDeUsuario, companero, comprarCancion, precioCancion, saldo, pintarTeclas, poner, puedeAcompanar, revisarTeclas, signosConfeti, tituloPuesto } from './tienda';
 import { monedas, COLORES_CONFETI, cara, elegirAvatar, elegirTitulo, fichaSaldo, filasGanadas, panelColecciones, panelGramola, panelTienda, type Marco } from './tienda-vista';
@@ -27,15 +29,15 @@ import { COLOR_ESTADO, aMedida, dibujarMapa, type Sala } from './lectura';
 import { anotarSinParar, nivelSinParar, pasoLectura, NIVELES_LECTURA, QUE_TRAE, anotarLectura, anotarNota, firmes, inventarMelodia, lasQueCuestan, nivelLectura, tapaLectura } from './lectura-datos';
 import { atrapa, concierto, cuerda, eco, memorice, type OpcionesConcierto, type Resultado as Partida } from './juegos';
 import { POR_JUEGO, leyoHoy, pagarLectura, LISTA, abrirSorpresa, anotarJuego, da, dejarRegalo, marca, pendiente, quizasSorpresa, type Juego } from './juegos-datos';
-import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
+import { anotarReto, limpiarRepasos, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
-import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, pedalMovido, porOir, yaAcertadas, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
+import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, masLento, moverPartitura, notaSoltada, notaTocada, pedalMovido, pausarSiToca, porOir, yaAcertadas, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
 import { crearRespaldo, esMasNueva, leerRespaldo, parejas, restaurar } from './respaldo';
 import { puedeCuadros } from './cuadros';
 import { enviar, recibir } from './traspaso';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { NOMBRE_VERSION, claveDe, enVersion, nivelesDe, partes, type Version } from './versiones';
-import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
+import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, dondeEsta, medirTeclas, type Marca } from './teclado';
 import { NOVEDADES, hayNovedades, novedadesVistas } from './novedades';
 import { anotarPractica, apagarAviso, calendario, encenderAviso, horaRecordatorio, puedeAvisar } from './recordatorio';
 import { dibujarDisco, dibujarPortada, type Aspecto } from './vista';
@@ -71,6 +73,8 @@ function avisar(texto: string) {
   document.body.append(e);
   setTimeout(() => e.remove(), 7000);
 }
+// Lo que falla sin que nadie lo espere se dice: un botón que no hace nada parece roto.
+addEventListener('unhandledrejection', e => { console.error(e.reason); if ((e.reason as Error | undefined)?.name !== 'AbortError') avisar('Eso no se pudo abrir. Prueba otra vez.'); });
 microfono.siVuelveAlClasico(motivo => { ajustarRetraso(); avisar(motivo); });
 
 /** Una pregunta con botones: lo elegido, o nada si cierra la hoja. */
@@ -175,24 +179,32 @@ const vistas = new Set(leer<string[]>('escenas', []));
 let anfitrion: Quien = 'cola';
 /** El que eligió la persona, si ya son amigos; si no, quien guía. */
 const acompana = () => companero() ?? anfitrion;
-let ultimaReaccion = 0;
-siReacciona((que, n) => {
-  if (performance.now() - ultimaReaccion < 9000) return;
+let ultimaReaccion = -Infinity;
+siReacciona((que, n, tonos = []) => {
+  const quitar = () => document.querySelector('.comenta')?.remove();
+  if (que === 'nada') return quitar();
+  if (que !== 'tecla' && performance.now() - ultimaReaccion < 9000) return;
   ultimaReaccion = performance.now();
-  document.querySelector('.comenta')?.remove();
-  const texto = que === 'racha' ? `¡${n} seguidas!` : que === 'perdido' ? 'Espera el próximo 1 y vuelve a entrar' : 'Si se enreda, baja la velocidad con −';
-  const e = h('div', { class: 'comenta', role: 'status', style: `--q:${ELENCO[acompana()].color}` }, mascota(acompana(), que === 'racha' ? 'feliz' : 'sigue'), h('span', {}, texto));
+  quitar();
+  const suena = () => tonos.forEach(t => sonar(t, 0.9, 0.5));
+  const texto = que === 'racha' ? `¡${n} seguidas!` : que === 'perdido' ? 'Espera el próximo 1 y vuelve a entrar' : que === 'tecla' ? dondeEsta(tonos) : '¿Vamos más lento?';
+  const e = h('div', { class: 'comenta', role: 'status', style: `--q:${ELENCO[acompana()].color}` }, mascota(acompana(), que === 'racha' ? 'feliz' : 'sigue'), h('span', {}, texto),
+    que === 'tecla' && h('button', { onclick: suena }, 'Oírla'), que === 'enredo' && h('button', { onclick: () => { masLento(); e.remove(); } }, 'Más lento'));
   $('escena').append(e);
-  setTimeout(() => e.remove(), 2800);
+  // Dónde está la tecla se queda hasta que la encuentre.
+  if (que === 'tecla') suena();
+  else setTimeout(() => e.remove(), que === 'enredo' ? 7000 : 2800);
 });
 
 /** Un personaje distinto cada día, con algo que contar. Tocarlo trae otra cosa. */
+/** Quien vuelve tras unos días parte por algo que ya le sale. Va primero que todo. */
+function bienvenida() {
+  const conocida = usuario.nombre && ajustes.nivel && diasSinTocar() >= 3 && LECCIONES.findLast(l => !l.actividad && hecha(l));
+  return conocida && h('section', { class: 'visita' }, dialogo('memo', 'feliz', `¡Qué bueno verte! Te guardé el lugar, no se perdió nada. ¿Calentamos con «${titulo(conocida)}», que ya te sale?`),
+    h('button', { class: 'principal', onclick: () => void tocarLeccion(conocida, ESPERA) }, 'Calentar'));
+}
 function visitaDeHoy() {
   if (!usuario.nombre || !ajustes.nivel) return document.createDocumentFragment();
-  // Quien vuelve tras unos días parte por algo que ya le sale.
-  const conocida = LECCIONES.findLast(l => !l.actividad && hecha(l));
-  if (diasSinTocar() >= 3 && conocida) return h('section', { class: 'visita' }, dialogo('memo', 'feliz', `¡Qué bueno verte! Te guardé el lugar, no se perdió nada. ¿Calentamos con «${titulo(conocida)}», que ya te sale?`),
-    h('button', { class: 'principal', onclick: () => void tocarLeccion(conocida, ESPERA) }, 'Calentar'));
   // Chispa ya sale en el reto.
   const pueden = QUIENES.filter(x => x !== 'chispa');
   const q = pueden[[...hoy()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % pueden.length];
@@ -306,6 +318,7 @@ function fichaRacha() {
 }
 
 function aprender() {
+  const vuelve = bienvenida();
   const actual = siguienteLeccion();
   const minutos = minutosHoy();
   return [
@@ -316,6 +329,7 @@ function aprender() {
         h('span', { class: 'barra' }, h('i', { style: `width:${Math.min(100, (minutos / ajustes.meta) * 100)}%` }))),
       estadoMidi())),
     preguntaInicial(),
+    ...(vuelve ? [vuelve] : []),
     ...(usuario.nombre && ajustes.nivel && hayNovedades() ? [tarjetaNovedades()] : []),
     ...(usuario.nombre && ajustes.nivel && pendiente() ? [regalo(() => {})] : []),
     retoDeHoy(),
@@ -328,7 +342,7 @@ function aprender() {
         h('button', { class: 'principal', onclick: () => ir('canciones') }, 'Ver canciones')),
     salaDeLectura(),
     salaDeJuegos(),
-    visitaDeHoy(),
+    ...(vuelve ? [] : [visitaDeHoy()]),
     ...ETAPAS.map((_, i) => bloqueEtapa(i + 1, actual)),
   ];
 }
@@ -496,10 +510,10 @@ function tecladoDe(l: Leccion) {
   const a = l.actividad;
   if (a) {
     lienzo.className = 'hoja-muestra';
-    void document.fonts.ready.then(() => { if (lienzo.clientWidth) dibujarMuestra(lienzo, a); });
+    conSignos(() => { if (lienzo.clientWidth) dibujarMuestra(lienzo, a); });
     return h('div', { class: 'vitrina' }, lienzo);
   }
-  void Promise.all([marcasDe(l), document.fonts.ready]).then(([marcas]) => {
+  void Promise.all([marcasDe(l), letras]).then(([marcas]) => {
     if (!lienzo.clientWidth) return;
     const tonos = [...marcas.keys()];
     const lo = Math.floor(Math.min(...tonos) / 12) * 12;
@@ -575,7 +589,8 @@ async function hojaLeccion(l: Leccion): Promise<void> {
     const lienzo = h('canvas', { class: 'mini mini-leccion', 'aria-hidden': 'true' });
     mostrarHoja('', explica, lienzo,
       h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => { hoja.close(); tocarActividad(l); } }, 'Empezar')));
-    return dibujarMuestra(lienzo, l.actividad);
+    const a = l.actividad;
+    return conSignos(() => { if (lienzo.clientWidth) dibujarMuestra(lienzo, a); });
   }
   // Posición de las manos: cada tecla que usa la lección, con su dedo.
   const marcas = await marcasDe(l);
@@ -733,7 +748,7 @@ function hojaMapa() {
   mostrarHoja('', dialogo('memo', 'sigue', cuestan.length ? 'Yo me acuerdo de cada nota que se te escapa. Las rojas te las voy a mostrar más seguido.' : 'Aquí guardo cómo va cada nota que lees. Las que se te escapen te las voy a mostrar más seguido.', 'Tu mapa de notas'), lienzo,
     h('p', { class: 'leyenda-mapa' }, ...([['firme', 'Firme'], ['aprende', 'Va saliendo'], ['cuesta', 'Cuesta'], ['nueva', 'Sin leer']] as const).map(([e, t]) => h('span', { style: `--q:${COLOR_ESTADO[e]}` }, h('i', {}), t))),
     h('div', { class: 'acciones' }, h('button', { class: cuestan.length ? undefined : 'principal', onclick: () => hoja.close() }, 'Volver'), cuestan.length > 0 && h('button', { class: 'principal', onclick: () => { hoja.close(); leerDificiles(); } }, 'Practicar las que cuestan')));
-  void document.fonts.ready.then(() => { if (lienzo.isConnected) dibujarMapa(lienzo); });
+  conSignos(() => { if (lienzo.clientWidth) dibujarMapa(lienzo); });
 }
 function salaDeLectura() {
   if (!usuario.nombre || !ajustes.nivel) return document.createDocumentFragment();
@@ -1506,6 +1521,8 @@ function miPiano() {
         h('button', { class: 'principal', onclick: probarOido }, 'Probar mi Oído'),
         !esAvanzado && h('button', { onclick: entrenar }, ajustes.perfil.length ? 'Entrenar otra vez' : 'Entrenar con mi piano'),
         esAvanzado && h('button', { onclick: quitarAvanzado }, 'Borrar la descarga')),
+      h('p', { class: 'nota' }, '¿No reconoce bien tus teclas? En un minuto mido qué pasa y te doy un archivo con los datos.'),
+      h('div', { class: 'fila', style: 'margin-top:10px' }, h('button', { onclick: evaluarPiano }, 'Evaluar cómo te oigo')),
       mic && !esAvanzado && ajustes.perfil.length > 0 && h('p', { class: 'nota' }, afinacionEnPalabras(ajustes.perfil[0]))),
     ...(instalada ? [] : [h('section', { class: 'panel' }, h('h2', {}, 'Instalar en este dispositivo'),
       h('p', {}, iOS ? 'En Safari, toca Compartir y luego «Agregar a inicio».'
@@ -1633,6 +1650,17 @@ async function elegirOido(v: 'clasico' | 'avanzado') {
   void ir('ajustes');
 }
 
+/** Con el cable si está puesto y es lo elegido; si no, con el micrófono. */
+async function evaluarPiano() {
+  if (ajustes.entrada !== 'microfono' && !midi.conectado) {
+    await conectar();
+    if (!midi.conectado) return avisar('No encuentro el piano por cable. Conéctalo, o elige «Micrófono» arriba.');
+  }
+  await evaluar({
+    hoja, mostrar: mostrarHoja, version: `${VERSION.commit} ${VERSION.fecha}`, cable: ajustes.entrada === 'microfono' ? undefined : midi.texto, alTocar: f => { alTocarTecla = f; },
+  });
+}
+
 /** Muestra el volumen que llega y la nota que oye. */
 async function probarOido() {
   const pide = h('p', { class: 'pide', role: 'status' }, 'Un momento…');
@@ -1721,6 +1749,7 @@ const conectar = () => conectarMidi({
     pedalMovido(bajo);
   },
   estado: (texto, conectado) => {
+    const estaba = midi.conectado;
     midi = { texto, conectado };
     cable.conectado = conectado;
     if (!conectado) { apretadas.clear(); soltarTodo(); sostener(false); pedalMovido(false); }
@@ -1728,8 +1757,24 @@ const conectar = () => conectarMidi({
     const nuevo = estadoMidi();
     if (!conectado) nuevo.lastChild!.textContent = texto;
     e?.replaceWith(nuevo);
+    if (estaba !== conectado) cambioCable(conectado);
   },
 });
+/** Se soltó el cable mientras tocaba: se detiene y lo dice, en vez de esperar notas que no llegarán. */
+let sinCable = false;
+function cambioCable(conectado: boolean) {
+  if (conectado) {
+    if (sinCable) avisar($('practica').hidden ? 'Piano conectado de nuevo.' : 'Piano conectado de nuevo. Toca «Seguir».');
+    sinCable = false;
+    return;
+  }
+  const tocaba = pausarSiToca();
+  if (!tocaba && !enActividad()) return;
+  sinCable = true;
+  avisar('Se desconectó el piano. Revisa el cable: al enchufarlo te aviso.');
+  // Quien había elegido el micrófono sigue con él.
+  if (ajustes.entrada === 'microfono') { cortado = true; void recuperarOido(); }
+}
 
 const dedosEnPantalla = new Map<number, number>();
 const lienzo = $('lienzo');
@@ -1780,7 +1825,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) void 
 revisarTeclas();
 pintarTeclas();
 pintarUsuario();
-await Promise.all([ir((trasActualizar() as Seccion | null) ?? 'aprender'), document.fonts.load(`600 16px 'Bricolage Grotesque Variable'`), document.fonts.load('40px SignosPiano', '\uE050')]);
+// Canciones propias que ya no están. Si no se pudieron leer, no se olvida nada.
+await Promise.race([new Promise(r => setTimeout(r, 1000)), importadas().then(mias => limpiarRepasos(clave => { const [id] = partes(clave); return incluida(id) || mias.some(c => c.id === id); }), () => {})]);
+await fuentesListas();
+await ir((trasActualizar() as Seccion | null) ?? 'aprender');
 if (usuarios.length > 1 && !sessionStorage.getItem('elegido')) hojaUsuarios();
 // Si el permiso ya está dado, conecta solo.
 navigator.permissions?.query({ name: 'midi' as PermissionName }).then(p => { if (p.state === 'granted') void conectar(); }, () => {});

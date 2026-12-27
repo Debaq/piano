@@ -1,4 +1,3 @@
-@font-face { font-family: SignosPiano; src: url('./signos.woff2') format('woff2'); }
 :root {
   --fondo: #f3eff9; --papel: #fff; --linea: #dcd3e9; --tinta: #2a1a3e; --suave: #665578;
   --accion: #d8431f; --accion-borde: #a52e10; --derecha: #d8431f; --izquierda: #4f49cf; --bien: #13965c; --oro: #ffb800; --carril: #e7dff2;
@@ -162,6 +161,7 @@ dialog h3 { font-size: 1rem; font-weight: 700; margin: 18px 0 8px; }
   #practica header .segmentos button { min-height: 34px; padding: 0 9px; }
   #practica header #titulos { flex: 1 0 70px; }
   #practica header #tocar { min-width: 84px; order: -1; }
+  #practica header #vista { order: 1; } /* primero la velocidad: es lo que alivia */
   #subtitulo { display: none; } #titulo { font-size: .95rem; }
   #velocidad { min-width: 42px; font-size: .9rem; }
   #metronomo, #corregir { padding: 0 10px; }
@@ -443,3 +443,5 @@ video.atril-hoja { background: #150c22; image-rendering: auto; } .espejo { trans
 @media (max-width: 700px) and (orientation: portrait) { .pasar[open] { grid-template-columns: minmax(0, 1fr); gap: 14px; } .atril { max-width: 48dvh; padding: 10px 10px 8px; gap: 8px; } .atril-teclas { height: 44px; } .pasar .explica .mascota { width: 52px; } .pasar h2 { font-size: 1.35rem; } .pasar .texto { font-size: 1rem; } .pasar-estado { min-height: 0; } .pasar .explica { margin-bottom: 8px; } .pasar .nota { font-size: .9rem; margin-top: 6px; line-height: 1.3; } .pasar .acciones { margin-top: 10px; } }
 @media (max-height: 500px) { .pasar[open] { gap: 16px; } .atril { max-width: calc(94dvh - 76px); padding: 8px 8px 6px; gap: 6px; } .atril-teclas { height: 26px; } .pasar .explica .mascota { display: none; } .pasar h2 { font-size: 1.3rem; } .pasar .texto { font-size: 1rem; } }
 @media (max-width: 380px) { .pasar .altavoz, .pasar .habla, .pasar .explica .mascota { display: none; } .atril { max-width: 42dvh; } .pasar .globo .texto { padding-right: 0; } }
+.comenta { max-width: calc(100% - 84px); z-index: 2; } .comenta button { flex: none; min-height: 44px; pointer-events: auto; }
+.medidas { list-style: none; padding: 0; margin: 14px auto; max-width: 360px; } .medidas li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid var(--linea); }

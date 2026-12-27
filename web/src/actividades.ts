@@ -7,6 +7,7 @@ import { ajustes, guardar, leer as leerGuardado, sumarPractica } from './guardad
 import { acorde, dibujarFicha, distancia, escribir, signos } from './lectura';
 import { anotarNota, elegirNota } from './lectura-datos';
 import * as microfono from './microfono';
+import { DORMIDO, QUIETO, despierta } from './vigilia';
 import { BASE, CLAVE, SIGNO, SIGNOS, pasoDe } from './partitura';
 import { BIEN, COLOR, LETRA, MAL, TINTA, ajustarLienzo, dibujarTeclado, esNegra, medirTeclas, nombre, type Marca } from './teclado';
 
@@ -228,7 +229,11 @@ const mitad = (notas: number[]) => [...notas].sort((x, y) => Math.abs(x - 60) - 
 let cerrar: (() => void) | undefined;
 /** Tecla del piano tocada durante una actividad. */
 let alTocar: ((tono: number) => void) | undefined;
-export const teclaEnActividad = (tono: number) => alTocar?.(tono);
+export const teclaEnActividad = (tono: number) => { gesto(); alTocar?.(tono); };
+/** Lo último que hizo: tocar, cantar o dar una palma. */
+let ultimoGesto = 0;
+const gesto = () => { ultimoGesto = performance.now(); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, gesto, { capture: true, passive: true });
 /** Lo que el micrófono debe esperar del piano durante una actividad. */
 let porTocar: () => number[] = () => [];
 export const esperadasEnActividad = () => new Uint8Array(porTocar());
@@ -240,7 +245,17 @@ export function abrirActividad(p: Pedido) {
   $('app').hidden = true;
   $('actividad').hidden = false;
   $('act-titulo').textContent = p.titulo;
-  const desde = performance.now();
+  // Cuenta solo mientras hace algo: dejarla abierta no es practicar.
+  let [activo, marca] = [0, performance.now()];
+  gesto();
+  const contar = () => {
+    const ya = performance.now(), quieto = (ya - ultimoGesto) / 1000;
+    if (!document.hidden && quieto < QUIETO) activo += Math.min(2, (ya - marca) / 1000);
+    marca = ya;
+    despierta(quieto < DORMIDO);
+  };
+  const cuenta = setInterval(contar, 1000);
+  despierta(true);
   const limpiar: (() => void)[] = [];
   let viva = true;
   cerrar = () => {
@@ -249,7 +264,10 @@ export function abrirActividad(p: Pedido) {
     porTocar = () => [];
     limpiar.forEach(f => f());
     microfono.oirCrudo();
-    sumarPractica(Math.min(600, (performance.now() - desde) / 1000));
+    contar();
+    clearInterval(cuenta);
+    despierta(false);
+    sumarPractica(Math.min(600, activo));
     $('actividad').hidden = true;
     $('app').hidden = false;
   };
@@ -316,6 +334,7 @@ function ritmo(m: Marco, rondas: Ronda[], conMovimiento: boolean, exige: 0 | 1 |
   const ahora = () => contexto().currentTime;
 
   const golpe = (t = ahora()) => {
+    gesto();
     if (!tocando || tocando.modo === 'demo') return;
     const r = t - tocando.t0;
     if (r < -0.35 * tocando.pulso) return; // todavía es la cuenta previa
@@ -502,6 +521,7 @@ async function cantar(m: Marco, notas: number[], ayuda: boolean, exige: 0 | 1 | 
       return;
     }
     callado = 0;
+    gesto();
     // Vale en cualquier octava: cada voz tiene la suya.
     const d = ((((tono - notas[i] + 6) % 12) + 12) % 12) - 6;
     const bien = Math.abs(d) < margen + pistas * 0.2;
