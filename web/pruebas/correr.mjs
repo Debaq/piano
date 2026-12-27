@@ -15,7 +15,7 @@ const TANDAS = [
   ['juegos', 'dedos,tarde,mitad,nada'], ['juegos', 'piano,todas'], ['juegos', 'lector,atrapa,eco'], ['juegos', 'memorice,cuerda,sorpresa'],
   ['lectura', 'sala,distancia,acorde'], ['lectura', 'escribir,signos,respaldo'], ['lectura', 'primera,adelante'], ['lectura', 'sinparar,callado'],
 ];
-const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
+const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'corte,malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
 const pide = process.argv.slice(2), van = t => !pide.length || pide.includes(t[0]);
 if (!existsSync(web + 'dist/index.html')) throw new Error('Falta compilar: npm run build');
 if (!existsSync(CHROMIUM)) throw new Error(`No está ${CHROMIUM}: indica otro con la variable CHROMIUM`);

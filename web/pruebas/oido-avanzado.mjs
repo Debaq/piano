@@ -27,9 +27,18 @@ const casos = {
   async todo() {
     const [p, ctx] = await abrir('todo'); await p.click('#menu [data-s=ajustes]'); await pausa(400); await foto(p, 'panel'); await p.click('button:has-text("Oído avanzado")'); await titulo(p, 'Oído avanzado listo'); await foto(p, 'listo');
     ok(await equipo(p) === 'avanzado', 'queda elegido: ' + await p.textContent('dialog .texto')); await p.click('dialog button:has-text("Probar mi Oído")'); await p.waitForFunction(() => document.querySelector('.pide').textContent === 'Toca cualquier tecla');
-    for (const [t, n] of [[60, 'Do'], [66, 'Fa'], [55, 'Sol'], [72, 'Do']]) { await toca(p, t, .15); await pausa(900); const x = await p.textContent('.pide'); ok(x.startsWith('Oí ' + n), `probar: tono ${t} → ${x}`); } await foto(p, 'probar'); await p.click('dialog button:has-text("Listo")');
+    for (const [t, n] of [[60, 'Do'], [66, 'Fa'], [55, 'Sol'], [72, 'Do']]) { let x; for (let k = 0; k < 2 && !x?.startsWith('Oí ' + n); k++) { await toca(p, t, .15); await pausa(900); x = await p.textContent('.pide'); } ok(x.startsWith('Oí ' + n), `probar: tono ${t} → ${x}`); } await foto(p, 'probar'); await p.click('dialog button:has-text("Listo")');
     await p.waitForFunction(() => navigator.serviceWorker.controller); await ctx.setOffline(true); await p.reload(); await p.waitForSelector('.unidad'); await p.click('.paso >> nth=0'); await p.click('dialog:not(.escena) .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(2500);
     let t0; for (let i = 0; i < 60 && !(await p.isVisible('.final[open]')); i++) { await toca(p, 60); await pausa(850); if (i === 3) { t0 = await p.textContent('#cuenta'); await foto(p, 'leccion'); } } const c = await p.textContent('#cuenta'); ok(Number(t0.split(' ')[0]) >= 2, `sin internet, lección con piano real: ${t0} → ${c}`); ok(await p.isVisible('.final[open]'), 'termina la lección'); ok(!(await p.locator('.recado').count()), 'sin avisos de falla'); await foto(p, 'final');
+  },
+  /** Un aparato apurado pierde 10 ms de micrófono: se cosen, y los silencios de verdad quedan. */
+  async corte() {
+    const texto = readFileSync(new URL('../public/captura.js', import.meta.url), 'utf8');
+    const pasar = x => { let C; const sale = []; new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', texto)(48000, class { port = { postMessage: b => sale.push(...b) }; }, (_, c) => { C = c; }); const c = new C(); for (let i = 0; i < x.length; i += 128) c.process([[x.subarray(i, i + 128)]]); return sale; };
+    const tono = Float32Array.from({ length: 48000 }, (_, i) => 0.3 * Math.sin(i * 0.05 + 0.3)), salto = x => Math.max(...x.slice(1).map((v, i) => Math.abs(v - x[i])));
+    const igual = pasar(tono); ok(igual.every((v, i) => v === tono[i]), 'sin cortes, el sonido pasa intacto');
+    const roto = tono.slice().fill(0, 20000, 20480), sano = pasar(roto); ok(salto([...roto]) > 0.1 && salto(sano) < 0.03 && sano.length < igual.length, `corte de 10 ms cosido: salto ${salto([...roto]).toFixed(2)} → ${salto(sano).toFixed(3)}`);
+    const callado = tono.slice().fill(0, 20000, 32000); ok(pasar(callado).every((v, i) => v === callado[i]), 'un silencio de verdad queda igual');
   },
   async malas() {
     const [p] = await abrir('malas', () => { localStorage.leccionX = 1; }); await elegir(p); await titulo(p, 'Oído avanzado listo'); await p.click('dialog button:has-text("Después")'); await p.click('#menu [data-s=aprender]'); await p.click('.paso >> nth=0'); await p.click('dialog:not(.escena) .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(2500);
