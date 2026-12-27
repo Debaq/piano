@@ -35,7 +35,7 @@ App para aprender piano en tablet y celular, en español y gratis. Escucha el pi
 - Ajuste al tamaño del teclado y entrenamiento del micrófono con cada piano.
 - Oído avanzado (de prueba): una red neuronal que corre en el mismo aparato y se descarga al activarla.
 
-**Personas:** varias en el mismo aparato, sin cuentas. Todo queda guardado en él y se puede llevar a otro con una copia de respaldo.
+**Personas:** varias en el mismo aparato, sin cuentas. Todo queda guardado en él y se puede llevar a otro con la cámara (uno muestra una tira de códigos QR y el otro la lee, sin internet) o con una copia de respaldo en un archivo.
 
 ## Desarrollo
 
@@ -89,6 +89,7 @@ Para probar en una tablet Android por USB, con depuración activa: `adb reverse 
 - `web/src/pedal.ts`: mira si el pedal se cambia a tiempo en cada compás.
 - `web/src/retos.ts`, `repaso.ts` y `resumen.ts`: reto del día, compases que cuestan y resumen de la semana.
 - `web/src/respaldo.ts`: copia de respaldo en un archivo y cómo se junta al restaurar.
+- `web/src/traspaso.ts` y `cuadros.ts`: pasar el avance por la cámara. La copia se comprime y se reparte en QR de 400 bytes que se van turnando. Si con las canciones propias pasa de 60 códigos, van sin ellas.
 - `web/src/`: pantallas, partitura, cascada, sonido y entradas.
 
 ### Reglas del código
@@ -112,6 +113,7 @@ Las lecciones y actividades se anotan en `web/src/camino.ts`: una lección puede
 - El recordatorio con la app cerrada, en Chrome de Android con la app instalada.
 - El pedal por MIDI con un piano real: si el plazo para cambiarlo (0,6 s) resulta cómodo.
 - Oído avanzado con pianos y salas reales, sobre todo en acordes suaves y con gente hablando.
+- Pasar el avance con la cámara entre teléfonos y tablets, sobre todo con cámaras simples y desde un iPhone.
 - En iPhone: el tamaño de las teclas en los juegos, la inclinación en Equilibrista y si el dedo tapa la nota en «Escribe».
 
 **Después de esas pruebas**
@@ -133,4 +135,5 @@ El código es [MIT](LICENSE). La música, los sonidos y las tipografías conserv
 - Los `.txt` son arreglos propios de obras en dominio público. Las melodías de las populares irlandesas, escocesas, galesas e inglesas se cotejaron en [The Session](https://thesession.org), y las de «Santa Lucía» y «Kalinka», en la colección ABC de John Chambers. Las de las treinta más fáciles, en las partituras de Wikipedia, [Flutetunes](https://www.flutetunes.com), [Mama Lisa](https://www.mamalisa.com) y The Session.
 - Sonido: [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano), de Alexander Holm, CC BY 3.0 (recortado a mono y 6 s).
 - Oído avanzado: modelo de Taegyun Kwon, Dasaem Jeong y Juhan Nam, [Polyphonic Piano Transcription Using Autoregressive Multi-State Note Model](https://arxiv.org/abs/2010.01104) (ISMIR 2020), desde [online_amt](https://github.com/jdasam/online_amt), licencia MIT ([texto](oido/LICENCIA-MODELO)). Entrenado con [MAESTRO](https://magenta.tensorflow.org/datasets/maestro), CC BY-NC-SA 4.0. Pesos pasados a 8 bits.
+- Códigos QR: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), de Kazuhiko Arase, MIT, y [jsQR](https://github.com/cozmo/jsQR), Apache 2.0.
 - Signos musicales: subconjunto de Bravura, de Steinberg, SIL OFL 1.1 (`web/src/signos-OFL.txt`).

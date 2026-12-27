@@ -1,6 +1,7 @@
 // Lo que cambió, para contarlo una vez a quien ya usaba la app. Al publicar algo que valga la pena, se cambian `ID` y la lista.
-const ID = '2026-12-27c';
+const ID = '2026-12-27d';
 export const NOVEDADES = [
+  'Pasa tu avance a otro aparato con la cámara, sin internet. Está en Mi piano.',
   '245 canciones. Hay 30 nuevas para empezar, como Los pollitos dicen, Arroz con leche y Campana sobre campana.',
   'Muchas partituras muestran ahora matices, ligaduras y pedal.',
   'Las lecciones de la segunda etapa parten más suave, y si algo cuesta hay «Más fácil».',

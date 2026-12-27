@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 const git = (formato: string) => execSync(`git log -1 --date=format:%d-%m-%Y --format=${formato}`).toString().trim();
 
 export default defineConfig({
-  define: { VERSION: JSON.stringify({ commit: git('%h'), fecha: git('%cd') }) },
+  define: { VERSION: JSON.stringify({ commit: git('%h'), fecha: git('%cd'), hecha: Number(git('%ct')) }) },
   base: './',
   plugins: [
     VitePWA({

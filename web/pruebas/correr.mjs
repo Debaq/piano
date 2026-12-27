@@ -14,6 +14,7 @@ const TANDAS = [
   ['actividades', 'tempo,palmas,firmes,reto'], ['actividades', 'voz,vozCerca,vozCuesta'], ['actividades', 'apurado,facil'], ['actividades', 'dictado,dictadoMal,dictadoMic'], ['telefono'], ['pedal'], ['partituras'], ['estilo', 'color,metronomo,titulo'], ['estilo', 'acompana,cel'], ['oir', 'micro,pantalla,capsula'], ['oir', 'oye,regalo,avisos'], ['sonido', 'primero,temprano,trabado,dormido'], ['sonido', 'manos'], ['versiones', 'facil,cuesta'], ['versiones', 'desafio,compra,pobre'], ['camino'], ['tienda'], ['rachas'], ['apariencia', 'practica,sonidos,tienda'],
   ['juegos', 'dedos,tarde,mitad,nada'], ['juegos', 'piano,todas'], ['juegos', 'lector,atrapa,eco'], ['juegos', 'memorice,cuerda,sorpresa'],
   ['lectura', 'sala,distancia,acorde'], ['lectura', 'escribir,signos,respaldo'], ['lectura', 'primera,adelante'], ['lectura', 'sinparar,callado'],
+  ['traspaso', 'pasa'], ['traspaso', 'junta,sinCamara'], ['traspaso', 'canciones'], ['traspaso', 'cierra'],
 ];
 const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'corte,malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
 const pide = process.argv.slice(2), van = t => !pide.length || pide.includes(t[0]);

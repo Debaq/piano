@@ -1,4 +1,4 @@
-// Copia de respaldo en un archivo: personas, avance y canciones propias.
+// Copia de respaldo, en un archivo o por la cámara (traspaso.ts): personas, avance y canciones propias.
 // Al restaurar se junta con lo que haya: queda lo mejor de cada lado y no se borra nada.
 import { claveDe, partes } from './versiones';
 import {
@@ -7,10 +7,11 @@ import {
 } from './guardado';
 import { Motor } from './wasm/motor.js';
 
+declare const VERSION: { hecha: number };
 type Datos = Record<string, unknown>;
 interface Persona { nombre: string; color: string; datos: Datos }
 interface Cancion { id: string; nombre: string; midi: string }
-export interface Respaldo { app: 'piano-debaq'; version: 1; fecha: string; piano: Datos; personas: Persona[]; canciones: Cancion[] }
+export interface Respaldo { app: 'piano-debaq'; version: 1; fecha: string; /** Cuándo se hizo la app que la creó. */ hecha: number; piano: Datos; personas: Persona[]; canciones: Cancion[] }
 
 const aTexto = (b: Uint8Array) => {
   let s = '';
@@ -20,12 +21,12 @@ const aTexto = (b: Uint8Array) => {
 const aBytes = (t: string) => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 
 /** Texto plano: es lo que todos los teléfonos dejan mandar por mensaje. */
-export async function crearRespaldo(): Promise<File> {
+export async function crearRespaldo(quienes: Usuario[] = usuarios, conCanciones = true): Promise<File> {
   const r: Respaldo = {
-    app: 'piano-debaq', version: 1, fecha: hoy(),
+    app: 'piano-debaq', version: 1, fecha: hoy(), hecha: VERSION.hecha,
     piano: { grave: ajustes.grave, agudo: ajustes.agudo, pianoElegido: ajustes.pianoElegido },
-    personas: usuarios.map(u => ({ nombre: u.nombre, color: u.color, datos: Object.fromEntries(clavesDe(u).map(k => [k, leerDeUsuario<unknown>(u, k, null)])) })),
-    canciones: (await importadas()).map(c => ({ id: c.id, nombre: c.nombre, midi: aTexto(c.bytes) })),
+    personas: quienes.map(u => ({ nombre: u.nombre, color: u.color, datos: Object.fromEntries(clavesDe(u).map(k => [k, leerDeUsuario<unknown>(u, k, null)])) })),
+    canciones: (conCanciones ? await importadas() : []).map(c => ({ id: c.id, nombre: c.nombre, midi: aTexto(c.bytes) })),
   };
   return new File([JSON.stringify(r)], `respaldo-piano-${r.fecha}.txt`, { type: 'text/plain' });
 }
@@ -50,8 +51,11 @@ export async function leerRespaldo(f: File): Promise<Respaldo> {
   }));
   if (!personas.length) throw new Error('La copia está vacía o dañada.');
   const canciones = lista(r.canciones).map(objeto).filter((c): c is Datos & Cancion => typeof c.id === 'string' && /^[\w-]{8,64}$/.test(c.id) && typeof c.nombre === 'string' && typeof c.midi === 'string');
-  return { app: 'piano-debaq', version: 1, fecha: typeof r.fecha === 'string' && FECHA.test(r.fecha) ? r.fecha : '', piano: objeto(r.piano), personas, canciones };
+  return { app: 'piano-debaq', version: 1, fecha: typeof r.fecha === 'string' && FECHA.test(r.fecha) ? r.fecha : '', hecha: numero(r.hecha, 1e11, 0), piano: objeto(r.piano), personas, canciones };
 }
+
+/** La copia viene de una app más nueva: puede traer cosas que esta no conoce y dejaría fuera. */
+export const esMasNueva = (r: Respaldo) => r.hecha > VERSION.hecha;
 
 // ---------- Juntar ----------
 

@@ -30,7 +30,9 @@ import { POR_JUEGO, leyoHoy, pagarLectura, LISTA, abrirSorpresa, anotarJuego, da
 import { anotarReto, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
 import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, moverPartitura, notaSoltada, notaTocada, pedalMovido, porOir, yaAcertadas, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
-import { crearRespaldo, leerRespaldo, parejas, restaurar } from './respaldo';
+import { crearRespaldo, esMasNueva, leerRespaldo, parejas, restaurar } from './respaldo';
+import { puedeCuadros } from './cuadros';
+import { enviar, recibir } from './traspaso';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { NOMBRE_VERSION, claveDe, enVersion, nivelesDe, partes, type Version } from './versiones';
 import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
@@ -38,7 +40,7 @@ import { NOVEDADES, hayNovedades, novedadesVistas } from './novedades';
 import { anotarPractica, apagarAviso, calendario, encenderAviso, horaRecordatorio, puedeAvisar } from './recordatorio';
 import { dibujarDisco, dibujarPortada, type Aspecto } from './vista';
 
-declare const VERSION: { commit: string; fecha: string };
+declare const VERSION: { commit: string; fecha: string; hecha: number };
 const REPO = 'https://github.com/Debaq/piano';
 const enlace = (href: string, texto: string, clase = '') => h('a', { href, class: clase, target: '_blank', rel: 'noopener' }, texto);
 
@@ -356,38 +358,49 @@ async function probarSonido() {
 
 const enFecha = (f: string) => f.split('-').reverse().join('-');
 
-/** Elige el archivo, muestra qué trae y recién ahí lo junta con lo que hay. */
+/** Muestra qué trae la copia y recién ahí la junta con lo que hay. */
+async function revisarCopia(f: File, titulo?: string) {
+  const falla = (e: unknown) => mostrarHoja('', h('h2', {}, 'No se pudo restaurar'), h('p', { class: 'texto', role: 'alert' }, e instanceof Error ? e.message : String(e)), h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cerrar')));
+  try {
+    const r = await leerRespaldo(f);
+    const con = parejas(r);
+    const n = r.canciones.length;
+    const listo = h('button', {
+      class: 'principal', onclick: async () => {
+        listo.disabled = true;
+        try {
+          const malas = await restaurar(r);
+          const seguir = () => { sessionStorage.removeItem('elegido'); location.reload(); };
+          if (!malas.length) return seguir();
+          hoja.addEventListener('close', seguir);
+          mostrarHoja('', h('h2', {}, 'Avance restaurado'), h('p', { class: 'texto' }, `Estas canciones venían dañadas y no se pudieron traer: ${malas.join(', ')}.`), h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: seguir }, 'Seguir')));
+        } catch (e) { falla(e); }
+      },
+    }, esMasNueva(r) ? 'Guardar igual' : titulo ? 'Guardar aquí' : 'Restaurar');
+    mostrarHoja('', h('h2', {}, titulo ?? (r.fecha ? `Copia del ${enFecha(r.fecha)}` : 'Copia de respaldo')),
+      h('ul', { class: 'trae' }, ...r.personas.map((p, i) => h('li', {}, h('b', {}, p.nombre || 'Sin nombre'), con[i]?.nombre ? ': se junta con su avance de aquí' : ': se agrega con todo su avance')),
+        n > 0 && h('li', {}, n === 1 ? '1 canción propia' : `${n} canciones propias`)),
+      esMasNueva(r) && h('p', { class: 'texto', role: 'alert' }, h('b', {}, 'Este aparato tiene una versión anterior de la app.'), ' Conéctalo a internet y ábrela de nuevo para actualizarla; así llega todo. Si guardas igual, puede faltar algo: después de actualizar, vuelve a pasarla.'),
+      h('p', { class: 'texto' }, `Queda el mejor resultado de cada lado. No se borra nada de este aparato.${titulo ? ' Desde ahora cada aparato guarda lo suyo; puedes volver a pasarla cuando quieras.' : ''}`),
+      h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cancelar'), listo));
+  } catch (e) { falla(e); }
+}
+
 function botonRestaurar() {
   const archivo = h('input', { type: 'file', class: 'respaldo', accept: '.txt,.json,text/plain,application/json', hidden: true });
-  const falla = (e: unknown) => mostrarHoja('', h('h2', {}, 'No se pudo restaurar'), h('p', { class: 'texto', role: 'alert' }, e instanceof Error ? e.message : String(e)), h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cerrar')));
-  archivo.onchange = async () => {
+  archivo.onchange = () => {
     const f = archivo.files?.[0];
     archivo.value = '';
-    if (!f) return;
-    try {
-      const r = await leerRespaldo(f);
-      const con = parejas(r);
-      const n = r.canciones.length;
-      const listo = h('button', {
-        class: 'principal', onclick: async () => {
-          listo.disabled = true;
-          try {
-            const malas = await restaurar(r);
-            const seguir = () => { sessionStorage.removeItem('elegido'); location.reload(); };
-            if (!malas.length) return seguir();
-            hoja.addEventListener('close', seguir);
-            mostrarHoja('', h('h2', {}, 'Avance restaurado'), h('p', { class: 'texto' }, `Estas canciones venían dañadas y no se pudieron traer: ${malas.join(', ')}.`), h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: seguir }, 'Seguir')));
-          } catch (e) { falla(e); }
-        },
-      }, 'Restaurar');
-      mostrarHoja('', h('h2', {}, r.fecha ? `Copia del ${enFecha(r.fecha)}` : 'Copia de respaldo'),
-        h('ul', { class: 'trae' }, ...r.personas.map((p, i) => h('li', {}, h('b', {}, p.nombre || 'Sin nombre'), con[i]?.nombre ? ': se junta con su avance de aquí' : ': se agrega con todo su avance')),
-          n > 0 && h('li', {}, n === 1 ? '1 canción propia' : `${n} canciones propias`)),
-        h('p', { class: 'texto' }, 'Queda el mejor resultado de cada lado. No se borra nada de este aparato.'),
-        h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Cancelar'), listo));
-    } catch (e) { falla(e); }
+    if (f) void revisarCopia(f);
   };
   return h('button', { onclick: () => archivo.click() }, 'Restaurar una copia', archivo);
+}
+
+const botonRecibir = () => puedeCuadros && h('button', { onclick: () => void recibir(marco, dialogo, f => { arpegio([72, 76, 79, 84]); void revisarCopia(f, '¡Llegó todo!'); }) }, 'Recibir de otro aparato');
+function panelTraspaso() {
+  return h('section', { class: 'panel' }, h('h2', {}, 'Pasar a otro aparato'),
+    h('p', {}, 'Este aparato muestra un código y el otro lo lee con la cámara. No necesita internet. Tu cuenta queda en los dos y cada uno sigue por su lado; puedes repetirlo cuando quieras.'),
+    h('div', { class: 'fila', style: 'margin-top:14px' }, h('button', { class: 'principal', onclick: () => enviar(marco, dialogo) }, 'Pasar a otro aparato'), botonRecibir()));
 }
 
 function panelRespaldo() {
@@ -411,7 +424,7 @@ function panelRespaldo() {
 /** Una pregunta a la vez, solo hasta responderlas. */
 function preguntaInicial() {
   const panel = (titulo: string, texto: string, ...x: Node[]) => h('section', { class: 'panel', id: 'pregunta' }, mascota('tempo', 'hola'), h('div', {}, h('h2', {}, titulo), h('p', {}, texto), ...x));
-  if (!usuario.nombre) return panel('¿Cómo te llamas?', 'Tu avance queda guardado en este dispositivo.', h('div', { style: 'margin-top:14px' }, pedirNombre('Listo', '', n => { nombrar(usuario, n); pintarUsuario(); void ir('aprender'); })), h('p', { class: 'nota' }, '¿Ya usabas la app en otro aparato?'), botonRestaurar());
+  if (!usuario.nombre) return panel('¿Cómo te llamas?', 'Tu avance queda guardado en este dispositivo.', h('div', { style: 'margin-top:14px' }, pedirNombre('Listo', '', n => { nombrar(usuario, n); pintarUsuario(); void ir('aprender'); })), h('p', { class: 'nota' }, '¿Ya usabas la app en otro aparato?'), h('div', { class: 'fila', style: 'margin-top:10px' }, botonRecibir(), botonRestaurar()));
   if (!ajustes.nivel) {
     return panel('¿Has tocado piano antes?', 'Así te muestro solo lo que necesitas.',
       h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, undefined, v => { fijarNivel(v); void ir('aprender'); }, 'tarjetas')));
@@ -1523,6 +1536,7 @@ function miPiano() {
     h('section', { class: 'panel' }, h('h2', {}, 'Meta diaria'),
       opciones('Meta diaria', [5, 10, 15, 20, 30].map(v => ({ valor: v, texto: `${v} min` })), ajustes.meta, v => { ajustes.meta = v; guardarAjustes(); })),
     panelRecordatorio(),
+    ...(puedeCuadros ? [panelTraspaso()] : []),
     panelRespaldo(),
   ];
 }
