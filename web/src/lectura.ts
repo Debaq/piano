@@ -23,7 +23,7 @@ interface Pregunta { opciones: string[]; buena: string; aviso: string; pista: st
 /** Preguntas de elegir: la primera vez que falla da una pista; la segunda, muestra la respuesta. */
 function preguntar(m: Marco, cuantas: number, etiqueta: string, nueva: (n: number) => Pregunta, consejo: string) {
   const lienzo = lienzoDe(etiqueta), caja = h('div', { class: 'act-notas opciones-lectura' });
-  let [n, bien, errores, libre, resuelta] = [0, 0, 0, true, false];
+  let [n, bien, casi, errores, libre, resuelta] = [0, 0, 0, 0, true, false];
   let p: Pregunta;
   const pinta = siempre(m, lienzo, (c, w, alto) => p.dibuja(c, w, alto, resuelta));
   const responder = async (cual: string, b?: HTMLElement) => {
@@ -32,6 +32,7 @@ function preguntar(m: Marco, cuantas: number, etiqueta: string, nueva: (n: numbe
       b?.classList.add('mal');
       if (!errores++) { m.aviso(p.pista); return; }
     } else if (!errores) bien++;
+    else casi++; // con la pista vale la mitad
     libre = false;
     resuelta = true;
     [...caja.children].find(x => (x as HTMLElement).dataset.v === p.buena)?.classList.add('bien');
@@ -41,7 +42,7 @@ function preguntar(m: Marco, cuantas: number, etiqueta: string, nueva: (n: numbe
     await espera(errores ? 2300 : 1300);
     if (!m.viva()) return;
     if (++n < cuantas) return otra();
-    m.fin(Math.round((100 * bien) / cuantas), `${bien} de ${cuantas} a la primera.${bien < cuantas * 0.8 ? ` ${consejo}` : ''}`);
+    m.fin(Math.round((100 * (bien + casi / 2)) / cuantas), `${bien} de ${cuantas} a la primera${casi ? ` y ${casi} a la segunda` : ''}.${bien < cuantas * 0.8 ? ` ${consejo}` : ''}`);
   };
   const otra = () => {
     p = nueva(n);
@@ -126,7 +127,7 @@ export function acorde(m: Marco, a: Extract<Actividad, { tipo: 'acorde' }>) {
 
 export function escribir(m: Marco, a: Extract<Actividad, { tipo: 'escribir' }>) {
   const lienzo = lienzoDe('Pentagrama para poner la nota');
-  let [n, bien, errores, tono, puesta, libre, muestra] = [0, 0, 0, a.notas[0], 0, true, false];
+  let [n, bien, casi, errores, tono, puesta, libre, muestra] = [0, 0, 0, 0, a.notas[0], 0, true, false];
   let geo = { linea: 0, e: 10 };
   const deFa = () => tono < 60;
   const pueden = () => BLANCAS.filter(t => (deFa() ? t >= 38 && t <= 60 : t >= 57 && t <= 84));
@@ -159,14 +160,14 @@ export function escribir(m: Marco, a: Extract<Actividad, { tipo: 'escribir' }>) 
     muestra = true;
     listo.disabled = true;
     const acierta = puesta % 12 === tono % 12;
-    if (acierta && !errores) bien++;
+    if (acierta) { if (errores) casi++; else bien++; }
     anotarNota(tono, acierta && !errores);
     m.aviso(acierta ? `Eso es, ${nombre(tono)}` : `Este es ${nombre(tono)}`);
     sonar(tono, 0.8);
     pinta();
     await espera(acierta ? 1000 : 2000);
     if (!m.viva()) return;
-    if (++n >= a.cuantas) return m.fin(Math.round((100 * bien) / a.cuantas), `${bien} de ${a.cuantas} a la primera.${bien < a.cuantas * 0.8 ? ' Parte de una que ya sepas y cuenta línea, espacio, línea.' : ' Quien escribe, lee el doble.'}`);
+    if (++n >= a.cuantas) return m.fin(Math.round((100 * (bien + casi / 2)) / a.cuantas), `${bien} de ${a.cuantas} a la primera${casi ? ` y ${casi} a la segunda` : ''}.${bien < a.cuantas * 0.8 ? ' Parte de una que ya sepas y cuenta línea, espacio, línea.' : ' Quien escribe, lee el doble.'}`);
     tono = elegirNota(a.notas, tono);
     [errores, puesta, libre, muestra] = [0, 0, true, false];
     pinta();

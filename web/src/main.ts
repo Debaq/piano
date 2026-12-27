@@ -605,8 +605,8 @@ async function tocarLeccion(l: Leccion, modo: number, alivio: { velocidad?: numb
       const pie = resumenPedal(r.pedal);
       if (alivio.manos) return final(titulo(l), r, 'Esa mano ya conoce el camino. Ahora las dos, muy lento.', undefined, [otra, { texto: 'Las dos', accion: () => tocarLeccion(l, RITMO, { velocidad: 0.5 }) }]);
       if (modo === ESPERA) {
-        // En la primera etapa, llegar al final ya da la primera estrella: el pulso trae las otras.
-        const estrena = unidadDe(l).etapa === 1 && !hecha(l);
+        // En las dos primeras etapas, llegar al final ya da la primera estrella: el pulso trae las otras.
+        const estrena = unidadDe(l).etapa <= 2 && !hecha(l);
         if (estrena) {
           apuntar('leccion', l.id, l.nombre, mejorLeccion(l.id), 50);
           anotarLeccion(l.id, 50);
@@ -641,8 +641,8 @@ function abrirSinPiano(titulo: string, act: Actividad, exige: 0 | 1 | 2, alTermi
 function tocarActividad(l: Leccion, facil?: Actividad) {
   anfitrion = guiaDe(l);
   const act = facil ?? l.actividad!;
-  if (act.tipo === 'primera') return void primeraVista(titulo(l), act.nivel, act.tapa, (p, texto, repetir) => cerrarLeccion(l, p, texto, repetir));
   const alivio = facil ? undefined : masFacil(act), etapa = unidadDe(l).etapa;
+  if (act.tipo === 'primera') return void primeraVista(titulo(l), act.nivel, act.tapa, (p, texto, repetir) => cerrarLeccion(l, facil ? Math.min(p, 79) : p, texto, repetir, alivio && (() => tocarActividad(l, alivio))));
   abrirSinPiano(titulo(l), act, facil || etapa === 1 ? 0 : etapa === 2 ? 1 : 2, (p, texto) =>
     // Con ayuda se aprueba, pero las tres estrellas quedan para la versión completa.
     cerrarLeccion(l, facil ? Math.min(p, 79) : p, texto, () => tocarActividad(l, facil), alivio && (() => tocarActividad(l, alivio))));
@@ -1214,7 +1214,7 @@ async function canciones(error = '') {
     ...(propias.length ? [grupo('Tu música', propias)] : []),
     ...(sigue.length ? [h('section', { class: 'seccion-canciones' }, h('h2', {}, recientes.length ? 'Sigue tocando' : 'Para empezar'), h('div', { class: 'destacadas' }, ...sigue.map(x => tarjeta(x.p, x.d))))] : []),
     h('section', { class: 'seccion-canciones' }, h('div', { class: 'estanteria' }, h('h2', {}, 'Todas'), busca), niveles, lugar),
-    h('p', { class: 'nota' }, 'Clásicos de Mutopia Project y de MuseScore (conjunto PDMX), en dominio público. «Light Thought» y «Danse Morialta» (abreviada), de Kevin MacLeod (', enlace('https://incompetech.com', 'incompetech.com'), '), con licencia ', enlace('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), '. Los demás son melodías populares y clásicas libres, con arreglos propios. Sonido: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).'),
+    h('p', { class: 'nota' }, 'Clásicos de Mutopia Project y de MuseScore (conjunto PDMX), en dominio público. «Light Thought», «Danse Morialta» (abreviada), «Monkeys Spinning Monkeys», «Fluffing a Duck», «Barroom Ballet», «Heartbreaking», «Waltz of Treachery», «The Bandit» y «Music Box Theme», de Kevin MacLeod, las siete últimas en transcripción de Kaesi Green, pasadas a MIDI sin repeticiones ni adornos (', enlace('https://incompetech.com', 'incompetech.com'), '), con licencia ', enlace('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), '. Los demás son melodías populares y clásicas libres, con arreglos propios. Sonido: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).'),
   ];
 }
 

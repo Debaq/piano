@@ -24,7 +24,7 @@ interface Signo { clase: number; inicio: number; fin: number; mano: number }
 /** Los mismos números que `motor/src/signos.rs`. */
 const LIGADURA = 0, CRESCENDO = 1, DIMINUENDO = 2, PEDAL = 3, STACCATO = 5, ACENTO = 6, MATIZ = 10;
 const P = '\uE520', F = '\uE522';
-const MATICES = [P + P, P, '\uE52D', F, F + F];
+const MATICES = [P + P, P, '\uE52D', F, F + F, '\uE52C'];
 interface Arco { grupos: Grupo[]; abajo: boolean; mano: number }
 interface Barra { grupos: Grupo[]; arriba: boolean }
 

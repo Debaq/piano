@@ -1,6 +1,6 @@
 //! Canciones: desde notación de texto propia o desde archivos MIDI.
 
-use crate::signos::{Lector, Signo, ACENTO, STACCATO};
+use crate::signos::{self, Lector, Signo, ACENTO, STACCATO};
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use std::collections::HashMap;
 
@@ -30,7 +30,7 @@ pub struct Cancion {
     pub pulsos: Vec<f64>,
     /// Las teclas negras se escriben con bemoles en vez de sostenidos.
     pub bemoles: bool,
-    /// Matices, ligaduras, staccato y pedal. Solo los trae la notación propia.
+    /// Matices, ligaduras, staccato y pedal. Los traen la notación propia y los MIDI de la app.
     pub signos: Vec<Signo>,
 }
 
@@ -157,6 +157,7 @@ impl Cancion {
         let mut pistas: Vec<Vec<(u8, u64, u64)>> = Vec::new();
         let mut pianos: Vec<bool> = Vec::new();
         let mut fin = 0u64;
+        let mut signos: Vec<(u64, (u8, u8, u64))> = Vec::new();
 
         for pista in &smf.tracks {
             let mut t = 0u64;
@@ -173,6 +174,7 @@ impl Cancion {
                         cifras.push((t, n as f64 * figura, pulso))
                     }
                     TrackEventKind::Meta(MetaMessage::KeySignature(k, _)) => bemoles |= k < 0,
+                    TrackEventKind::Meta(MetaMessage::Text(x)) => signos.extend(signos::de_midi(x).map(|s| (t, s))),
                     TrackEventKind::Midi { channel, message } if channel.as_int() != 9 => {
                         let (tecla, enciende) = match message {
                             MidiMessage::NoteOn { key, vel } => (key.as_int(), vel.as_int() > 0),
@@ -274,7 +276,10 @@ impl Cancion {
             compases.push(segundos(tick));
         }
         pulsos.push(segundos(tick));
-        Cancion::nueva(notas, compases, negras_compas, pulsos, bemoles)
+        let mut c = Cancion::nueva(notas, compases, negras_compas, pulsos, bemoles)?;
+        c.signos = signos.into_iter().map(|(t, (clase, mano, largo))| Signo { clase, mano, inicio: segundos(t as f64), fin: segundos((t + largo) as f64) }).collect();
+        c.signos.sort_by(|a, b| a.inicio.total_cmp(&b.inicio));
+        Ok(c)
     }
 }
 

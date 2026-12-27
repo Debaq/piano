@@ -1,4 +1,4 @@
-bpm=100
+bpm=84
 pulsos=3
 posD=C4
 posI=C3

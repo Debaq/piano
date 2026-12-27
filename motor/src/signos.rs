@@ -8,11 +8,11 @@ pub const DIMINUENDO: u8 = 2;
 pub const PEDAL: u8 = 3;
 pub const STACCATO: u8 = 5;
 pub const ACENTO: u8 = 6;
-/// De aquí en adelante, el matiz: pp, p, mf, f, ff.
+/// De aquí en adelante, el matiz: pp, p, mf, f, ff, mp.
 pub const MATIZ: u8 = 10;
-const MATICES: [&str; 5] = ["pp", "p", "mf", "f", "ff"];
+const MATICES: [&str; 6] = ["pp", "p", "mf", "f", "ff", "mp"];
 /// Volumen de cada matiz. Sin matiz escrito se toca como mf.
-const FUERZA: [f64; 5] = [0.45, 0.65, 1.0, 1.25, 1.42];
+const FUERZA: [f64; 6] = [0.45, 0.65, 1.0, 1.25, 1.42, 0.82];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Signo {
@@ -21,6 +21,14 @@ pub struct Signo {
     pub inicio: f64,
     pub fin: f64,
     pub mano: u8,
+}
+
+/// Los MIDI de la app traen sus signos como textos `s:clase:mano:largo`, con el largo en ticks. Devuelve [clase, mano, largo].
+pub fn de_midi(texto: &[u8]) -> Option<(u8, u8, u64)> {
+    let mut partes = std::str::from_utf8(texto).ok()?.strip_prefix("s:")?.split(':');
+    let (clase, mano, largo) = (partes.next()?.parse().ok()?, partes.next()?.parse().ok()?, partes.next()?.parse().ok()?);
+    let vale = clase < MATIZ + MATICES.len() as u8 && (1..=2).contains(&mano);
+    vale.then_some((clase, mano, largo))
 }
 
 /// Va juntando los signos de una mano mientras se lee su línea. Todo en pulsos.

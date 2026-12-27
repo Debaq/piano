@@ -210,10 +210,18 @@ export function masFacil(a: Actividad): Actividad | undefined {
   if (a.tipo === 'palmas') return { ...a, bpm: Math.round(a.bpm * 0.8) };
   if (a.tipo === 'tempo') return { ...a, tempos: a.tempos.slice(0, 1) };
   if (a.tipo === 'voz') return { ...a, ayuda: true, exige: 0 };
-  if (a.tipo === 'leer') return { ...a, notas: a.notas.slice(0, Math.max(3, Math.ceil(a.notas.length / 2))) };
+  if (a.tipo === 'leer') return { ...a, notas: mitad(a.notas) };
   if (a.tipo === 'dictado') return { ...a, largo: 2, salto: Math.min(a.salto, 2) };
-  if (a.tipo === 'dedos') return { ...a, series: a.series.slice(0, 1) };
+  // Sin dedos apoyados: sostener uno mientras los otros tocan es lo que más cuesta.
+  if (a.tipo === 'dedos') return { ...a, series: [a.series[0].split(' ').filter(x => !x.endsWith('=')).join(' ')] };
+  if (a.tipo === 'distancia') return { ...a, saltos: a.saltos.slice(0, Math.max(2, Math.ceil(a.saltos.length / 2))), graves: false };
+  if (a.tipo === 'acorde') return { ...a, raices: a.raices.slice(0, Math.max(2, Math.ceil(a.raices.length / 2))), vueltas: a.vueltas.slice(0, Math.max(1, a.vueltas.length - 1)) };
+  if (a.tipo === 'escribir') return { ...a, notas: mitad(a.notas) };
+  if (a.tipo === 'signos') return { ...a, cuales: a.cuales.slice(0, Math.max(3, Math.ceil(a.cuales.length / 2))), presenta: true };
+  if (a.tipo === 'primera' && (a.nivel > 1 || a.tapa !== undefined)) return { tipo: 'primera', nivel: Math.max(1, a.nivel - 1) };
 }
+/** La mitad de las notas: las más cercanas al Do central, que son las que se conocen primero. */
+const mitad = (notas: number[]) => [...notas].sort((x, y) => Math.abs(x - 60) - Math.abs(y - 60)).slice(0, Math.max(3, Math.ceil(notas.length / 2))).sort((x, y) => x - y);
 
 // ---------- Pantalla ----------
 
