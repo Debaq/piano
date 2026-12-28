@@ -114,7 +114,7 @@ const casos = {
     await final(p, 'dedos con un error', 95, 99);
   },
   async reto() {
-    const p = await abrir('reto', 390, 760, '', 'Despierta los dedos'); await p.click('#act-volver'); await p.waitForSelector('.reto'); await foto(p, 'reto');
+    const p = await abrir('reto', 390, 760, '', 'Despierta los dedos'); await p.click('#act-volver'); await p.evaluate(() => { localStorage.juegos = JSON.stringify({ veces: { eco: 1 } }); }); await p.reload(); await p.waitForSelector('.reto'); await foto(p, 'reto');
     const nombres = await p.locator('.reto-pasos button').allTextContents(); console.log('     hoy:', nombres.join(' / '));
     for (let i = 0; i < 3; i++) {
       if (!i) await p.locator('.reto-pasos button').first().click();

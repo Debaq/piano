@@ -10,6 +10,7 @@ import { COMPOSITORES } from './compositores';
 import { ELENCO, QUIENES, type Quien } from './elenco';
 import { diasPracticados, minutosTotales, guardar, leer, leerDeUsuario, type Usuario } from './guardado';
 import { abierta, abrirCancion, amistad, cuantasMedallas, desafios, estrellasCancion, hecha, rango, RANGOS, totalEstrellas, unidadesListas } from './premios';
+import { teclasDeNivel } from './nivelacion';
 import { retosCompletos } from './retos';
 import { COLOR } from './teclado';
 
@@ -135,7 +136,7 @@ export function comprarCancion(id: string) {
 const gastado = (negras: boolean) => (negras ? 0 : enCanciones()) + suma(TIENDA.filter(a => compras.has(a.id) && !!a.negras === negras).map(a => a.precio))
   + (negras ? GIRO.negro * gramola.negros : GIRO.blanco * (gramola.sacadas.length - gramola.negros));
 /** Los minutos también pagan: practicar vale aunque ese día no salga. */
-const ganado = () => ({ blancas: 5 * totalEstrellas() + minutosTotales() + teclasDeJuegos().blancas, negras: teclasDeJuegos().negras + desafios() + cuantasMedallas() + retosCompletos() + 3 * COLECCIONES.filter(completa).length });
+const ganado = () => ({ blancas: 5 * totalEstrellas() + minutosTotales() + teclasDeJuegos().blancas + teclasDeNivel().blancas, negras: teclasDeJuegos().negras + teclasDeNivel().negras + desafios() + cuantasMedallas() + retosCompletos() + 3 * COLECCIONES.filter(completa).length });
 export function saldo() {
   const g = ganado();
   return { blancas: Math.max(0, g.blancas - gastado(false)), negras: Math.max(0, g.negras - gastado(true)) };

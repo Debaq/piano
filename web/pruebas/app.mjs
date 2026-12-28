@@ -1,5 +1,5 @@
 // Bienvenida, práctica, piano, micrófono, personas y respaldo.
-import { CHROMIUM, SALIDA, SITIO, SRC, camino, enPantalla } from './base.mjs';
+import { CHROMIUM, SALIDA, SITIO, SRC, camino, enPantalla, trasLaPrimera } from './base.mjs';
 import { chromium } from 'playwright-core';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 const TOTAL = (await camino()).LECCIONES.length;
@@ -32,8 +32,8 @@ const abrirUnidades = async p => { while (await p.locator('.etapa:not(.abierta)'
 const casos = {
   async leccion() {
     const [p] = await pagina('leccion'); await conectar(p);
-    await foto(p, 'n0'); await p.fill('.nombre', 'Ana'); await p.click('#pregunta button:has-text("Listo")'); await p.waitForSelector('#pregunta .tarjetas'); await foto(p, 'n1'); await p.click('#pregunta button:has-text("Desde cero")'); await p.click('#pregunta button:has-text("Elegir por dibujo")'); await p.click('.pianos button:has-text("36 blancas")');
-    await p.waitForSelector('#pregunta :text("Touch")'); await foto(p, 'n2'); await p.click('#pregunta button:has-text("Entendido")'); await p.waitForSelector('#pregunta', { state: 'detached' }); ok(true, 'preguntas iniciales');
+    await foto(p, 'n0'); await p.fill('.nombre', 'Ana'); await p.click('#pregunta button:has-text("Listo")'); await p.waitForSelector('#pregunta .tarjetas'); await foto(p, 'n1'); await p.click('#pregunta button:has-text("Desde cero")'); await trasLaPrimera(p); await p.click('#pregunta button:has-text("Elegir por dibujo")'); await p.click('.pianos button:has-text("36 blancas")');
+    await p.waitForSelector('#pregunta :text("Touch")'); await foto(p, 'n2'); await p.click('#pregunta button:has-text("Entendido")'); await p.waitForSelector('#pregunta', { state: 'detached' }); ok(true, 'preguntas iniciales'); await conectar(p);
     await pausa(300); await foto(p, 'aprender');
     await p.click('.continuar .principal'); await p.waitForSelector('dialog[open]'); await pausa(300); await foto(p, 'leccion');
     await p.click('dialog:not(.escena) .principal'); await p.click('#rapido'); await p.click('#rapido'); await p.click('#rapido'); await p.click('#rapido'); await p.click('#rapido');
@@ -97,7 +97,7 @@ casos.importar = async () => {
   console.log('     ', await p.textContent('.cancion:has(.quitar)'));
   await p.click('.abrir:has-text("Cancion propia")'); await p.waitForSelector('dialog[open]'); await pausa(300); await foto(p, 'importar-ruta');
   await p.click('dialog .principal:visible'); await pausa(2600); await foto(p, 'importar-toca');
-  ok(/trozo 1, mano izquierda/.test(await p.textContent('#titulo')), await p.textContent('#titulo'));
+  ok(/trozo 1, mano derecha/.test(await p.textContent('#titulo')), await p.textContent('#titulo'));
   await p.click('#corregir'); await pausa(300); await foto(p, 'corregir');
   const c = await p.locator('#lienzo').boundingBox();
   // primera nota: está en la línea del ahora; busca la cabeza bajando por esa columna
@@ -110,9 +110,9 @@ casos.importar = async () => {
 };
 casos.ruta = async () => {
   const [p] = await pagina('ruta'); await conectar(p); await p.click('#menu [data-s=canciones]'); await p.click('.abrir:has-text("Martinillo")'); await p.waitForSelector('dialog[open]');
-  await p.click('dialog .principal:visible'); await pausa(2200); await secuencia(p, [48, 48, 48, 48]); await p.waitForSelector('.final[open]', { timeout: 15000 });
-  ok(/Sigue: trozo 1, mano derecha/.test(await p.textContent('#final-detalle')), 'ruta avanza: ' + await p.textContent('#final-detalle'));
-  await p.click('dialog .principal:visible'); await pausa(300); ok(/mano derecha/.test(await p.textContent('#titulo')), await p.textContent('#titulo'));
+  await p.click('dialog .principal:visible'); await pausa(2200); await secuencia(p, [60, 62, 64, 60, 60, 62, 64, 60, 64, 65, 67, 64, 65, 67]); await p.waitForSelector('.final[open]', { timeout: 15000 });
+  ok(/Sigue: trozo 1, las dos manos/.test(await p.textContent('#final-detalle')), 'ruta avanza: ' + await p.textContent('#final-detalle'));
+  await p.click('dialog .principal:visible'); await pausa(300); ok(/las dos manos/.test(await p.textContent('#titulo')), await p.textContent('#titulo'));
   await p.click('#volver'); await p.waitForSelector('dialog[open]'); ok(await p.locator('.trozo .hecho').count() === 1, 'paso marcado como hecho');
 };
 async function conMicro(wav, f) {
@@ -138,7 +138,7 @@ casos.micMal = lecMic('mal', c => ok(/^0 bien/.test(c) && !/ 0 mal/.test(c), 'mi
 casos.niveles = async () => {
   const [p] = await pagina('niveles');
   const IZQ = 15; const vistaDe = async i => { await p.locator('.paso:not(:has(span svg))').nth(i).click(); await p.click('dialog:not(.escena) .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(1900); const v = await p.textContent('#vista [aria-pressed=true]'); await foto(p, 'paso' + i); await p.click('#volver'); await p.waitForSelector('.paso'); return v; };
-  await p.fill('.nombre', 'Ana'); await p.click('#pregunta button:has-text("Listo")'); await p.click('#pregunta button:has-text("Desde cero")'); await pausa(200); await abrirUnidades(p);
+  await p.fill('.nombre', 'Ana'); await p.click('#pregunta button:has-text("Listo")'); await p.click('#pregunta button:has-text("Desde cero")'); await p.waitForSelector('dialog[open]'); await p.keyboard.press('Escape'); await pausa(200); await abrirUnidades(p);
   ok(await vistaDe(0) === 'Cascada' && await vistaDe(4) === 'Cascada', 'desde cero: unidad 1 en cascada');
   ok(await vistaDe(5) === 'Partitura' && await vistaDe(8) === 'Partitura', 'unidad 2: partitura'); ok(await vistaDe(IZQ) === 'Cascada', 'la izquierda empieza en cascada');
   await p.click('#menu [data-s=ajustes]'); await p.click('button:has-text("Leo partitura")'); await pausa(200); await p.click('#menu [data-s=aprender]'); await p.waitForSelector('.paso');
@@ -167,7 +167,7 @@ casos.usuarios = async () => {
   ok(await hola() === 'Hola, Ana' && await estrellas() === '★3', 'el avance que había queda en Ana: ' + await estrellas());
   await p.click('#quien'); await p.click('.persona:has-text("Agregar")'); await p.fill('dialog .nombre', 'Beto <b>'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /Beto/.test(document.querySelector('h1')?.textContent));
   ok(await hola() === 'Hola, Beto <b>' && await estrellas() === '★0', 'la segunda parte en ' + await estrellas());
-  await p.click('#pregunta button:has-text("Leo partitura")'); await pausa(200); ok(!(await p.isVisible('#pregunta')), 'comparte el piano ya elegido');
+  await p.click('#pregunta button:has-text("Leo partitura")'); await p.waitForSelector('dialog[open]'); await p.keyboard.press('Escape'); await pausa(200); ok(!(await p.isVisible('#pregunta')), 'comparte el piano ya elegido');
   await p.click('#menu [data-s=ajustes]'); ok(/^37 teclas/.test(await p.textContent('#rango')), await p.textContent('#rango'));
   await p.click('#quien'); await pausa(300); await foto(p, 'quien'); await p.click('.persona:has-text("Ana")'); await p.waitForFunction(() => document.querySelector('h1')?.textContent === 'Hola, Ana');
   ok(await estrellas() === '★3' && await p.evaluate(() => JSON.parse(localStorage.ajustes).nivel) === 'cero', 'Ana conserva lo suyo');
@@ -179,7 +179,7 @@ casos.usuarios = async () => {
 casos.iphone = async () => {
   const ctx = await nav.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1' });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => ok(false, 'iphone: ' + e));
-  await p.addInitScript(() => { navigator.audioSession = { type: 'auto' }; }); await p.goto(SITIO); await p.fill('.nombre', 'Ana'); await p.click('#pregunta button'); await p.click('#pregunta button:has-text("Algo sé")'); await p.click('#pregunta button:has-text("Elegir por dibujo")'); await p.click('.pianos button:has-text("36 blancas")');
+  await p.addInitScript(() => { navigator.audioSession = { type: 'auto' }; }); await p.goto(SITIO); await p.fill('.nombre', 'Ana'); await p.click('#pregunta button'); await p.click('#pregunta button:has-text("Algo sé")'); await trasLaPrimera(p); await p.click('#pregunta button:has-text("Elegir por dibujo")'); await p.click('.pianos button:has-text("36 blancas")');
   await p.waitForSelector('text=¿Escuchas el piano?'); await p.click('text=Probar sonido'); await pausa(1100); await foto(p, 'silencio'); ok(await p.evaluate(() => navigator.audioSession.type) === 'playback', 'iPhone: aviso de silencio y sesión que suena igual');
   await p.click('text=Sí, se oye'); await p.waitForSelector('#pregunta', { state: 'detached' }); await p.reload(); await p.waitForSelector('.unidad'); ok(!(await p.isVisible('#pregunta')), 'iPhone: no vuelve a preguntar');
   await p.click('#menu [data-s=ajustes]'); ok(await p.isVisible('text=interruptor del costado'), 'iPhone: queda en Mi piano');

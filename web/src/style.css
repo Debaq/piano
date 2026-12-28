@@ -141,6 +141,7 @@ dialog h3 { font-size: 1rem; font-weight: 700; margin: 18px 0 8px; }
 .trozo button.hecho { background: #d5f1e2; border-color: #a5dcc0; color: #0b6a40; }
 .trozo button.sigue { border-color: var(--tinta); background: var(--oro); }
 .trozo button.ancho { grid-column: span 3; }
+.trozo button.doble { grid-column: span 2; }
 .lista-ruta { max-height: 42dvh; overflow-y: auto; padding: 3px; }
 
 /* Entrenar el oído */

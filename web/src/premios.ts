@@ -5,6 +5,7 @@ import { ETAPAS, LECCIONES, UNIDADES, guiaDe, siguienteDe, type Leccion } from '
 import { CATALOGO, type Pieza } from './catalogo';
 import type { Forma } from './coleccion';
 import { ELENCO, QUIENES, type Quien } from './elenco';
+import { pasada } from './nivelacion';
 import { claveDe } from './versiones';
 import { ajustes, diasPracticados, estrellas, guardar, leer, mejorLeccion, metasCumplidas, pasoRuta, rachaDias } from './guardado';
 import { retosCompletos } from './retos';
@@ -54,7 +55,7 @@ export function rango(total = totalEstrellas()) {
 const saltadas = new Set(leer<string[]>('saltadas', []));
 /** La deja para más adelante: deja de ser la que toca, sin darse por aprendida. */
 export function dejarParaDespues(l: Leccion) { saltadas.add(l.id); guardar('saltadas', [...saltadas]); }
-export const siguienteLeccion = () => siguienteDe(l => hecha(l) || saltadas.has(l.id), ajustes.nivel) ?? LECCIONES.find(l => !hecha(l));
+export const siguienteLeccion = () => siguienteDe(l => pasada(l) || saltadas.has(l.id), ajustes.nivel) ?? LECCIONES.find(l => !pasada(l)) ?? LECCIONES.find(l => !hecha(l));
 
 // ---------- Amistades ----------
 

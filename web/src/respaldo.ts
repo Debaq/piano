@@ -1,5 +1,6 @@
 // Copia de respaldo, en un archivo o por la cámara (traspaso.ts): personas, avance y canciones propias.
 // Al restaurar se junta con lo que haya: queda lo mejor de cada lado y no se borra nada.
+import { PRUEBAS } from './nivelacion';
 import { claveDe, partes } from './versiones';
 import {
   ES_MIA, agregarUsuario, ajustes, clavesDe, guardarAjustes, guardarDeUsuario, hoy, importadas, importar, leerDeUsuario, nombrar, soloEquipo, usuarios,
@@ -101,6 +102,11 @@ function juntar(clave: string, a: unknown, b: unknown): unknown {
     case 'marca': return Math.max(numero(a, 2000, 0), numero(b, 2000, 0));
     case 'ruta': return maximos(a, b, 100, () => true);
     case 'dias': return maximos(a, b, 86_400, k => FECHA.test(k));
+    case 'medias': return a ?? maximos(undefined, b, 1e4, k => /^[a-z0-9-]{2,60}$/.test(k));
+    case 'nivelacion': {
+      const [x, y] = [objeto(a), objeto(b)], mayor = (k: string, tope: number) => Math.max(0, Math.floor(Math.max(numero(x[k], tope), numero(y[k], tope))));
+      return { etapa: mayor('etapa', PRUEBAS.length), blancas: mayor('blancas', PRUEBAS.reduce((n, p) => n + p.blancas, 0)), negras: mayor('negras', PRUEBAS.reduce((n, p) => n + p.negras, 0)) };
+    }
     case 'metas': return union(a, b).filter(f => FECHA.test(f));
     case 'medallas': case 'abiertas': case 'escenas': case 'compras': case 'saltadas': return union(a, b);
     case 'manos': return a ?? lista(b).filter(n => Number.isInteger(n) && (n as number) >= 0);

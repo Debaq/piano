@@ -106,7 +106,7 @@ const casos = {
     await p.click('#volver'); const a = await segundos(p); ok(a > 50 && a < 65, `práctica abandonada: suma ${a.toFixed(0)} s y no 240`);
   },
   async quietoActividad() {
-    const p = await abrir('quieto actividad', {}, { reloj: true });
+    const p = await abrir('quieto actividad', { retos: { fecha: '', hechos: [], completos: 1 } }, { reloj: true });
     await p.locator('.reto-pasos button').first().click(); await p.waitForSelector('#actividad:not([hidden])'); await p.clock.runFor(70000); ok(await p.evaluate(() => luces) === 1, 'actividad: luz encendida');
     await p.clock.fastForward(170000); await p.clock.runFor(2000); ok(await p.evaluate(() => luces) === 0, 'actividad abandonada: suelta la pantalla'); await p.click('#act-volver'); const b = await segundos(p); ok(b > 50 && b < 65, `actividad abandonada: suma ${b.toFixed(0)} s y no 240`);
   },

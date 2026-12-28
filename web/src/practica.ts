@@ -33,6 +33,8 @@ export interface Sesion {
   alCorregir?(i: number): void;
   /** Errores de cada compás, al terminar o al salir a medias. */
   alMedir?(errores: number[], desde: number, hasta: number): void;
+  /** Compás donde va, si sale paso a paso antes del final. */
+  alDejar?(compas: number): void;
   alTerminar(r: Resultado): void;
   alSalir(): void;
 }
@@ -176,6 +178,16 @@ function medir() {
   if (llego > desde) s.alMedir([...m.errores_por_compas()], desde, llego);
 }
 
+function dejar() {
+  if (!s?.alDejar || s.modo !== ESPERA || !s.motor.aciertos() || s.motor.terminado()) return;
+  // Desde la primera nota sin tocar: la posición puede ir un segundo atrás de quien se adelanta.
+  const notas = s.motor.notas(), estados = s.motor.estados(), [desde] = s.tramo ?? [0];
+  const i = estados.findIndex((e, k) => e === 0 && (notas[k * 4 + 3] & s!.manos) > 0 && notas[k * 4 + 1] >= compases[desde] - 0.01);
+  if (i < 0) return;
+  const va = compases.findLastIndex(c => c <= notas[i * 4 + 1] + 0.01);
+  if (va > desde) s.alDejar(va);
+}
+
 /** Muestra de nuevo las secciones y libera la canción. */
 export function cerrarPractica() {
   pausar();
@@ -190,11 +202,11 @@ const cambiarVelocidad = (d: number) => { s!.velocidad = Math.min(1.5, Math.max(
 $('lento').onclick = () => cambiarVelocidad(-0.1);
 $('rapido').onclick = () => cambiarVelocidad(0.1);
 $('metronomo').onclick = () => { ajustes.metronomo = !ajustes.metronomo; guardarAjustes(); mostrarVelocidad(); };
-$('volver').onclick = () => { medir(); const salir = s!.alSalir; cerrarPractica(); salir(); };
+$('volver').onclick = () => { medir(); dejar(); const salir = s!.alSalir; cerrarPractica(); salir(); };
 $('reiniciar').onclick = () => { callarTecla(); medir(); medida = false; s!.motor.reiniciar(); estrenarJuez(); racha = 0; posAntes = s!.motor.posicion(); empezar(); };
 $('pausa-flotante').onclick = pausar;
 $('tocar').onclick = () => (andando ? pausar() : empezar());
-document.addEventListener('visibilitychange', () => { if (document.hidden && s) pausar(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && s) { dejar(); pausar(); } });
 
 /** Avisa cuando va muy bien (cada diez seguidas), cuando algo se enredó (cuatro errores seguidos) o cuando no halla la tecla. */
 let reaccion: ((que: 'racha' | 'enredo' | 'perdido' | 'tecla' | 'nada', n: number, tonos?: number[]) => void) | undefined;
