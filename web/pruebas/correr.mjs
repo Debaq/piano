@@ -17,7 +17,7 @@ const TANDAS = [
   ['traspaso', 'pasa'], ['traspaso', 'junta,sinCamara'], ['traspaso', 'canciones'], ['traspaso', 'cierra'],
   ['laminas', 'tablet'], ['laminas', 'celular'], ['laminas', 'estrena,ritmo'], ['laminas', 'acostado,crece'], ['laminas', 'parejo,tarde'],
   ['nivel', 'primero,tope'], ['nivel', 'sube'], ['nivel', 'falla'], ['nivel', 'destiempo'], ['nivel', 'medias,canciones,respaldo'],
-  ['evaluacion', 'cerca,cable'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,vuelve,arranque'],
+  ['evaluacion', 'cerca,cable'], ['evaluacion', 'graba,grabaMic'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,vuelve,arranque'],
 ];
 const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'corte,malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
 const pide = process.argv.slice(2), van = t => !pide.length || pide.includes(t[0]);

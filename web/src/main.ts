@@ -26,6 +26,7 @@ import {
 } from './guardado';
 import * as microfono from './microfono';
 import * as avanzado from './oido-avanzado';
+import { grabar, type Marco as MarcoGrabar } from './grabar';
 import { cable, conectarMidi, hayMidi } from './midi';
 import { resumenPedal } from './pedal';
 import { CUANTOS_RANGOS, MEDALLAS, PASOS_COMPLETA, abierta, amistad, costoDe, desafioHecho, estrellasCancion, ganada, proxima, rango, revisar, dejarParaDespues, hecha, siguienteLeccion, totalEstrellas, type Medalla } from './premios';
@@ -55,6 +56,8 @@ const hoja = $<HTMLDialogElement>('hoja');
 let seccion: Seccion = 'aprender';
 let midi = { texto: hayMidi ? 'Sin piano conectado' : 'Este navegador no recibe MIDI', conectado: false };
 let alTocarTecla: ((tono: number) => void) | undefined;
+/** Mientras se graba, recibe lo que llega por cable tal como viene. */
+let grabadora: Parameters<MarcoGrabar['porCable']>[0];
 const apretadas = new Set<number>();
 let instalador: (Event & { prompt(): Promise<unknown> }) | undefined;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e as typeof instalador; });
@@ -1653,6 +1656,7 @@ function miPiano() {
       interruptor('eco', 'La app suena cuando toco', 'Para teclados MIDI sin sonido propio'),
       interruptor('parejo', 'Volumen parejo', 'Todas las teclas suenan igual en la app, sin importar la fuerza'),
       interruptor('metronomo', 'Metrónomo', 'Marca el pulso mientras practicas')),
+    h('section', { class: 'panel' }, h('h2', {}, 'Grabar'), h('button', { id: 'abrir-grabar', onclick: () => void abrirGrabar() }, 'Abrir')),
     h('section', { class: 'panel' }, h('h2', {}, 'Meta diaria'),
       opciones('Meta diaria', [5, 10, 15, 20, 30].map(v => ({ valor: v, texto: `${v} min` })), ajustes.meta, v => { ajustes.meta = v; guardarAjustes(); })),
     panelRecordatorio(),
@@ -1764,6 +1768,11 @@ async function evaluarPiano() {
   });
 }
 
+async function abrirGrabar() {
+  if (ajustes.entrada === 'midi' && !midi.conectado) await conectar();
+  grabar({ hoja, mostrar: mostrarHoja, version: `${VERSION.commit} ${VERSION.fecha}`, porCable: f => { grabadora = f; } });
+}
+
 /** Muestra el volumen que llega y la nota que oye. */
 async function probarOido() {
   const pide = h('p', { class: 'pide', role: 'status' }, 'Un momento…');
@@ -1844,9 +1853,11 @@ function soltar(tono: number) {
 }
 
 const conectar = () => conectarMidi({
-  presionar: (t, f) => { octava(unaPedida(), t); presionar(t, ajustes.parejo ? 0.7 : f, ajustes.eco); },
-  soltar,
+  // Al grabar, la app calla: el micrófono la oiría.
+  presionar: (t, f) => { if (grabadora) return grabadora.tecla(t, f); octava(unaPedida(), t); presionar(t, ajustes.parejo ? 0.7 : f, ajustes.eco); },
+  soltar: t => { grabadora?.tecla(t, 0); soltar(t); },
   pedal: bajo => {
+    grabadora?.pedal(bajo);
     // Lo está pisando: ya no hace falta preguntarle.
     if (bajo && ajustes.pedal !== 'si') { ajustes.pedal = 'si'; guardarAjustes(); }
     sostener(bajo);

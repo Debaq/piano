@@ -2,10 +2,11 @@
 import { CHROMIUM, DEV, SALIDA } from './base.mjs';
 import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 const nav = await chromium.launch({ executablePath: CHROMIUM, args: ['--autoplay-policy=no-user-gesture-required'] });
 const ok = (c, m) => { console.log(c ? 'ok   ' : 'FALLA', m); if (!c) process.exitCode = 1; };
 const pausa = ms => new Promise(r => setTimeout(r, ms));
-async function abrir(n, entrada, fuerza = 1, sube = 0) {
+async function abrir(n, entrada, fuerza = 1, sube = 0, boton = 'button:has-text("Evaluar cómo te oigo")') {
   const p = await (await nav.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true })).newPage(); p.setDefaultTimeout(9000);
   p.on('pageerror', e => ok(false, `${n}: ${e}`));
   await p.addInitScript(({ entrada, fuerza, sube }) => {
@@ -27,7 +28,7 @@ async function abrir(n, entrada, fuerza = 1, sube = 0) {
     localStorage.usuarios = JSON.stringify([{ id: '', nombre: 'Ana', color: '#d8431f' }]); localStorage.ajustes = JSON.stringify({ nivel: 'cero', pianoElegido: true, avisoFuerza: false, avisoSilencio: false, entrada });
   }, { entrada, fuerza, sube });
   await p.goto(DEV); await p.waitForSelector('.unidad'); if (entrada === 'midi') { await p.click('#estado-midi'); await pausa(200); }
-  await p.click('#menu [data-s=ajustes]'); await p.click('button:has-text("Evaluar cómo te oigo")'); return p;
+  await p.click('#menu [data-s=ajustes]'); await p.click(boton); return p;
 }
 const NOTAS = { Do: 0, Mi: 4, Sol: 7 }, ORDEN = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto'];
 /** Como lo haría una persona: cuenta desde la izquierda de un piano que parte en Do2. */
@@ -65,6 +66,22 @@ const casos = {
     const p = await abrir('leccion', 'midi', 1, 12); await p.click('dialog button:has-text("Cancelar")'); await p.click('#menu [data-s=aprender]'); await p.click('.paso.actual'); for (let i = 0; i < 6 && await p.locator('dialog.escena[open]').count(); i++) await p.click('dialog .principal'); await p.click('dialog .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(2600);
     for (let i = 0; i < 3; i++) { await p.evaluate(() => toca([60])); await pausa(300); } ok(/no conozco bien tu piano/.test(await p.textContent('dialog')), 'lección: a la tercera en otra octava, pregunta'); await p.screenshot({ path: SALIDA + 'no-conozco.png' });
     await p.click('dialog button:has-text("Mostrar mi piano")'); await p.waitForSelector('.pide'); await pausa(900); await p.evaluate(() => toca([36])); await pausa(900); await p.evaluate(() => toca([72])); await p.click('dialog button:has-text("Sí, es ese")'); await pausa(500); ok(await p.isVisible('#practica') && await p.evaluate(() => JSON.parse(localStorage.equipo ?? localStorage.ajustes).grave) === 48, 'lección: ajusta y sigue ahí mismo');
+  },
+  /** Teclas en la pantalla y por cable, con el sonido: todo va en el archivo y en su lugar. */
+  async graba() {
+    const p = await abrir('graba', 'midi', 1, 0, '#abrir-grabar'); await p.waitForSelector('.teclas-grabar'); await p.click('dialog button:has-text("Grabar")'); await p.waitForSelector('.grabando'); await pausa(700);
+    const b = await p.locator('.teclas-grabar').boundingBox(); await p.mouse.move(b.x + 6, b.y + b.height - 12); await p.mouse.down(); await pausa(150); const cual = await p.textContent('.nota-grabada'); await p.screenshot({ path: SALIDA + 'grabar.png' }); await p.mouse.up(); ok(cual === 'Do', 'muestra la nota tocada en la pantalla: ' + cual);
+    await pausa(300); await p.evaluate(() => toca([64])); await pausa(200); ok((await p.textContent('.nota-grabada')) === 'Mi', 'y la que llega por cable');
+    await p.setViewportSize({ width: 844, height: 390 }); await pausa(300); await p.screenshot({ path: SALIDA + 'grabar-acostado.png' }); ok(await p.evaluate(() => { const r = [...document.querySelectorAll('dialog button')].at(-1).getBoundingClientRect(); return r.bottom <= innerHeight; }), 'acostado cabe'); await p.setViewportSize({ width: 412, height: 860 });
+    await p.click('dialog button:has-text("Cerrar")'); await p.waitForSelector('h2:has-text("Grabación lista")'); await p.screenshot({ path: SALIDA + 'grabar-lista.png' }); ok(true, 'cerrar a mitad no pierde la grabación');
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('dialog button:has-text("Guardar")')]); await d.saveAs(SALIDA + 'grabacion.wav'); const w = readFileSync(SALIDA + 'grabacion.wav'), n = w.readUInt32LE(40), i = JSON.parse(w.toString('utf8', 44 + n + 8));
+    const [x, y] = i.toques; ok(i.tipo === 'grabacion' && i.toques.length === 2 && x.de === 'pantalla' && x.tono % 12 === 0 && x.hasta > x.muestra && y.tono === 64 && y.de === 'cable' && y.fuerza > 0 && y.muestra > x.hasta && y.muestra < n / 2, 'el archivo trae sonido y teclas: ' + JSON.stringify(i.toques));
+    await p.click('dialog button:has-text("Grabar otra")'); await p.waitForSelector('.teclas-grabar'); await p.click('dialog button:has-text("Cerrar")'); await pausa(200); ok(!await p.isVisible('#hoja'), 'se cierra');
+  },
+  /** Solo con el micrófono: la nota del piano también se ve. */
+  async grabaMic() {
+    const p = await abrir('grabaMic', 'microfono', 1, 0, '#abrir-grabar'); await p.click('dialog button:has-text("Grabar")'); await p.waitForSelector('.grabando'); await pausa(1000); await p.evaluate(() => toca([69]));
+    await p.waitForFunction(() => document.querySelector('.nota-grabada').textContent === 'La'); ok(true, 'muestra la nota que oye'); await pausa(900); await p.click('dialog button:has-text("Parar")'); await p.waitForSelector('h2:has-text("Grabación lista")'); ok(/1 nota$/.test(await p.textContent('dialog .texto')), await p.textContent('dialog .texto'));
   },
   async cable() { const p = await abrir('cable', 'midi'); await tocarTodo(p); ok(/Reconocí 7 de 7/.test(await p.textContent('dialog')) && /Todo bien/.test(await p.textContent('dialog')), 'cable: las siete'); ok(/\.txt$/.test(await archivo(p, 'evaluacion.txt')), 'cable: entrega un texto'); },
 };

@@ -63,7 +63,7 @@ const volumenDe = (b: Float32Array) => Math.sqrt(b.reduce((a, x) => a + x * x, 0
 const mediana = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1] ?? 0;
 
 /** WAV de 16 bits con el informe adentro, en un trozo propio («eval») que los reproductores ignoran. */
-export function armarWav(bloques: Float32Array[], frecuencia: number, informe: Informe): Blob {
+export function armarWav(bloques: Float32Array[], frecuencia: number, informe: object): Blob {
   // Al máximo volumen: un micrófono débil perdería detalle en 16 bits. La ganancia queda anotada.
   const tope = bloques.reduce((a, b) => b.reduce((c, x) => Math.max(c, Math.abs(x)), a), 0), ganancia = tope ? 0.95 / tope : 1;
   const n = bloques.reduce((a, b) => a + b.length, 0), datos = new Int16Array(n);
@@ -85,7 +85,7 @@ export function armarWav(bloques: Float32Array[], frecuencia: number, informe: I
   ], { type: 'audio/wav' });
 }
 
-async function aparato() {
+export async function aparato() {
   const n = navigator as Navigator & { userAgentData?: { getHighEntropyValues(x: string[]): Promise<object> }; deviceMemory?: number };
   return {
     navegador: n.userAgent, ...await n.userAgentData?.getHighEntropyValues(['model', 'platformVersion', 'fullVersionList']).catch(() => ({})),
@@ -203,11 +203,8 @@ export async function evaluar(m: Marco) {
   mostrarResultado(m, informe, bloques);
 }
 
-function mostrarResultado(m: Marco, i: Informe, bloques: Float32Array[]) {
-  const dia = i.fecha.slice(0, 16).replace(/[T:]/g, '-');
-  const archivo = i.entrada === 'microfono' ? new File([armarWav(bloques, i.audio!.frecuencia as number, i)], `piano-evaluacion-${dia}.wav`, { type: 'audio/wav' })
-    : new File([JSON.stringify(i, null, 1)], `piano-evaluacion-${dia}.txt`, { type: 'text/plain' });
-  const estado = h('p', { class: 'nota', role: 'status' }, 'El archivo trae lo que sonó y lo que medí. Sirve para encontrar qué falla.');
+/** Cómo sacar un archivo de la app: guardarlo o, si el aparato puede, enviarlo. */
+export function entregar(archivo: File, estado: HTMLElement) {
   const bajar = () => {
     const url = URL.createObjectURL(archivo);
     h('a', { href: url, download: archivo.name }).click();
@@ -215,6 +212,15 @@ function mostrarResultado(m: Marco, i: Informe, bloques: Float32Array[]) {
     estado.textContent = `Guardado como ${archivo.name}. Búscalo en Descargas.`;
   };
   const enviar = async () => { try { await navigator.share({ files: [archivo] }); } catch (e) { if ((e as Error).name !== 'AbortError') bajar(); } };
+  return { bajar, enviar: navigator.canShare?.({ files: [archivo] }) ? () => void enviar() : undefined };
+}
+
+function mostrarResultado(m: Marco, i: Informe, bloques: Float32Array[]) {
+  const dia = i.fecha.slice(0, 16).replace(/[T:]/g, '-');
+  const archivo = i.entrada === 'microfono' ? new File([armarWav(bloques, i.audio!.frecuencia as number, i)], `piano-evaluacion-${dia}.wav`, { type: 'audio/wav' })
+    : new File([JSON.stringify(i, null, 1)], `piano-evaluacion-${dia}.txt`, { type: 'text/plain' });
+  const estado = h('p', { class: 'nota', role: 'status' }, 'El archivo trae lo que sonó y lo que medí. Sirve para encontrar qué falla.');
+  const { bajar, enviar } = entregar(archivo, estado);
   const bien = i.medidas.filter(x => x.tonos.every(t => x.oidas.includes(t))).length;
   const corrida = octavaCorrida(i.medidas) !== 0;
   m.mostrar('final', h('h2', {}, corrida ? 'Encontré el problema' : `Reconocí ${bien} de ${i.medidas.length}`),
@@ -224,5 +230,5 @@ function mostrarResultado(m: Marco, i: Informe, bloques: Float32Array[]) {
       h('span', {}, !x.oidas.length ? 'no la oí' : x.tonos.every(t => x.oidas.includes(t)) ? `bien${x.tardo === undefined ? '' : `, en ${(x.tardo / 1000).toLocaleString('es', { maximumFractionDigits: 2 })} s`}` : `solo ${[...new Set(x.oidas)].map(t => nombre(t)).join(' y ')}`)))),
     estado,
     h('div', { class: 'acciones' }, h('button', { onclick: () => m.hoja.close() }, 'Cerrar'), h('button', { onclick: bajar }, 'Guardar archivo'),
-      !!navigator.canShare?.({ files: [archivo] }) && h('button', { class: corrida ? undefined : 'principal', onclick: () => void enviar() }, 'Enviar archivo')));
+      !!enviar && h('button', { class: corrida ? undefined : 'principal', onclick: enviar }, 'Enviar archivo')));
 }
