@@ -151,7 +151,7 @@ export class Vista {
     this.base = this.alto - Math.min(this.alto * (this.aspecto.vista === 'partitura' ? 0.32 : 0.36), Math.max(blanca * 4.6, 84), 220);
   }
 
-  dibujar(m: Motor, o: { guiar: boolean; manos: number; modo: number; dt: number; /** Leyendo: el teclado no sopla la respuesta. */ sinSoplar?: boolean; tapar?: number }) {
+  dibujar(m: Motor, o: { guiar: boolean; manos: number; modo: number; dt: number; /** Leyendo: el teclado no sopla la respuesta. */ sinSoplar?: boolean; tapar?: number; /** Dice qué notas llegaron antes o después. */ desfases?: boolean }) {
     if (!this.c || !this.ancho) return;
     const { c, ancho, alto, base } = this;
     const corrige = this.corrigiendo !== undefined;
@@ -192,10 +192,34 @@ export class Vista {
       c.restore();
     } else this.cascada(pos, estados, esperadas, mias, marcas);
 
+    if (o.desfases && !corrige) this.desfases(m.desfases(), pos, base, estados);
     this.efectos.dibujar(c, o.dt);
     dibujarTeclado(c, this.teclas, base, alto - base, marcas, this.presionadas, this.aspecto.nombresTeclas);
     c.fillStyle = pielDe().fieltro;
     c.fillRect(0, base - 2, ancho, 5);
+  }
+
+  /** «antes» o «tarde» donde se tocó cada nota corrida. En la partitura acompaña a la nota; en la cascada queda un momento sobre la tecla. */
+  private desfases(d: Int8Array, pos: number, base: number, estados: Uint8Array) {
+    const c = this.c, hechas = new Set<number>();
+    c.font = `750 13px ${LETRA}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    for (let i = 0; i < d.length; i++) {
+      const ini = this.notas[i * 4 + 1];
+      if (ini > pos + 1) break;
+      if (!d[i] || estados[i] !== 1 || ini < pos - (this.aspecto.vista === 'partitura' ? 6 : 0.9)) continue;
+      const k = this.teclas.get(this.notas[i * 4]), lugar = this.aspecto.vista === 'partitura' ? this.partitura.lugarDe(i) : k && { x: k.x + k.ancho / 2, y: base - 22 };
+      if (!lugar || hechas.has(Math.round(lugar.x))) continue;
+      hechas.add(Math.round(lugar.x));
+      const texto = d[i] < 0 ? 'antes' : 'tarde', w = c.measureText(texto).width + 12, y = Math.min(lugar.y, base - 8);
+      c.fillStyle = '#ffffffe8';
+      c.beginPath();
+      c.roundRect(lugar.x - w / 2, y - 14, w, 19, 9);
+      c.fill();
+      c.fillStyle = d[i] < 0 ? '#4f49cf' : '#a8570a';
+      c.fillText(texto, lugar.x, y);
+    }
   }
 
   private cascada(pos: number, estados: Uint8Array, esperadas: Set<number>, mias: (m: number, t: number) => boolean, marcas: Map<number, Marca>) {

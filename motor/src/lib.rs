@@ -25,6 +25,12 @@ const ACORDE: f64 = 0.05;
 const ANTICIPO_ESPERA: f64 = 1.0;
 const VENTANA_RITMO: f64 = 0.2;
 const PRECISA: f64 = 0.07;
+/// Con micrófono el momento exacto se conoce menos.
+const PRECISA_OIDO: f64 = 0.11;
+/// Cuánto puede variar un intervalo respecto del pulso propio.
+const PAREJO: f64 = 0.35;
+/// Con menos intervalos no se puede hablar de pulso.
+const INTERVALOS: usize = 6;
 const ENTRADA: f64 = 2.0;
 
 #[wasm_bindgen]
@@ -58,6 +64,12 @@ pub struct Motor {
     precisas: u32,
     perdidas: u32,
     errores: u32,
+    /// Segundos reales que lleva andando.
+    reloj: f64,
+    /// Cuándo se acertó cada nota según `reloj`; NaN si no.
+    tocadas: Vec<f64>,
+    /// A tiempo: -1 llegó antes, 1 después, 0 justa o sin tocar.
+    desfases: Vec<i8>,
 }
 
 impl Motor {
@@ -80,6 +92,9 @@ impl Motor {
             bucle: false,
             cola_auto: vec![],
             esperando: false,
+            reloj: 0.0,
+            tocadas: vec![],
+            desfases: vec![],
             sucio: false,
             terminado: false,
             aciertos: 0,
@@ -129,6 +144,25 @@ impl Motor {
         self.pendientes().take_while(|(_, n)| n.inicio <= t + ACORDE).map(|(i, _)| i).collect()
     }
 
+    /// Ya va en la nota que sigue, porque toca más rápido o cortó una larga. Si es la misma tecla puede ser el eco de la anterior: se espera más.
+    fn se_adelanta(&self, tono: u8, grupo: &[usize], falta: f64) -> bool {
+        let notas = &self.cancion.notas;
+        if !grupo.iter().any(|i| notas[*i].tono == tono) {
+            return false;
+        }
+        // La primera de todas vale apenas la toca.
+        let Some(ultima) = (0..notas.len()).rev().find(|i| self.estados[*i] == ACERTADA) else { return true };
+        let (antes, t) = (notas[ultima].inicio, notas[grupo[0]].inicio);
+        let misma = (0..notas.len()).rev().find(|i| self.estados[*i] == ACERTADA && notas[*i].tono == tono && notas[*i].inicio >= antes - ACORDE);
+        match misma {
+            // Por cable no hay eco: basta con que no sea el mismo golpe.
+            Some(i) if self.retraso == 0.0 => self.reloj - self.tocadas[i] > 0.25,
+            Some(i) => falta <= 0.65 * (t - antes) && self.reloj - self.tocadas[i] > 0.6,
+            None if self.retraso == 0.0 => true,
+            None => falta <= 0.8 * (t - antes),
+        }
+    }
+
     fn compas_de(&self, t: f64) -> usize {
         let c = &self.cancion.compases;
         c.partition_point(|x| *x <= t + 1e-6).saturating_sub(1).min(self.errores_compas.len() - 1)
@@ -136,6 +170,9 @@ impl Motor {
 
     fn rebobinar(&mut self) {
         self.estados = vec![PENDIENTE; self.cancion.notas.len()];
+        self.tocadas = vec![f64::NAN; self.cancion.notas.len()];
+        self.desfases = vec![0; self.cancion.notas.len()];
+        self.reloj = 0.0;
         self.pos = self.limites().0 - self.entrada.max(ENTRADA * self.velocidad);
         self.esperando = false;
         self.sucio = false;
@@ -340,9 +377,15 @@ impl Motor {
         if self.terminado {
             return;
         }
+        self.reloj += dt;
         let mut sig = self.pos + dt * self.velocidad;
         self.esperando = false;
         if self.modo == ESPERA {
+            // Quien toca más rápido lleva la música: si se quedara atrás, dejaría de oírle las notas.
+            let ultima = self.cancion.notas.iter().zip(&self.estados).rev().find(|(_, e)| **e == ACERTADA);
+            if let Some((n, _)) = ultima {
+                sig += (n.inicio - sig).max(0.0) * (dt * 8.0).min(1.0);
+            }
             let proxima = self.pendientes().next().map(|(_, n)| n.inicio);
             if let Some(t) = proxima {
                 if sig >= t {
@@ -390,13 +433,15 @@ impl Motor {
             let grupo = self.grupo();
             let Some(&primera) = grupo.first() else { return 3 };
             let t = self.cancion.notas[primera].inicio;
-            if t - self.pos > ANTICIPO_ESPERA * self.velocidad {
+            let falta = t - self.pos;
+            if falta > ANTICIPO_ESPERA * self.velocidad && !self.se_adelanta(tono, &grupo, falta) {
                 return 3;
             }
             let Some(&i) = grupo.iter().find(|i| self.cancion.notas[**i].tono == tono) else {
                 return self.fallar(t);
             };
             self.estados[i] = ACERTADA;
+            self.tocadas[i] = self.reloj;
             self.aciertos += 1;
             self.limpios += !self.sucio as u32;
             if grupo.len() == 1 {
@@ -415,10 +460,12 @@ impl Motor {
         if let Some((i, d)) = mejor {
             self.estados[i] = ACERTADA;
             self.aciertos += 1;
-            if d <= PRECISA * self.velocidad {
+            let precisa = if self.retraso > 0.0 { PRECISA_OIDO } else { PRECISA };
+            if d <= precisa * self.velocidad {
                 self.precisas += 1;
                 return 2;
             }
+            self.desfases[i] = if pos < self.cancion.notas[i].inicio { -1 } else { 1 };
             return 1;
         }
         if pos < self.limites().0 - ventana {
@@ -490,6 +537,51 @@ impl Motor {
     }
     pub fn errores(&self) -> u32 {
         self.errores
+    }
+
+    /// A tiempo, por nota: -1 llegó antes, 1 después, 0 justa o sin tocar.
+    pub fn desfases(&self) -> Vec<i8> {
+        self.desfases.clone()
+    }
+
+    /// Paso a paso: qué tan parejo fue el ritmo respecto del pulso del propio alumno, a la velocidad que sea.
+    /// [porcentaje de intervalos parejos, compases donde cambió (desde 0), del peor al menor]. Vacío si hay muy pocas notas.
+    pub fn pulso(&self) -> Vec<f64> {
+        // Un acorde cuenta desde su primera nota.
+        let mut golpes: Vec<(f64, f64)> = vec![];
+        for (n, &t) in self.cancion.notas.iter().zip(&self.tocadas) {
+            if t.is_nan() {
+                continue;
+            }
+            match golpes.last_mut() {
+                Some(g) if n.inicio <= g.0 + ACORDE => g.1 = g.1.min(t),
+                _ => golpes.push((n.inicio, t)),
+            }
+        }
+        if golpes.len() <= INTERVALOS {
+            return vec![];
+        }
+        let mut razones: Vec<f64> = golpes.windows(2).map(|g| (g[1].1 - g[0].1) / (g[1].0 - g[0].0)).collect();
+        razones.sort_by(f64::total_cmp);
+        let propio = razones[razones.len() / 2];
+        // Las notas muy cortas se miden con un margen fijo.
+        let minimo = if self.retraso > 0.0 { 0.15 } else { 0.08 };
+        let (mut parejos, mut fuera) = (0, vec![0.0; self.errores_compas.len()]);
+        for g in golpes.windows(2) {
+            let debia = (g[1].0 - g[0].0) * propio;
+            let sobra = g[1].1 - g[0].1 - debia;
+            if sobra.abs() <= (debia * PAREJO).max(minimo) {
+                parejos += 1;
+            } else {
+                // Si se demoró, fue buscando la que venía; si se apuró, cortó la que sonaba.
+                fuera[self.compas_de(if sobra > 0.0 { g[1].0 } else { g[0].0 })] += sobra.abs();
+            }
+        }
+        let mut malos: Vec<usize> = (0..fuera.len()).filter(|i| fuera[*i] > 0.0).collect();
+        malos.sort_by(|a, b| fuera[*b].total_cmp(&fuera[*a]));
+        let mut v = vec![100.0 * parejos as f64 / (golpes.len() - 1) as f64];
+        v.extend(malos.iter().map(|i| *i as f64));
+        v
     }
 
     /// Porcentaje 0–100. En espera: notas acertadas al primer intento.
@@ -652,6 +744,77 @@ mod tests {
         correr(&mut m, 6.0);
         assert!(m.terminado());
         assert_eq!(m.compases_seguidos(), vec![0, 4, 0, 1, 1, 1]);
+    }
+
+    const ESCALA: &str = "bpm=60\nD: C4 D4 E4 F4 | G4:2 F4 E4 | D4 E4 F4 D4 | C4:4 |";
+
+    /// Toca la escala paso a paso; `segundos` dice cuánto pasa entre una nota y la que sigue.
+    fn al_pulso(segundos: impl Fn(usize, f64) -> f64) -> Motor {
+        let mut m = Motor::desde_texto(ESCALA).unwrap();
+        m.configurar(ESPERA, 1);
+        correr(&mut m, 2.5);
+        let n = m.cancion.notas.clone();
+        for i in 0..n.len() {
+            assert_eq!(m.tocar(n[i].tono), 1, "nota {i}");
+            if i + 1 < n.len() {
+                correr(&mut m, segundos(i, n[i + 1].inicio - n[i].inicio));
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn el_pulso_propio_vale_a_cualquier_velocidad() {
+        for paso in [0.4, 1.0, 2.5] {
+            assert_eq!(al_pulso(|_, s| s * paso).pulso(), vec![100.0], "a {paso}");
+        }
+    }
+
+    #[test]
+    fn el_ritmo_irregular_dice_donde() {
+        // Se demora buscando la primera del tercer compás.
+        let v = al_pulso(|i, s| if i == 6 { 3.0 } else { s }).pulso();
+        assert_eq!((v[0] as i32, v[1]), (90, 2.0));
+        // Toca la blanca del segundo compás como negra.
+        let v = al_pulso(|i, s| if i == 4 { 1.0 } else { s }).pulso();
+        assert_eq!((v[0] as i32, v[1]), (90, 1.0));
+        // Sin ritmo alguno no pasa por parejo.
+        assert!(al_pulso(|i, _| [0.5, 1.4, 0.9, 2.2][i % 4]).pulso()[0] < 60.0);
+    }
+
+    #[test]
+    fn quien_toca_mas_rapido_no_pierde_notas() {
+        let mut m = Motor::desde_texto("bpm=60\nD: C4:4 | C4:2 C4:2 | D4:4 | D4:4 |").unwrap();
+        m.configurar(ESPERA, 1);
+        m.poner_velocidad(0.7);
+        // La primera vale aunque la cuenta no termine.
+        for (tono, espera) in [(60, 2.9), (60, 1.5), (60, 1.5), (62, 2.9), (62, 0.0)] {
+            assert_eq!(m.tocar(tono), 1);
+            correr(&mut m, espera);
+        }
+        // Con micrófono, el eco de la misma tecla, recién tocada, no cuenta.
+        let mut m = Motor::desde_texto("bpm=60\nD: C4:4 | C4:4 |").unwrap();
+        m.configurar(ESPERA, 1);
+        m.poner_retraso(0.1);
+        assert_eq!(m.tocar(60), 1);
+        correr(&mut m, 0.5);
+        assert_eq!(m.tocar(60), 3);
+    }
+
+    #[test]
+    fn dice_si_llega_antes_o_despues() {
+        let mut m = Motor::desde_texto(SIMPLE).unwrap();
+        m.configurar(RITMO, 1);
+        correr(&mut m, 2.0);
+        m.tocar(60);
+        correr(&mut m, 0.85);
+        m.tocar(62);
+        correr(&mut m, 1.3);
+        m.tocar(64);
+        assert_eq!(m.aciertos(), 3);
+        let d = m.desfases();
+        let de = |t: u8| d[m.cancion.notas.iter().position(|n| n.tono == t).unwrap()];
+        assert_eq!([de(60), de(62), de(64), de(65)], [0, -1, 1, 0]);
     }
 
     #[test]

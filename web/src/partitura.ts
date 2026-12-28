@@ -42,6 +42,11 @@ export class Partitura {
   private cabezas: { i: number; x: number; y: number }[] = [];
   pxPorSegundo = 100;
 
+  /** Bajo la cabeza de una nota, si está a la vista. */
+  lugarDe(i: number) {
+    const c = this.cabezas.find(c => c.i === i);
+    return c && { x: c.x, y: c.y + 34 };
+  }
   /** Nota dibujada más cercana a un punto. */
   notaEn(x: number, y: number) {
     let [mejor, cerca] = [-1, 26];

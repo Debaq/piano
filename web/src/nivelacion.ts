@@ -13,7 +13,10 @@ export const PRUEBAS: Prueba[] = [
 ];
 /** Velocidad de la prueba, y cuántas veces más lento se puede ir: encontrar las teclas una por una no es saberla. */
 export const PASO = 0.7, HOLGURA = 2;
-export const aprueba = (puntaje: number, tardo: number, dura: number) => puntaje >= 80 && tardo <= (dura / PASO) * HOLGURA;
+/** Porcentaje de notas que llegan con el pulso propio. Es más blando que el de las notas: se está leyendo por primera vez. */
+export const PAREJO = 60;
+/** Qué faltó para pasar, si algo faltó. */
+export const falta = (puntaje: number, tardo: number, dura: number, parejo = 100) => puntaje < 80 ? 'notas' : tardo > (dura / PASO) * HOLGURA ? 'lento' : parejo < PAREJO ? 'ritmo' : undefined;
 
 const d = { etapa: 0, blancas: 0, negras: 0, ...leer('nivelacion', {}) };
 const ETAPA = new Map(UNIDADES.flatMap(u => u.lecciones.map(l => [l, u.etapa] as const)));

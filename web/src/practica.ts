@@ -3,13 +3,14 @@ import { activarAudio, clic, sonar, resonar } from './audio';
 import { $, opciones } from './dom';
 import { ajustes, guardarAjustes, sumarPractica } from './guardado';
 import * as microfono from './microfono';
+import { informar, type Informe } from './mejorar';
 import { AVISO, JuezPedal, cambiosDeArmonia, type Cambio, type Cuenta } from './pedal';
 import { DORMIDO, QUIETO, despierta } from './vigilia';
 import { Vista, type Aspecto } from './vista';
 
 export const ESPERA = 0, RITMO = 1, ESCUCHA = 2;
 
-export interface Resultado { puntaje: number; aciertos: number; precisas: number; perdidas: number; errores: number; compasDificil: number; pedal?: Cuenta; compases?: [seguidos: number, total: number] }
+export interface Resultado { puntaje: number; aciertos: number; precisas: number; perdidas: number; errores: number; compasDificil: number; pedal?: Cuenta; compases?: [seguidos: number, total: number]; informe?: Informe }
 export interface Sesion {
   titulo: string; motor: Motor; modo: number; manos: number; velocidad: number;
   tramo?: [number, number];
@@ -108,6 +109,7 @@ export function practicar(nueva: Sesion) {
   elegirVista();
   $('vista').hidden = !!s.alLeer || !!s.sinParar;
   tropiezos = 0;
+  falladas.clear();
   vista.cargar(m);
   mostrarVelocidad();
   empezar();
@@ -203,7 +205,7 @@ $('lento').onclick = () => cambiarVelocidad(-0.1);
 $('rapido').onclick = () => cambiarVelocidad(0.1);
 $('metronomo').onclick = () => { ajustes.metronomo = !ajustes.metronomo; guardarAjustes(); mostrarVelocidad(); };
 $('volver').onclick = () => { medir(); dejar(); const salir = s!.alSalir; cerrarPractica(); salir(); };
-$('reiniciar').onclick = () => { callarTecla(); medir(); medida = false; s!.motor.reiniciar(); estrenarJuez(); racha = 0; posAntes = s!.motor.posicion(); empezar(); };
+$('reiniciar').onclick = () => { callarTecla(); medir(); medida = false; s!.motor.reiniciar(); falladas.clear(); estrenarJuez(); racha = 0; posAntes = s!.motor.posicion(); empezar(); };
 $('pausa-flotante').onclick = pausar;
 $('tocar').onclick = () => (andando ? pausar() : empezar());
 document.addEventListener('visibilitychange', () => { if (document.hidden && s) { dejar(); pausar(); } });
@@ -234,6 +236,15 @@ let enredo = 0;
 /** Notas seguidas que pasaron sin tocar. */
 let calladas = 0;
 
+/** Notas que se tocaron mal al menos una vez, para decir al final qué practicar. */
+const falladas = new Set<number>();
+function anotarFalla(tono: number) {
+  const m = s!.motor, piden = [...m.esperadas()];
+  if (s!.modo !== ESPERA || !piden.length) return;
+  const cual = piden.reduce((a, t) => (Math.abs(t - tono) < Math.abs(a - tono) ? t : a)), notas = m.notas();
+  const i = m.estados().findIndex((e, k) => e === 0 && notas[k * 4] === cual && (notas[k * 4 + 3] & s!.manos) > 0 && (!s!.tramo || notas[k * 4 + 1] >= compases[s!.tramo[0]] - 0.01));
+  if (i >= 0) falladas.add(i);
+}
 /** Errores en la nota que toca ahora. Leyendo, al segundo se destapa y se marca la tecla. */
 let tropiezos = 0;
 /** Nota tocada por el alumno, desde cualquier entrada. */
@@ -243,7 +254,7 @@ export function notaTocada(tono: number) {
   if (!s || !andando) return;
   const r = s.motor.tocar(tono);
   if (r === 3) return;
-  if (r) { s.alLeer?.(tono, !tropiezos); mirarPie(tono); }
+  if (r) { s.alLeer?.(tono, !tropiezos); mirarPie(tono); } else anotarFalla(tono);
   tropiezos = r ? 0 : tropiezos + 1;
   racha = r ? racha + 1 : 0;
   enredo = r ? 0 : enredo + 1;
@@ -371,17 +382,19 @@ export function cuadro(ahora: number) {
     if (m.terminado()) {
       pausar();
       medir();
-      const errores = [...m.errores_por_compas()];
+      const errores = [...m.errores_por_compas()], puntaje = Math.round(m.puntaje());
+      if (s.modo === RITMO) m.estados().forEach((e, i) => { if (e === 2) falladas.add(i); });
       s.alTerminar({
-        puntaje: Math.round(m.puntaje()), aciertos: m.aciertos(), precisas: m.precisas(), perdidas: m.perdidas(), errores: m.errores(),
+        puntaje, aciertos: m.aciertos(), precisas: m.precisas(), perdidas: m.perdidas(), errores: m.errores(),
         compasDificil: errores.some(Boolean) ? errores.indexOf(Math.max(...errores)) + 1 : 0,
         pedal: armonias && juez.cuenta,
         compases: s.sinParar ? seguidos(m) : undefined,
+        informe: s.modo === ESCUCHA ? undefined : informar(m, { modo: s.modo, manos: s.manos, velocidad: s.velocidad, falladas, leyendo: vista.aspecto.vista === 'partitura', puntaje }),
       });
       if (!s) return;
     }
   }
-  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt, sinSoplar: !!s.sinParar || (!!s.alLeer && tropiezos < 2), tapar: tropiezos < 2 && s.motor.aciertos() ? s.tapar : undefined });
+  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt, sinSoplar: !!s.sinParar || (!!s.alLeer && tropiezos < 2), desfases: s.modo === RITMO && !s.sinParar, tapar: tropiezos < 2 && s.motor.aciertos() ? s.tapar : undefined });
   const [a, b] = s.tramo ? [compases[s.tramo[0]], compases[s.tramo[1]]] : [0, compases[compases.length - 1]];
   barra.style.transform = `scaleX(${Math.min(1, Math.max(0, (m.posicion() - a) / (b - a)))})`;
 }

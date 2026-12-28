@@ -49,7 +49,7 @@ const DURA: Record<string, number> = { r: 4, t: 3, b: 2, p: 1.5, n: 1, c: 0.5, d
 const SILABA: Record<string, string> = { r: 'ta-a-a-a', t: 'ta-a-a', b: 'ta-a', p: 'ta-i', n: 'ta', c: 'ti', s: 'sh' };
 
 interface Figura { signo: string; t: number; silaba: string }
-function leerRitmo(ritmo: string): Figura[] {
+export function leerRitmo(ritmo: string): Figura[] {
   let [t, menudas] = [0, 0];
   return [...ritmo.replace(/[\s|]/g, '')].map(signo => {
     const f = { signo, t, silaba: signo === 'd' ? ['ti', 'ri'][menudas++ % 2] : SILABA[signo] };
@@ -64,7 +64,7 @@ const largo = (fs: Figura[]) => { const u = fs.at(-1)!; return u.t + DURA[u.sign
 const signo = (c: CanvasRenderingContext2D, s: string, e: number, x: number, y: number) => { c.font = `${4 * e}px ${SIGNOS}`; c.fillText(s, x, y); };
 
 /** Ritmo sobre una línea, con las sílabas debajo. `bola` es el pulso en que vamos. */
-function dibujarRitmo(c: CanvasRenderingContext2D, ancho: number, alto: number, fs: Figura[], compas: number, colores: string[], bola?: number) {
+export function dibujarRitmo(c: CanvasRenderingContext2D, ancho: number, alto: number, fs: Figura[], compas: number, colores: string[], bola?: number) {
   c.clearRect(0, 0, ancho, alto);
   const total = largo(fs);
   const filas = total / compas > 2 && ancho / total < 74 && alto > 190 ? 2 : 1;
@@ -103,7 +103,7 @@ function dibujarRitmo(c: CanvasRenderingContext2D, ancho: number, alto: number, 
       }
     }
     c.font = `700 ${Math.max(12, Math.min(1.35 * e, px * 0.34))}px ${LETRA}`;
-    c.fillText(f.silaba, fx, fy + 3.2 * e);
+    c.fillText(f.silaba, Math.max(fx, c.measureText(f.silaba).width / 2 + 4), fy + 3.2 * e);
   });
   if (bola !== undefined && bola >= 0 && bola < total) {
     const salto = Math.abs(Math.sin(Math.PI * (bola % 1)));

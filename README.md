@@ -13,6 +13,8 @@ App para aprender piano en tablet y celular, en español y gratis. Escucha el pi
 - 245 canciones y obras, libres de derechos, con el nivel calculado. Se abren al juntar estrellas, en la Gramola o comprándolas con teclas en la Tienda. También se pueden agregar archivos MIDI propios.
 - Casi todas en varias versiones: Fácil (melodía y bajo), Original y Desafío (con octavas). El avance va por separado; las estrellas valen igual.
 - Práctica paso a paso, con ritmo o solo escuchando; una mano mientras la app toca la otra; por trozos y a otra velocidad. En cascada o en partitura.
+- Al terminar dice qué salió bien y qué mejorar (notas, mano, compás o ritmo), con un ejercicio para cada cosa. A tiempo marca las notas que llegan antes o tarde.
+- Glosario de conceptos con dibujos animados y sonido; cada uno aparece también en la lección que lo estrena.
 - Las partituras de las lecciones traen matices, staccato, acentos, ligaduras y pedal, y al escucharlas suenan así.
 - Las ayudas (nombres, dedos, teclas marcadas) se retiran de a poco. Notas en Do Re Mi o en cifrado inglés.
 - Evaluar mi nivel, en cualquier momento: un trozo por etapa, leyendo. Cada uno que sale adelanta una etapa y da teclas blancas y negras; las estrellas siguen por ganar.
@@ -92,6 +94,8 @@ Para probar en una tablet Android por USB, con depuración activa: `adb reverse 
 - `web/src/apariencia.ts`: pieles del teclado, efectos al acertar y fondos de la cascada. Los sonidos extra están en `audio.ts`.
 - `web/src/lectura.ts`: distancias, acordes de un vistazo, escribir notas, signos y el mapa de notas. En `lectura-datos.ts`: qué notas cuestan, el nivel y el inventor de melodías para leer a primera vista.
 - `web/src/juegos.ts`: Concierto, Atrapa la nota, Eco, Memorice y Equilibrista. Sus marcas y las sorpresas están en `juegos-datos.ts`.
+- `web/src/laminas.ts`: los dibujos animados de cada concepto, qué lección estrena cada uno y el glosario.
+- `web/src/mejorar.ts`: qué decir al terminar y con qué ejercicio practicarlo.
 - `web/src/pedal.ts`: mira si el pedal se cambia a tiempo en cada compás.
 - `web/src/retos.ts`, `repaso.ts` y `resumen.ts`: reto del día, compases que cuestan y resumen de la semana.
 - `web/src/respaldo.ts`: copia de respaldo en un archivo y cómo se junta al restaurar.

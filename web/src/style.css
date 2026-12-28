@@ -448,3 +448,28 @@ video.atril-hoja { background: #150c22; image-rendering: auto; } .espejo { trans
 .medidas { list-style: none; padding: 0; margin: 14px auto; max-width: 360px; } .medidas li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid var(--linea); }
 .pianos { display: grid; gap: 8px; margin: 14px 0; } .pianos button { display: grid; grid-template-columns: 1fr 112px; align-items: center; gap: 14px; text-align: left; padding: 8px 12px; } .pianos .mini { height: 40px; } .pianos small { display: block; color: var(--suave); } .pianos [aria-pressed=true] { border-color: var(--accion); }
 .pide.chica { font-size: 1.7rem; }
+
+/* Láminas y glosario */
+.lamina { display: block; width: 100%; height: min(320px, 44dvh); margin-top: 12px; border-radius: 16px; background: #faf7fd; touch-action: none; }
+.laminas .texto { min-height: 4.2em; margin: 14px 0; } .laminas .acciones { margin-top: 14px; }
+.fichas-glosario { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.fichas-glosario button { display: grid; align-content: start; gap: 2px; padding: 10px 12px 12px; text-align: left; white-space: normal; line-height: 1.25; }
+.fichas-glosario canvas { width: 100%; height: 100px; border-radius: 10px; background: #faf7fd; margin-bottom: 6px; } .fichas-glosario small { color: var(--suave); font-weight: 450; }
+.a-mano { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; } .a-mano span { color: var(--suave); } .a-mano button { min-height: 44px; padding: 0 14px; font-size: .95rem; }
+.mini-leccion.con-mano { height: 220px; }
+.informe { display: grid; gap: 8px; margin: 14px 0 0; text-align: left; } .informe p { margin: 0; } .informe .bien::before { content: '✓ '; color: var(--bien); font-weight: 800; }
+.informe .mejora { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 16px; background: var(--fondo); } .informe .mejora button { flex: none; min-height: 44px; }
+@media (max-width: 700px) { .fichas-glosario { grid-template-columns: 1fr 1fr; gap: 8px; } .fichas-glosario canvas { height: 74px; } .mini-leccion.con-mano { height: 180px; } .informe .mejora button { white-space: normal; padding: 6px 12px; } }
+@media (max-height: 500px) { .lamina { height: 46dvh; margin-top: 6px; } .laminas .texto { min-height: 0; margin: 8px 0; } .laminas .migaja { display: none; } .laminas h2 { font-size: 1.25rem; } .laminas .acciones { margin-top: 8px; } .mini-leccion.con-mano { height: 130px; } }
+@media (max-height: 500px), (max-width: 700px) { dialog:has(.a-mano) .acciones { position: sticky; bottom: -18px; margin: 10px -20px -18px; padding: 8px 20px 12px; background: var(--papel); } }
+/* Celular acostado: el dibujo va al lado del texto, no debajo. */
+@media (max-height: 500px) and (orientation: landscape) {
+  dialog[open]:has(.con-mano), .laminas[open] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 18px; align-items: start; width: min(860px, 96vw); }
+  dialog:has(.con-mano) .explica { margin: 0; } dialog:has(.con-mano) .explica .mascota { display: none; } dialog:has(.con-mano) .globo { padding: 8px 14px; } dialog:has(.con-mano) .globo::before { display: none; } dialog:has(.con-mano) .globo .texto { font-size: 1rem; }
+  .mini-leccion.con-mano { height: min(230px, 56dvh); } dialog:has(.con-mano) .a-mano, dialog:has(.con-mano) .acciones, .laminas .acciones { grid-column: 1 / -1; }
+  .laminas .lamina { grid-column: 2; grid-row: 1 / span 4; height: min(260px, 62dvh); margin: 0; } .laminas > :is(h2, .texto, .puntos) { grid-column: 1; }
+  .laminas .texto { font-size: 1.05rem; }
+}
+/* Ahí los repasos no caben en fila: un solo botón junto a los otros. */
+.a-mano-junto { display: none; }
+@media (max-height: 500px) and (orientation: landscape) { .a-mano { display: none; } .a-mano-junto { display: block; margin-right: auto; } dialog:has(.a-mano) .acciones { flex-wrap: nowrap; } dialog:has(.a-mano) .acciones > * { flex: 0 1 auto; min-width: 0; padding: 0 14px; } }

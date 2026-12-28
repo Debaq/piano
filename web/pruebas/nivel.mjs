@@ -39,6 +39,14 @@ function grupos(id, hasta, desde = 0) {
   for (let i = 0; i < n.length; i += 4) if (n[i + 1] >= c[desde] - 0.01 && n[i + 1] < c[hasta ?? c.length - 1] - 0.01) { const k = Math.round(n[i + 1] * 100); r.set(k, [...(r.get(k) ?? []), n[i]]); }
   return [...r].sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
+function tiempos(id, hasta) {
+  let m;
+  for (const d of ['lecciones', 'canciones']) { try { m ??= motor.Motor.desde_texto(readFileSync(`${SRC}${d}/${id}.txt`, 'utf8')); } catch { /* es MIDI */ } }
+  m ??= motor.Motor.desde_midi(readFileSync(`${SRC}canciones/${id}.mid`), 0);
+  const n = m.notas(), c = m.compases(), notas = [];
+  for (let i = 0; i < n.length; i += 4) if (n[i + 1] < c[hasta] - 0.01) notas.push([n[i + 1], n[i]]);
+  return { notas, inicio: notas[0][0] };
+}
 const bien = async p => Number((await p.textContent('#cuenta')).split(' ')[0]) || 0;
 async function toca(p, lista, { mal = false, lento = 0 } = {}) {
   await p.waitForSelector('#practica:not([hidden])'); await pausa(1300);
@@ -49,6 +57,13 @@ async function toca(p, lista, { mal = false, lento = 0 } = {}) {
     if (lento) await pausa(lento);
   }
 }
+/** Toca con el ritmo escrito, un poco más lento que la prueba. `corre`: a destiempo. */
+async function conPulso(p, id, hasta, { corre = false } = {}) {
+  await p.waitForSelector('#practica:not([hidden])'); await pausa(2300);
+  const { notas, inicio } = tiempos(id, hasta);
+  await p.evaluate(v => { const t0 = performance.now(); return Promise.all(v.map(([t, tono]) => new Promise(r => setTimeout(() => { midi(0x90, tono, 90); setTimeout(() => midi(0x80, tono, 0), 60); r(); }, t * 1000 - (performance.now() - t0))))); },
+    notas.map(([t, x], i) => [corre ? notas.slice(0, i + 1).filter((n, k) => k && n[0] > notas[k - 1][0] + 0.03).reduce((a, n, k) => a + [0.35, 1.1, 0.6, 1.5][k % 4], 0) : (t - inicio) / 0.72, x]));
+}
 const fin = p => p.waitForSelector('.final[open]', { timeout: 15000 });
 const evaluar = async p => { await p.click('dialog button:has-text("Empezar")'); };
 
@@ -58,7 +73,7 @@ const casos = {
     await p.fill('.nombre', 'Ana'); await p.click('#pregunta button:has-text("Listo")'); await foto(p, 'pregunta');
     ok(await p.isVisible('#pregunta button:has-text("Evaluar mi nivel")'), 'al empezar se puede evaluar el nivel');
     await p.click('#pregunta button:has-text("Desde cero")'); await p.waitForSelector('dialog[open]'); await foto(p, 'directo');
-    ok(/El Do central/.test(await p.textContent('dialog h2')), 'nombre, nivel y a la primera lección');
+    ok(/Teclas blancas/.test(await p.textContent('dialog h2')), 'nombre, nivel y a la primera lección, con su dibujo'); await p.click('dialog button:has-text("Saltar")'); await p.waitForSelector('dialog .con-mano');
     await p.click('dialog .principal'); await toca(p, grupos('do-central')); await fin(p); ok(true, 'toca la primera lección');
     await p.click('.final .acciones button >> nth=0'); await p.waitForSelector('dialog[open]'); await p.keyboard.press('Escape'); await pausa(300);
     ok(/Muéstrame tu piano/.test(await p.textContent('#pregunta')), 'lo demás se pregunta después');
@@ -69,10 +84,9 @@ const casos = {
   async sube() {
     const p = await abrir('sube', { usuarios: [{ id: '', nombre: 'Ana', color: '#d8431f' }], ajustes: { pianoElegido: true, avisoFuerza: false } });
     await p.click('#pregunta button:has-text("Evaluar mi nivel")'); await foto(p, 'evaluar'); await evaluar(p);
-    await toca(p, grupos('claro-de-la-luna', 8).slice(0, 6)); await foto(p, 'prueba');
-    await toca(p, grupos('claro-de-la-luna', 8).slice(6)); await fin(p); await foto(p, 'superada');
+    await conPulso(p, 'claro-de-la-luna', 8); await fin(p); await foto(p, 'superada');
     ok(/Etapa 1 superada/.test(await p.textContent('.final')), 'pasa la etapa 1');
-    await p.click('.final .principal'); await toca(p, grupos('mananitas', 8)); await fin(p);
+    await p.click('.final .principal'); await conPulso(p, 'mananitas', 8); await fin(p);
     ok(/Etapa 2 superada/.test(await p.textContent('.final')), 'pasa la etapa 2'); await p.click('.final button:has-text("Hasta aquí")'); await pausa(900); await foto(p, 'resultado');
     const dice = await p.textContent('.final'), n = await lee(p, 'nivelacion');
     ok(/Pasas a la etapa 3/.test(dice) && n.etapa === 2 && n.blancas === 140 && n.negras === 5, 'avanza y paga: ' + JSON.stringify(n));
@@ -95,9 +109,15 @@ const casos = {
     await toca(p, grupos('mananitas', 8), { lento: 1700 }); await fin(p);
     ok(/Ya sé por dónde seguir/.test(await p.textContent('.final')) && !(await lee(p, 'nivelacion')), 'de a una tecla tampoco, y a la segunda termina'); ok((await lee(p, 'ajustes')).nivel === 'algo', 'el nivel elegido no baja');
   },
+  async destiempo() {
+    const p = await abrir('destiempo', ana('algo', { nivelacion: { etapa: 0, blancas: 0, negras: 0 } }));
+    await p.click('#evaluar-nivel'); await evaluar(p); await pausa(300); const e = await p.textContent('#titulo');
+    await conPulso(p, 'mananitas', 8, { corre: true }); await fin(p); await foto(p, 'destiempo');
+    ok(/etapa 2/.test(e) && /Falta el ritmo/.test(await p.textContent('.final')) && (await lee(p, 'nivelacion')).etapa === 0, 'notas bien sin ritmo no convalida, y dice por qué');
+  },
   async tope() {
     const p = await abrir('tope', ana('lee', { nivelacion: { etapa: 4, blancas: 360, negras: 14 } }));
-    await p.click('#evaluar-nivel'); await evaluar(p); await toca(p, grupos('arabesca', 10)); await fin(p); await pausa(600);
+    await p.click('#evaluar-nivel'); await evaluar(p); await conPulso(p, 'arabesca', 10); await fin(p); await pausa(600);
     ok(/Pasas a la etapa 6/.test(await p.textContent('.final')) && (await lee(p, 'nivelacion')).blancas === 500, 'la última evaluación deja en la etapa 6'); await p.click('.final button:has-text("Ver el camino")'); await pausa(300);
     ok(!(await p.locator('#evaluar-nivel').count()), 'ya no queda qué evaluar');
   },

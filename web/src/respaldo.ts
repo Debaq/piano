@@ -108,7 +108,7 @@ function juntar(clave: string, a: unknown, b: unknown): unknown {
       return { etapa: mayor('etapa', PRUEBAS.length), blancas: mayor('blancas', PRUEBAS.reduce((n, p) => n + p.blancas, 0)), negras: mayor('negras', PRUEBAS.reduce((n, p) => n + p.negras, 0)) };
     }
     case 'metas': return union(a, b).filter(f => FECHA.test(f));
-    case 'medallas': case 'abiertas': case 'escenas': case 'compras': case 'saltadas': return union(a, b);
+    case 'medallas': case 'abiertas': case 'escenas': case 'laminas': case 'compras': case 'saltadas': return union(a, b);
     case 'manos': return a ?? lista(b).filter(n => Number.isInteger(n) && (n as number) >= 0);
     case 'diario': return diario(a, b);
     case 'repaso': return { ...dificiles(b), ...dificiles(a) };

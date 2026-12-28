@@ -15,7 +15,8 @@ const TANDAS = [
   ['juegos', 'dedos,tarde,mitad,nada'], ['juegos', 'piano,todas'], ['juegos', 'lector,atrapa,eco'], ['juegos', 'memorice,cuerda,sorpresa'],
   ['lectura', 'sala,distancia,acorde'], ['lectura', 'escribir,signos,respaldo'], ['lectura', 'primera,adelante'], ['lectura', 'sinparar,callado'],
   ['traspaso', 'pasa'], ['traspaso', 'junta,sinCamara'], ['traspaso', 'canciones'], ['traspaso', 'cierra'],
-  ['nivel', 'primero,tope'], ['nivel', 'sube'], ['nivel', 'falla'], ['nivel', 'medias,canciones,respaldo'],
+  ['laminas', 'tablet'], ['laminas', 'celular'], ['laminas', 'estrena,ritmo'], ['laminas', 'acostado'], ['laminas', 'parejo,tarde'],
+  ['nivel', 'primero,tope'], ['nivel', 'sube'], ['nivel', 'falla'], ['nivel', 'destiempo'], ['nivel', 'medias,canciones,respaldo'],
   ['evaluacion', 'cerca,cable'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,vuelve,arranque'],
 ];
 const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'corte,malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
@@ -28,7 +29,7 @@ let fallas = 0;
 /** Las que fallan se repiten una vez, a solas: si ahí pasan, dependen de la carga del equipo y no de la app. */
 const repetir = [];
 const correr = ([archivo, casos, env], otra = false) => new Promise(listo => {
-  const inicio = Date.now(), p = nodo(['--no-warnings', `pruebas/${archivo}.mjs`, ...(casos ? [casos] : [])], env, 'pipe');
+  const inicio = Date.now(), p = nodo(['--no-warnings', '--import', './pruebas/sin-laminas.mjs', `pruebas/${archivo}.mjs`, ...(casos ? [casos] : [])], env, 'pipe');
   let texto = '';
   for (const s of [p.stdout, p.stderr]) s.on('data', d => { texto += d; });
   const tope = setTimeout(() => { texto += '\nFALLA pasó de dos minutos\n'; p.kill(); }, 120000);

@@ -10,7 +10,9 @@ import { CATALOGO, NIVELES, abrirIncluida, incluida, type Abrir, type Pieza } fr
 import { $, h, opciones } from './dom';
 import { evaluar } from './evaluacion';
 import { elegirPorDibujo, enPalabras, fijarPiano, mostrarMiPiano, vigilaOctava, type Marco as MarcoTeclado } from './mi-teclado';
-import { PASO, PRUEBAS, aprueba, convalidar, etapaSabida, guardarMedia, mediaDe, pasada } from './nivelacion';
+import { PASO, PRUEBAS, falta, convalidar, etapaSabida, guardarMedia, mediaDe, pasada } from './nivelacion';
+import { aMano, dibujarMano, glosario, porVer, verLaminas, type Marco as MarcoLamina } from './laminas';
+import { BOTON, type Ejercicio } from './mejorar';
 import { conSignos, fuentesListas, letras } from './fuentes';
 import { FORMAS, dibujoPremio } from './coleccion';
 import { alcanza, aspectoDeUsuario, companero, comprarCancion, precioCancion, saldo, pintarTeclas, poner, puedeAcompanar, revisarTeclas, signosConfeti, tituloPuesto } from './tienda';
@@ -39,7 +41,7 @@ import { puedeCuadros } from './cuadros';
 import { enviar, recibir } from './traspaso';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { NOMBRE_VERSION, claveDe, enVersion, nivelesDe, partes, type Version } from './versiones';
-import { COLOR, ajustarLienzo, conCifra, cualEs, dibujarTeclado, dondeEsta, medirTeclas, nombre, type Marca } from './teclado';
+import { COLOR, LETRA, TINTA, ajustarLienzo, conCifra, cualEs, dibujarTeclado, dondeEsta, esNegra, medirTeclas, nombre, type Marca } from './teclado';
 import { NOVEDADES, hayNovedades, novedadesVistas } from './novedades';
 import { anotarPractica, apagarAviso, calendario, encenderAviso, horaRecordatorio, puedeAvisar } from './recordatorio';
 import { dibujarDisco, dibujarPortada, type Aspecto } from './vista';
@@ -342,6 +344,7 @@ function aprender() {
         tecladoDe(actual))
       : h('section', { class: 'continuar' }, h('div', {}, h('p', {}, 'Terminaste todas las lecciones'), h('h2', {}, 'Sigue con las canciones')),
         h('button', { class: 'principal', onclick: () => ir('canciones') }, 'Ver canciones')),
+    ...(ajustes.nivel ? [h('button', { class: 'proxima', id: 'abrir-glosario', onclick: () => glosario(marcoLamina) }, retrato('clavelina'), h('span', {}, h('small', {}, '¿Qué era un pentagrama? ¿Cuál es el dedo 3?'), h('b', {}, 'Glosario con dibujos')))] : []),
     salaDeLectura(),
     salaDeJuegos(),
     ...(vuelve ? [] : [visitaDeHoy()]),
@@ -365,7 +368,7 @@ function porEvaluar() {
 function evaluarNivel() {
   const n = porEvaluar();
   if (!n) return;
-  mostrarHoja('', dialogo('cola', 'hola', 'Toca trozos cortos leyendo la partitura, sin nombres ni dedos. Parten fáciles y se van poniendo difíciles. Míralos con calma antes de empezar: el tiempo corre desde tu primera nota.', 'Evaluar mi nivel', true),
+  mostrarHoja('', dialogo('cola', 'hola', 'Toca trozos cortos leyendo la partitura, sin nombres ni dedos. Parten fáciles y se van poniendo difíciles. Míralos con calma antes de empezar: el tiempo corre desde tu primera nota. Ve a la velocidad que quieras, pero con el pulso parejo.', 'Evaluar mi nivel', true),
     h('p', { class: 'nota' }, 'Cada trozo que te salga te adelanta una etapa y te da teclas blancas y negras. Si uno no sale, no pierdes nada.'),
     h('div', { class: 'acciones' }, h('button', { onclick: () => hoja.close() }, 'Ahora no'), h('button', { class: 'principal', onclick: async () => {
       hoja.close();
@@ -389,14 +392,15 @@ async function tocarPrueba(n: number, logro = 0, segunda = false) {
     alTerminar: r => {
       const seguir = (texto: string, accion: () => unknown, principal = false) => h('button', { class: principal ? 'principal' : undefined, onclick: () => { hoja.close(); void accion(); } }, texto);
       const { nombre } = ETAPAS[n - 1];
-      if (aprueba(r.puntaje, (performance.now() - partio) / 1000, dura)) {
+      const falto = falta(r.puntaje, (performance.now() - partio) / 1000, dura, r.informe?.parejo);
+      if (!falto) {
         convalidar(n);
         if (n === PRUEBAS.length) return cerrarNivel(n);
         return mostrarHoja('final', mascota('cola', 'feliz'), h('h2', {}, `Etapa ${n} superada`), h('p', { class: 'texto' }, `${nombre}: ya la sabes. ¿Probamos la que sigue?`),
           h('div', { class: 'acciones' }, seguir('Hasta aquí', () => cerrarNivel(n)), seguir('La siguiente', () => tocarPrueba(n + 1, n), true)));
       }
       if (segunda) return cerrarNivel(logro);
-      mostrarHoja('final', mascota('cola', 'sigue'), h('h2', {}, 'Casi'), h('p', { class: 'texto' }, r.puntaje >= 80 ? 'Las notas están. Falta que vayan más seguidas.' : 'Esta costó un poco más. Tienes otra oportunidad.'),
+      mostrarHoja('final', mascota('cola', 'sigue'), h('h2', {}, 'Casi'), h('p', { class: 'texto' }, falto === 'lento' ? 'Las notas están. Falta que vayan más seguidas.' : falto === 'ritmo' ? 'Las notas están. Falta el ritmo: que cada una dure lo que dice su dibujo. Puedes ir más lento.' : 'Esta costó un poco más. Tienes otra oportunidad.'),
         h('div', { class: 'acciones' }, seguir('Hasta aquí', () => cerrarNivel(logro)), seguir('Otra vez', () => tocarPrueba(n, logro, true), true)));
     },
   });
@@ -647,6 +651,8 @@ function bandaUnidad(u: Unidad, actual?: Leccion) {
 /** `directo`: sin la conversación de la unidad, para llegar antes a tocar. */
 async function hojaLeccion(l: Leccion, directo = false): Promise<void> {
   const u = unidadDe(l);
+  // Al terminar o saltar un dibujo se vuelve aquí, y ya no queda por ver.
+  const nuevas = ajustes.nivel === 'lee' || pasada(l) ? [] : porVer(l.id, conPedal(l) && ajustes.pedal === 'si');
   if (!directo && u.lecciones[0] === l && !hecha(l) && !vistas.has(u.nombre)) {
     return verEscena(u, () => { vistas.add(u.nombre); guardar('escenas', [...vistas]); void hojaLeccion(l); });
   }
@@ -655,28 +661,54 @@ async function hojaLeccion(l: Leccion, directo = false): Promise<void> {
     return mostrarHoja('', dialogo('legato', 'hola', 'Es la palanca que se pisa con el pie derecho. Si no tienes, no te falta nada: te enseño a lograrlo con los dedos y vale lo mismo.', '¿Tu piano tiene pedal?'),
       h('div', { class: 'acciones' }, h('button', { onclick: elegir('no') }, 'No tiene'), h('button', { class: 'principal', onclick: elegir('si') }, 'Sí, tiene')));
   }
+  if (nuevas.length) return verLaminas(marcoLamina, nuevas, () => hojaLeccion(l, directo), 'A la lección');
+  const repasa = aMano(l.id, u.nombre), todoDeNuevo = repasa.length > 0 && h('button', { class: 'a-mano-junto', onclick: () => verLaminas(marcoLamina, repasa.map(x => x.id), () => hojaLeccion(l, true), 'Volver a la lección') }, 'Volver a ver'), deNuevo = repasa.length > 0 && h('div', { class: 'a-mano' }, h('span', {}, 'Volver a ver:'),
+    ...repasa.map(x => h('button', { onclick: () => verLaminas(marcoLamina, [x.id], () => hojaLeccion(l, true), 'Volver a la lección') }, x.nombre)));
   const explica = dialogo(guiaDe(l), 'hola', conCifra(ajustes.pedal === 'no' && l.sinPedal || l.texto), titulo(l), true);
   if (l.actividad) {
     const lienzo = h('canvas', { class: 'mini mini-leccion', 'aria-hidden': 'true' });
-    mostrarHoja('', explica, lienzo,
-      h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => { hoja.close(); tocarActividad(l); } }, 'Empezar')));
+    mostrarHoja('', explica, lienzo, deNuevo,
+      h('div', { class: 'acciones' }, todoDeNuevo, h('button', { class: 'principal', onclick: () => { hoja.close(); tocarActividad(l); } }, 'Empezar')));
     const a = l.actividad;
     return conSignos(() => { if (lienzo.clientWidth) dibujarMuestra(lienzo, a); });
   }
   // Posición de las manos: cada tecla que usa la lección, con su dedo.
   const marcas = await marcasDe(l);
   const tonos = [...marcas.keys()], media = mediaDe(l);
-  const lienzo = h('canvas', { class: 'mini mini-leccion', role: 'img', 'aria-label': 'Teclas y dedos de esta lección' });
-  mostrarHoja('', explica, lienzo,
-    h('div', { class: 'acciones' },
+  const manos = [1, 2].flatMap(m => { const x = manoQuieta(marcas, m as 1 | 2); return x ? [{ lado: m as 1 | 2, teclas: x }] : []; });
+  const lienzo = h('canvas', { class: `mini mini-leccion${manos.length ? ' con-mano' : ''}`, role: 'img', 'aria-label': 'Teclas y dedos de esta lección' });
+  mostrarHoja('', explica, lienzo, deNuevo,
+    h('div', { class: 'acciones' }, todoDeNuevo,
       h('button', { onclick: () => { hoja.close(); void tocarLeccion(l, ESCUCHA); } }, 'Escuchar'),
       media !== undefined && h('button', { onclick: () => { hoja.close(); void tocarLeccion(l, ESPERA); } }, 'Desde el principio'),
       h('button', { class: 'principal', onclick: () => { hoja.close(); void tocarLeccion(l, ESPERA, { desde: media }); } }, media === undefined ? 'Empezar' : `Seguir en el compás ${media + 1}`)));
   const c = ajustarLienzo(lienzo);
   // Siempre con una octava antes del Do central, para ubicarlo.
   const lo = Math.min(48, Math.floor(Math.min(...tonos) / 12) * 12);
-  const hi = Math.max(lo + 35, Math.floor(Math.max(...tonos) / 12) * 12 + 11);
-  dibujarTeclado(c, medirTeclas(lo, hi, lienzo.clientWidth).teclas, 0, lienzo.clientHeight, marcas, new Set(), true);
+  const hi = Math.max(lo + (manos.length ? 23 : 35), Math.floor(Math.max(...tonos) / 12) * 12 + 11);
+  const { teclas } = medirTeclas(lo, hi, lienzo.clientWidth), alto = lienzo.clientHeight, altoTeclas = manos.length ? alto * 0.72 : alto, arriba = manos.length ? 24 : 0;
+  if (manos.length) for (const m of marcas.values()) m.dedo = undefined;
+  dibujarTeclado(c, teclas, arriba, altoTeclas - arriba, marcas, new Set(), !manos.length);
+  if (!manos.length) return;
+  // Con la mano encima los nombres no se verían en la tecla: van arriba.
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = TINTA;
+  c.font = `750 14px ${LETRA}`;
+  const centro = (t: number) => teclas.get(t)!.x + teclas.get(t)!.ancho / 2;
+  for (const t of tonos) c.fillText(nombre(t), centro(t), 17);
+  for (const m of manos) dibujarMano(c, teclas, arriba, altoTeclas - arriba, alto, m.lado, m.teclas.map(centro), m.teclas.map(esNegra), m.teclas.map(t => marcas.has(t)));
+}
+/** Las teclas bajo cada dedo, del pulgar al meñique, si la mano no se mueve en toda la lección. */
+function manoQuieta(marcas: Map<number, Marca>, mano: 1 | 2) {
+  const suyas = [...marcas].filter(([, m]) => m.color === COLOR[mano] && m.dedo), por = new Map(suyas.map(([t, m]) => [m.dedo!, t]));
+  if (!suyas.length || por.size !== suyas.length) return;
+  const sube = mano === 1 ? 1 : -1, blanca = (t: number, hacia: number) => { do t += hacia; while (esNegra(t)); return t; };
+  const [d0, t0] = [...por][0], teclas = [0, 0, 0, 0, 0];
+  for (let d = d0, t = t0; d <= 5; d++) teclas[d - 1] = t = por.get(d) ?? (d === d0 ? t : blanca(t, sube));
+  for (let d = d0 - 1, t = t0; d >= 1; d--) teclas[d - 1] = t = por.get(d) ?? blanca(t, -sube);
+  // Dedos en orden, sin cruces.
+  if (teclas.every((t, i) => !i || (t - teclas[i - 1]) * sube > 0) && Math.abs(teclas[4] - teclas[0]) <= 12) return teclas;
 }
 
 /** Las ayudas se retiran de a poco para quien parte de cero. */
@@ -710,7 +742,12 @@ async function tocarLeccion(l: Leccion, modo: number, { desde, ...alivio }: { ve
       if (!alivio.manos) guardarMedia(l);
       const otra = { texto: 'Otra vez', accion: () => tocarLeccion(l, modo, alivio) };
       const pie = resumenPedal(r.pedal);
-      if (alivio.manos) return final(titulo(l), r, 'Esa mano ya conoce el camino. Ahora las dos, muy lento.', undefined, [otra, { texto: 'Las dos', accion: () => tocarLeccion(l, RITMO, { velocidad: 0.5 }) }]);
+      const ayuda: Ayudas = {
+        volver: () => tocarLeccion(l, modo, alivio), nombre: titulo(l),
+        compas: (a, b) => repetirParte(l, a, b, manos),
+        mano: m => tocarLeccion(l, modo, { velocidad: alivio.velocidad, manos: m }),
+      };
+      if (alivio.manos) return final(titulo(l), r, 'Esa mano ya conoce el camino. Ahora las dos, muy lento.', undefined, [otra, { texto: 'Las dos', accion: () => tocarLeccion(l, RITMO, { velocidad: 0.5 }) }], ayuda);
       if (modo === ESPERA) {
         // En las dos primeras etapas, llegar al final ya da la primera estrella: el pulso trae las otras.
         const estrena = unidadDe(l).etapa <= 2 && !hecha(l);
@@ -719,11 +756,11 @@ async function tocarLeccion(l: Leccion, modo: number, { desde, ...alivio }: { ve
           anotarLeccion(l.id, 50);
           const siguiente = LECCIONES[LECCIONES.indexOf(l) + 1];
           return final(titulo(l), r, `Tocaste todas las notas: primera estrella. Las otras se ganan con el pulso.${pie}`, dibujoEstrellas(50), [
-            { texto: 'Siguiente', accion: () => { cerrarPractica(); void ir('aprender'); void hojaLeccion(siguiente); } }, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }]);
+            { texto: 'Siguiente', accion: () => { cerrarPractica(); void ir('aprender'); void hojaLeccion(siguiente); } }, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }], ayuda);
         }
-        return final(titulo(l), r, r.puntaje >= 50 ? ('Ya la tienes en los dedos. Ahora con el pulso, un poco más lenta.' + pie) : 'Llegaste hasta el final. Otra vuelta sin apuro y se suelta sola.', undefined, r.puntaje >= 50 ? [otra, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }] : [{ texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }, otra]);
+        return final(titulo(l), r, r.puntaje >= 50 ? ('Ya la tienes en los dedos. Ahora con el pulso, un poco más lenta.' + pie) : 'Llegaste hasta el final. Otra vuelta sin apuro y se suelta sola.', undefined, r.puntaje >= 50 ? [otra, { texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }] : [{ texto: 'A tiempo', accion: () => tocarLeccion(l, RITMO) }, otra], ayuda);
       }
-      if (r.puntaje >= 50) { intentos.delete(l); return cerrarLeccion(l, r.puntaje, detalle(r, modo) + pie, otra.accion); }
+      if (r.puntaje >= 50) { intentos.delete(l); return cerrarLeccion(l, r.puntaje, detalle(r, modo) + pie, otra.accion, undefined, { r, ayuda }); }
       const van = (intentos.get(l) ?? 0) + 1;
       intentos.set(l, van);
       apuntar('leccion', l.id, l.nombre, mejorLeccion(l.id), r.puntaje);
@@ -732,8 +769,17 @@ async function tocarLeccion(l: Leccion, modo: number, { desde, ...alivio }: { ve
       final(titulo(l), r, van > 1 ? 'Esta cuesta, y está bien que cueste. Vamos por partes, o déjala para otro día.' : 'Va tomando forma. Más lento sale mejor.', undefined, [
         { texto: 'Dejarla para después', accion: () => { intentos.delete(l); dejarParaDespues(l); cerrarPractica(); void ir('aprender'); } },
         dosManos && van > 1 ? { texto: 'Solo la derecha', accion: () => tocarLeccion(l, RITMO, { velocidad: 0.6, manos: 1 }) } : { texto: 'Más lento', accion: () => tocarLeccion(l, RITMO, { velocidad: Math.max(0.4, (alivio.velocidad ?? 0.8) - 0.2) }) },
-      ]);
+      ], ayuda);
     },
+  });
+}
+
+/** Un trozo de la lección que costó, paso a paso y en redondo. */
+async function repetirParte(l: Leccion, desde: number, hasta: number, manos: number) {
+  const motor = await abrirIncluida(l.archivo ?? l.id);
+  void empezarSesion({
+    titulo: titulo(l), motor, modo: ESPERA, manos, velocidad: 0.8, acompana: true, tramo: [desde, hasta], bucle: true, aspecto: aspectoDe(l),
+    alSalir: () => { void ir('aprender'); void hojaLeccion(l, true); }, alTerminar: () => {},
   });
 }
 
@@ -896,7 +942,7 @@ function tocarReto(i: number, fecha: string) {
 const dejarDeOir = () => { if (ajustes.entrada !== 'microfono') microfono.apagar(); };
 
 /** Anota el puntaje y ofrece lo que sigue. */
-function cerrarLeccion(l: Leccion, puntaje: number, texto: string, repetir: () => unknown, facil?: () => unknown) {
+function cerrarLeccion(l: Leccion, puntaje: number, texto: string, repetir: () => unknown, facil?: () => unknown, tocada?: { r: Resultado; ayuda: Ayudas }) {
   const u = unidadDe(l);
   const faltaba = !u.lecciones.every(hecha);
   apuntar('leccion', l.id, l.nombre, mejorLeccion(l.id), puntaje);
@@ -910,16 +956,34 @@ function cerrarLeccion(l: Leccion, puntaje: number, texto: string, repetir: () =
   const otra = { texto: 'Otra vez', accion: repetir };
   const volver = () => { cerrarPractica(); void ir('aprender'); };
   const fin = { texto: 'Volver al camino', accion: volver };
-  final(titulo(l), { puntaje }, texto, dibujoEstrellas(puntaje),
-    puntaje >= 50 ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { volver(); void hojaLeccion(siguiente); } } : fin] : [{ texto: 'Dejarla para después', accion: () => { dejarParaDespues(l); volver(); } }, ...(facil ? [otra, { texto: 'Más fácil', accion: facil }] : [otra])]);
+  final(titulo(l), { puntaje, informe: tocada?.r.informe }, texto, dibujoEstrellas(puntaje),
+    puntaje >= 50 ? [otra, siguiente ? { texto: 'Siguiente', accion: () => { volver(); void hojaLeccion(siguiente); } } : fin] : [{ texto: 'Dejarla para después', accion: () => { dejarParaDespues(l); volver(); } }, ...(facil ? [otra, { texto: 'Más fácil', accion: facil }] : [otra])], tocada?.ayuda);
 }
 
 const detalle = (r: Resultado, modo: number) => (modo === RITMO
   ? `${r.aciertos} aciertos, ${r.precisas} justo a tiempo. Sin tocar: ${r.perdidas}. Equivocadas: ${r.errores}.`
   : `${r.aciertos} notas. Equivocadas: ${r.errores}.`);
 
+/** Cómo se practica lo que faltó, según lo que se estaba tocando. */
+interface Ayudas { nombre: string; volver(): unknown; compas?(desde: number, hasta: number): unknown; mano?(m: 1 | 2): unknown }
+function ejercitar(e: Ejercicio, a: Ayudas): (() => unknown) | undefined {
+  if (e.tipo === 'compas') return a.compas && (() => a.compas!(e.desde, e.hasta));
+  if (e.tipo === 'mano') return a.mano && (() => a.mano!(e.mano));
+  const volver = { texto: `Volver a «${a.nombre}»`, accion: a.volver };
+  if (e.tipo === 'lamina') return () => { cerrarPractica(); void ir('aprender'); verLaminas(marcoLamina, [e.id], () => { hoja.close(); void a.volver(); }, 'Volver a tocar'); };
+  const nombre = e.tipo === 'palmas' ? 'El ritmo que costó' : 'Las notas que costaron';
+  const abrir = () => { cerrarPractica(); abrirSinPiano(nombre, e.act, 0, (p, texto) => final(nombre, { puntaje: p }, texto, undefined, [{ texto: 'Otra vez', accion: abrir }, volver])); };
+  return abrir;
+}
+/** Lo que salió bien y hasta dos cosas para mejorar, cada una con su ejercicio. */
+function informe(i: Resultado['informe'], a?: Ayudas) {
+  if (!a || !i || !(i.bien.length + i.mejora.length)) return false;
+  return h('div', { class: 'informe' }, ...i.bien.map(t => h('p', { class: 'bien' }, t)), i.mejora.length > 0 && h('b', {}, 'Para que salga mejor'),
+    ...i.mejora.map(m => { const hacer = ejercitar(m.ejercicio, a); return h('div', { class: 'mejora' }, h('p', {}, m.texto), hacer && h('button', { onclick: () => { hoja.close(); void hacer(); } }, BOTON[m.ejercicio.tipo])); }));
+}
+
 /** `dice`: lo logrado en un juego, en vez del porcentaje. */
-function final(titulo: string, r: Pick<Resultado, 'puntaje'> & Partial<Resultado> & { dice?: string }, texto: string, premio: string | undefined, acciones: { texto: string; accion: () => unknown }[]) {
+function final(titulo: string, r: Pick<Resultado, 'puntaje'> & Partial<Resultado> & { dice?: string }, texto: string, premio: string | undefined, acciones: { texto: string; accion: () => unknown }[], ayuda?: Ayudas) {
   if (!r.dice) quizasSorpresa();
   const [papel, ganado] = celebrar() ?? [];
   const seguir = acciones.at(-1)!.accion;
@@ -930,7 +994,7 @@ function final(titulo: string, r: Pick<Resultado, 'puntaje'> & Partial<Resultado
   mostrarHoja('final', papel, mascota(quien, bien || papel ? 'feliz' : 'sigue'), h('p', { class: 'dicho', style: `--q:${ELENCO[quien].color}` }, h('b', {}, `${ELENCO[quien].nombre}: `), conCifra(dice)), h('h2', {}, titulo),
     premio !== undefined ? h('p', { class: 'premio', 'aria-hidden': 'true' }, ...[...premio].map(x => h('span', { class: x === '★' ? 'llena' : '' }, '★'))) : undefined,
     // Un número bajo no ayuda a nadie: se cuenta lo que sí salió.
-    h('p', { class: 'puntaje' }, r.dice ?? (r.puntaje >= 50 ? `${r.puntaje}%` : r.aciertos ? `${r.aciertos} ${r.aciertos === 1 ? 'nota' : 'notas'} bien` : 'Casi')), h('p', { id: 'final-detalle' }, texto), ganado,
+    h('p', { class: 'puntaje' }, r.dice ?? (r.puntaje >= 50 ? `${r.puntaje}%` : r.aciertos ? `${r.aciertos} ${r.aciertos === 1 ? 'nota' : 'notas'} bien` : 'Casi')), h('p', { id: 'final-detalle' }, texto), informe(r.informe, ayuda), ganado,
     pendiente() && regalo(seguir),
     h('div', { class: 'acciones' }, ...acciones.map((a, i) =>
       h('button', { class: i === acciones.length - 1 ? 'principal' : undefined, onclick: () => { hoja.close(); void a.accion(); } }, a.texto))));
@@ -1470,6 +1534,8 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
       apuntar('cancion', pieza.id, pieza.nombre, estrellasAntes, estrellasCancion(pieza.id));
       const logradas = etapa >= 0 ? tresEstrellas(estrellasCancion(pieza.id)) : undefined;
       const otra = (texto: string, cambio: Partial<Plan>) => ({ texto, accion: () => tocarCancion(pieza, abrir, { ...plan, velocidad: this.velocidad, ...cambio }) });
+      const parte = (a: number, b: number) => otra('', { tramo: [a, b], bucle: true, paso: undefined, modo: ESPERA }).accion();
+      const ayuda: Ayudas = { nombre: pieza.nombre, volver: () => tocarCancion(pieza, abrir, plan), compas: parte, mano: m => tocarCancion(pieza, abrir, { ...plan, manos: m, paso: undefined }) };
       const acciones: { texto: string; accion: () => unknown }[] = [{ texto: 'Otras canciones', accion: volver }];
       if (hayFacil && r.puntaje < 50) acciones.push(otra('Probar la fácil', { version: 1, paso: undefined, tramo: undefined, bucle: undefined }));
       if (paso) {
@@ -1477,7 +1543,7 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
         acciones.push(otra('Otra vez', {}));
         if (r.puntaje >= 80 && sigue && sigue.clave !== paso.clave) acciones.push({ texto: 'Siguiente', accion: () => tocarCancion(pieza, abrir, { ...sigue.plan, paso: sigue.clave, version }) });
         const texto = r.puntaje < 80 ? 'Con 80 % avanzas al siguiente paso.' : sigue?.clave === paso.clave ? 'Bien. Para avanzar, sube la velocidad.' : sigue ? `Sigue: ${sigue.texto}.` : 'Terminaste la ruta. Esta canción ya es tuya.';
-        return final(nombre, r, texto, logradas, acciones);
+        return final(nombre, r, texto, logradas, acciones, ayuda);
       }
       if (r.compasDificil && !plan.tramo) {
         const a = Math.max(1, r.compasDificil - 1);
@@ -1492,7 +1558,7 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
         const sig = plan.manos === 1 && mejor(clave, 2) < 80 ? 2 : 3;
         acciones.push(otra('Otra vez', {}), otra(sig === 2 ? 'Ahora la izquierda' : 'Ahora las dos', { manos: sig, modo: ESPERA }));
       } else acciones.push(otra('Otra vez', {}));
-      final(nombre, r, detalle(r, plan.modo), logradas, acciones);
+      final(nombre, r, detalle(r, plan.modo), logradas, acciones, ayuda);
     },
   });
 }
@@ -1503,6 +1569,7 @@ const marcoTeclado: MarcoTeclado = {
   hoja, mostrar: mostrarHoja, escuchar, porCable: () => midi.conectado, alTocar: f => { alTocarTecla = f; },
   soltar: () => { if ($('practica').hidden) microfono.apagar(); },
 };
+const marcoLamina: MarcoLamina = { hoja, mostrar: mostrarHoja, alTocar: f => { alTocarTecla = f; } };
 const mostrarPiano = (luego: () => unknown) => void mostrarMiPiano(marcoTeclado).then(si => { if (si) luego(); });
 const dibujosDePianos = (luego: () => unknown) => void elegirPorDibujo(marcoTeclado).then(si => { if (si) luego(); });
 

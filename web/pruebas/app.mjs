@@ -81,7 +81,7 @@ async function abrirTodas(parte, de) {
       const q = x => document.querySelector(x), hasta = async f => { for (let k = 0; k < 400; k++) { if (f()) return; await new Promise(r => setTimeout(r, 15)); } throw new Error('no llega: ' + f); };
       let [act, vistas] = [0, 0];
       for (let i = parte; i < n; i += de) {
-        document.querySelectorAll('.paso')[i].click(); await hasta(() => q('dialog[open]:not(.escena) .principal')); q('dialog:not(.escena) .principal').click();
+        document.querySelectorAll('.paso')[i].click(); await hasta(() => q('dialog[open]:not(.escena):not(.laminas) .principal')); q('dialog:not(.escena):not(.laminas) .principal').click();
         await hasta(() => !q('#practica').hidden || !q('#actividad').hidden); await new Promise(r => setTimeout(r, 60)); vistas++;
         if (!q('#actividad').hidden) { act++; q('#act-volver').click(); } else q('#volver').click();
         await hasta(() => q('#practica').hidden && q('#actividad').hidden && document.querySelectorAll('.paso').length === n);
