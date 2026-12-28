@@ -14,7 +14,7 @@ App para aprender piano en tablet y celular, en español y gratis. Escucha el pi
 - Casi todas en varias versiones: Fácil (melodía y bajo), Original y Desafío (con octavas). El avance va por separado; las estrellas valen igual.
 - Práctica paso a paso, con ritmo o solo escuchando; una mano mientras la app toca la otra; por trozos y a otra velocidad. En cascada o en partitura.
 - Al terminar dice qué salió bien y qué mejorar (notas, mano, compás o ritmo), con un ejercicio para cada cosa. A tiempo marca las notas que llegan antes o tarde.
-- Glosario de conceptos con dibujos animados y sonido; cada uno aparece también en la lección que lo estrena.
+- Glosario de 45 conceptos con dibujos animados y sonido, con buscador y separado en lo ya visto y lo que viene; cada uno aparece también en la lección que lo estrena.
 - Las partituras de las lecciones traen matices, staccato, acentos, ligaduras y pedal, y al escucharlas suenan así.
 - Las ayudas (nombres, dedos, teclas marcadas) se retiran de a poco. Notas en Do Re Mi o en cifrado inglés.
 - Evaluar mi nivel, en cualquier momento: un trozo por etapa, leyendo. Cada uno que sale adelanta una etapa y da teclas blancas y negras; las estrellas siguen por ganar.

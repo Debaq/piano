@@ -15,7 +15,7 @@ const TANDAS = [
   ['juegos', 'dedos,tarde,mitad,nada'], ['juegos', 'piano,todas'], ['juegos', 'lector,atrapa,eco'], ['juegos', 'memorice,cuerda,sorpresa'],
   ['lectura', 'sala,distancia,acorde'], ['lectura', 'escribir,signos,respaldo'], ['lectura', 'primera,adelante'], ['lectura', 'sinparar,callado'],
   ['traspaso', 'pasa'], ['traspaso', 'junta,sinCamara'], ['traspaso', 'canciones'], ['traspaso', 'cierra'],
-  ['laminas', 'tablet'], ['laminas', 'celular'], ['laminas', 'estrena,ritmo'], ['laminas', 'acostado'], ['laminas', 'parejo,tarde'],
+  ['laminas', 'tablet'], ['laminas', 'celular'], ['laminas', 'estrena,ritmo'], ['laminas', 'acostado,crece'], ['laminas', 'parejo,tarde'],
   ['nivel', 'primero,tope'], ['nivel', 'sube'], ['nivel', 'falla'], ['nivel', 'destiempo'], ['nivel', 'medias,canciones,respaldo'],
   ['evaluacion', 'cerca,cable'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,vuelve,arranque'],
 ];

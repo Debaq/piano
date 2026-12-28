@@ -1,10 +1,12 @@
 // Láminas: cada concepto explicado con un dibujo que se mueve y suena. Se ven al llegar a la lección que lo estrena, y siempre en el glosario.
 import { dibujarRitmo, leerRitmo } from './actividades';
 import { calma } from './animar';
+import { LECCIONES, conPedal, unidadDe } from './camino';
 import { activarAudio, clic, presionar, soltar, sonar } from './audio';
 import { h } from './dom';
 import { conSignos } from './fuentes';
 import { guardar, leer } from './guardado';
+import { pasada } from './nivelacion';
 import { BASE, CLAVE, SIGNO, SIGNOS, pasoDe } from './partitura';
 import { COLOR, LETRA, TINTA, ajustarLienzo, conCifra, dibujarTeclado, esNegra, medirTeclas, nombre, type Marca, type Tecla } from './teclado';
 
@@ -24,6 +26,8 @@ interface Paso {
   pauta?: { clave: 0 | 1; notas?: number[][]; bemoles?: boolean; nombres?: boolean; armadura?: number[] };
   /** Un ritmo con sus sílabas y la bola que marca el pulso. */
   ritmo?: { figuras: string; compas: number; bpm: number };
+  /** Ritmos que van a la vez, uno por línea. `golpes` en pulsos. */
+  carriles?: { pulsos: number; bpm: number; lineas: { dice: string; golpes: number[]; tono: number; color: string }[] };
   /** Cuándo está pisado el pedal. */
   pie?: [number, number][];
   /** Escribe el nombre de cada tecla que se enciende. */
@@ -140,6 +144,7 @@ function cuadro(c: CanvasRenderingContext2D, w: number, alto: number, p: Paso, t
     const r = leerRitmo(p.ritmo.figuras), bola = ((t - 0.4) * p.ritmo.bpm) / 60, sigue = r.findIndex(f => f.t > bola + 1e-6);
     return dibujarRitmo(c, w, alto, r, p.ritmo.compas, r.map((_, i) => (bola >= 0 && i === (sigue < 0 ? r.length : sigue) - 1 ? COLOR[1] : TINTA)), bola);
   }
+  if (p.carriles) return carriles(c, w, alto, p.carriles, ((t - 0.4) * p.carriles.bpm) / 60);
   const suenan = (p.toca ?? []).filter(x => t >= x.t && t < x.t + x.d);
   const alPiso = p.manos?.length || p.pie ? alto * 0.24 : 0, arriba = p.pauta ? alto * 0.46 : 30, altoTeclas = alto - arriba - alPiso;
   if (p.pauta) {
@@ -163,7 +168,7 @@ function cuadro(c: CanvasRenderingContext2D, w: number, alto: number, p: Paso, t
     c.fillStyle = TINTA;
     c.fillText(conCifra(m.dice), Math.min(w - 20, Math.max(20, m.tonos.reduce((a, x) => a + centro(x), 0) / m.tonos.length)), 21);
   }
-  if (!p.mudo && !p.marcas?.some(m => m.dice) && !p.pauta) for (const x of new Set([...suenan.flatMap(x => x.tonos), ...mias])) { c.fillStyle = TINTA; c.fillText((p.cuenta ? `${p.toca!.findIndex(q => q.tonos.includes(x)) + 1} · ` : '') + nombre(x, p.toca?.some(q => q.tonos.includes(70))), centro(x), 21); }
+  if (!p.mudo && !p.marcas?.some(m => m.dice) && !p.pauta) for (const x of new Set([...suenan.flatMap(x => x.tonos), ...mias])) { c.fillStyle = TINTA; c.fillText((p.cuenta ? `${p.toca!.findIndex(q => q.tonos.includes(x)) + 1} · ` : '') + nombre(x, p.toca?.some(q => q.tonos.some(y => y === 70 || y === 58))), Math.min(w - 20, Math.max(20, centro(x))), 21); }
   if (suenan[0] && suenan[0].fuerza !== 0.6) { c.textAlign = 'left'; c.fillText(suenan[0].fuerza < 0.6 ? 'p, suave' : 'f, fuerte', 12, 21); }
   // Lo fuerte se ve más grande que lo suave.
   for (const s of suenan) if (s.fuerza !== 0.6 && !calma.matches) for (const x of s.tonos) {
@@ -182,6 +187,37 @@ function cuadro(c: CanvasRenderingContext2D, w: number, alto: number, p: Paso, t
     c.fillStyle = pisa ? COLOR[1] : ORO; c.beginPath(); c.roundRect(18, y, 44, 12, [3, 9, 9, 3]); c.fill();
     c.fillStyle = TINTA; c.textAlign = 'left'; c.font = `700 14px ${LETRA}`; c.fillText(pisa ? 'Pedal abajo' : 'Pedal arriba', 74, alto - 22);
   }
+}
+
+/** Cada ritmo en su línea, con los pulsos marcados y una raya que avanza. */
+function carriles(c: CanvasRenderingContext2D, w: number, alto: number, p: NonNullable<Paso['carriles']>, va: number) {
+  const x0 = 26, paso = (w - x0 - 20) / p.pulsos, x = (b: number) => x0 + b * paso, fila = (alto - 34) / p.lineas.length, r = Math.min(13, fila * 0.16, paso * 0.17);
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.font = `700 14px ${LETRA}`;
+  for (let k = 0; k < p.pulsos; k++) { c.fillStyle = Math.floor(va) === k ? '#ffe9b8' : k % 2 ? '#f3eef9' : '#ece4f5'; c.fillRect(x(k), 28, paso, alto - 34); c.fillStyle = GRIS; c.fillText(String((k % 4) + 1), x(k), 20); }
+  p.lineas.forEach((l, i) => {
+    const y = 28 + fila * (i + 0.62);
+    c.fillStyle = l.color; c.textAlign = 'left'; c.font = `750 15px ${LETRA}`; c.fillText(l.dice, x0, y - r - 12);
+    c.fillStyle = GRIS; c.fillRect(x0, y - 0.8, p.pulsos * paso, 1.6);
+    for (const g of l.golpes) { const recien = va >= g && va < g + 0.3; c.fillStyle = l.color; c.globalAlpha = va < g ? 0.55 : 1; c.beginPath(); c.arc(x(g), y, recien && !calma.matches ? r * 1.45 : r, 0, 7); c.fill(); c.globalAlpha = 1; }
+  });
+  if (va >= 0 && va <= p.pulsos) { c.fillStyle = TINTA; c.fillRect(x(va) - 1, 28, 2.4, alto - 34); }
+}
+/** Las tres partes de una sonata, con sus dos temas. */
+function sonata(c: CanvasRenderingContext2D, w: number, alto: number, t: number) {
+  const partes: [string, string[]][] = [['Presenta', ['A', 'B']], ['Desarma', ['A', 'B', 'A', 'B']], ['Regresa', ['A', 'B']]], ancho = (w - 40) / 3, va = calma.matches ? 9 : t / 1.5;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  partes.forEach(([dice, temas], i) => {
+    const x = 10 + i * (ancho + 10), aqui = Math.min(1, Math.max(0, (va - i) * 2)), alta = alto * 0.5, y = alto * 0.3;
+    c.globalAlpha = 0.18 + 0.82 * aqui;
+    temas.forEach((q, k) => {
+      // En el medio los temas salen en pedazos y a distinta altura.
+      const b = ancho / temas.length, s = i === 1 ? [0, 24, -18, 12][k] * aqui * Math.min(1, alto / 300) : 0;
+      c.fillStyle = COLOR[q === 'A' ? 1 : 2]; c.beginPath(); c.roundRect(x + k * b + 2, y + s, b - 4, i === 1 ? alta * 0.7 : alta, 10); c.fill();
+      c.fillStyle = '#fff'; c.font = `800 ${i === 1 ? 17 : 26}px ${LETRA}`; c.fillText(q, x + (k + 0.5) * b, y + s + alta * (i === 1 ? 0.35 : 0.5));
+    });
+    c.fillStyle = TINTA; c.font = `750 ${w < 420 ? 13 : 16}px ${LETRA}`; c.fillText(`${i + 1}. ${dice}`, x + ancho / 2, alto * 0.13);
+    c.globalAlpha = 1;
+  });
 }
 
 const trazo = (c: CanvasRenderingContext2D, color: string, ancho: number, puntos: [number, number][]) => {
@@ -228,7 +264,9 @@ function curva(c: CanvasRenderingContext2D, w: number, alto: number, t: number) 
 
 const pareja = [61, 63];
 const n = (id: string, nombre: string, breve: string, grupo: string, ...pasos: Paso[]): Lamina => ({ id, nombre, breve, grupo, pasos });
-const TECLADO = 'El piano y tus manos', LEER = 'Leer la partitura', RITMO = 'El ritmo', ARMONIA = 'Escalas y acordes', EXPRESION = 'Cómo se toca';
+const TECLADO = 'El piano y tus manos', LEER = 'Leer la partitura', RITMO = 'El ritmo', ARMONIA = 'Escalas y acordes', EXPRESION = 'Cómo se toca', ESTILOS = 'Estilos y formas';
+const cada = (paso: number, hasta: number) => Array.from({ length: Math.round(hasta / paso) }, (_, i) => i * paso);
+const pulso = (pulsos: number) => ({ dice: 'El pulso', golpes: cada(1, pulsos), tono: 48, color: GRIS });
 export const LAMINAS: Lamina[] = [
   n('teclas', 'Teclas blancas y negras', 'El dibujo que se repite en todo el piano', TECLADO,
     { texto: 'Las teclas negras van en grupos: dos, tres, dos, tres. Ese dibujo se repite de punta a punta y te sirve para ubicarte.', rango: [48, 83], mudo: true, marcas: [{ tonos: [49, 51], color: COLOR[1], dice: '2' }, { tonos: [54, 56, 58], color: COLOR[2], dice: '3' }, { tonos: [61, 63], color: COLOR[1], dice: '2' }, { tonos: [66, 68, 70], color: COLOR[2], dice: '3' }, { tonos: [73, 75], color: COLOR[1], dice: '2' }, { tonos: [78, 80, 82], color: COLOR[2], dice: '3' }] },
@@ -313,6 +351,40 @@ export const LAMINAS: Lamina[] = [
     { texto: 'La letra p, de piano, pide suave. La f, de forte, pide fuerte. No se golpea: se deja caer más o menos peso.', rango: [57, 74], toca: [...sec('60 64 67', 0.7, 1, 0.4, 0.25), ...sec('60 64 67', 0.7, 1, 2.9, 1)], manos: [cinco(1, DO_SOL)] }),
   n('pedal', 'El pedal', 'Deja sonando lo que tocaste', EXPRESION,
     { texto: 'Mientras lo pisas, las notas siguen sonando aunque sueltes la tecla. Al cambiar de acorde se levanta y se vuelve a pisar, para que no se mezclen.', rango: [48, 76], toca: [...sec('48 55 64', 0.6, 1, 0.4), ...sec('53 60 69', 0.6, 1, 2.6)], pie: [[0.5, 2.55], [2.85, 5]] }),
+
+  // De la cuarta etapa en adelante.
+  n('alberti', 'El bajo de Alberti', 'Un acorde que se mueve sin parar', ESTILOS,
+    { texto: 'En vez de tocar el acorde junto, la izquierda lo reparte: grave, agudo, medio, agudo. La mano no se mueve de su lugar.', rango: [45, 62], toca: [...sec('48+52+55:3', 0.5, 2), ...sec('48 55 52 55 48 55 52 55', 0.32, 2, 2.2)], manos: [cinco(2, GRAVES)] }),
+  n('septima', 'El acorde de séptima', 'Una nota más, que pide seguir', ARMONIA,
+    { texto: 'Al acorde de siempre se le suma una cuarta nota arriba. Esa nota deja el sonido en el aire, con ganas de ir a otro acorde.', rango: [57, 76], toca: sec('60+64+67:2 60+64+67+70:3 60+65+69:3', 0.6), pauta: { clave: 0, bemoles: true } }),
+  n('cromatica', 'La escala cromática', 'Todas las teclas, sin saltarse ninguna', ARMONIA,
+    { texto: 'Sube de medio tono en medio tono, blancas y negras. El 3 va en las negras y el 1 en las blancas; cuando hay dos blancas pegadas, la segunda lleva el 2.', rango: [57, 76], toca: sec('60 61 62 63 64 65 66 67 68 69 70 71 72:3', 0.3) }),
+  n('trino', 'El trino', 'Dos vecinas que se persiguen', EXPRESION,
+    { texto: 'Dos notas vecinas que se alternan muy rápido. En la partitura es una «tr» sobre una sola nota. El brazo va suelto y los dedos casi no se levantan.', rango: [64, 79], toca: sec('72:4 72 74 72 74 72 74 72 74 72 74 72 74 72:6', 0.13, 1, 0.4), manos: [cinco(1, [71, 72, 74, 76, 77])] }),
+  n('mordente', 'El mordente', 'Un pellizco a la nota', EXPRESION,
+    { texto: 'La nota, su vecina de arriba y vuelta, tan rápido que parece una sola. Primero sin adorno, después con él.', rango: [64, 79], toca: [...sec('72:5', 0.2), ...sec('72:0.6 74:0.6 72:5', 0.2, 1, 1.8)], manos: [cinco(1, [71, 72, 74, 76, 77])] }),
+  n('swing', 'El swing', 'Corcheas que se mecen', ESTILOS,
+    { texto: 'Escritas parejas, dos por pulso, suenan así: iguales.', carriles: { pulsos: 4, bpm: 96, lineas: [{ dice: 'Parejas', golpes: cada(0.5, 4), tono: 72, color: COLOR[1] }, pulso(4)] } },
+    { texto: 'Con swing la primera se alarga y la segunda llega tarde: larga, corta, larga, corta. En el blues y el jazz casi siempre van así, aunque se escriban parejas.', carriles: { pulsos: 4, bpm: 96, lineas: [{ dice: 'Con swing', golpes: cada(1, 4).flatMap(b => [b, b + 2 / 3]), tono: 72, color: COLOR[1] }, pulso(4)] } }),
+  n('walking', 'El bajo que camina', 'Una nota por pulso, siempre avanzando', ESTILOS,
+    { texto: 'La izquierda da un paso en cada pulso, sin detenerse, por las notas del acorde y sus vecinas. En inglés: walking bass.', rango: [45, 62], toca: sec('48 52 55 57 58 57 55 52 48:2', 0.45, 2) }),
+  n('habanera', 'La habanera', 'El ritmo que viajó de Cuba al tango', ESTILOS,
+    { texto: 'Larga, corta, y dos iguales. Casi siempre la lleva el bajo y se repite toda la pieza, mientras la derecha canta encima.', carriles: { pulsos: 8, bpm: 116, lineas: [{ dice: 'Habanera', golpes: [0, 1.5, 2, 3, 4, 5.5, 6, 7], tono: 60, color: COLOR[2] }, pulso(8)] } }),
+  n('clave', 'La clave cubana', 'Tres golpes y dos golpes', ESTILOS,
+    { texto: 'Cinco golpes en dos compases: tres en el primero y dos en el segundo. Todos los demás instrumentos se acomodan a ellos. No tiene que ver con la clave de Sol.', carriles: { pulsos: 8, bpm: 126, lineas: [{ dice: 'Clave', golpes: [0, 1.5, 3, 5, 6], tono: 84, color: COLOR[1] }, pulso(8)] } }),
+  n('tresillo', 'El tresillo', 'Tres notas parejas en un pulso', RITMO,
+    { texto: 'Donde caben dos corcheas entran tres notas iguales. Se escribe con un 3 encima. Dilo: «tre-si-llo», una sílaba por nota.', carriles: { pulsos: 4, bpm: 66, lineas: [{ dice: 'Tresillos', golpes: cada(1 / 3, 4), tono: 72, color: COLOR[1] }, pulso(4)] } }),
+  n('tres-dos', 'Tres contra dos', 'Cada mano con su cuenta', RITMO,
+    { texto: 'Una mano reparte el pulso en tres y la otra en dos. Caen juntas al comienzo. La segunda de la izquierda entra justo entre la segunda y la tercera de la derecha.', carriles: { pulsos: 2, bpm: 26, lineas: [{ dice: 'Derecha: tres', golpes: cada(1 / 3, 2), tono: 76, color: COLOR[1] }, { dice: 'Izquierda: dos', golpes: cada(0.5, 2), tono: 60, color: COLOR[2] }] } },
+    { texto: 'A su velocidad ya no se cuenta: se oye como un solo tejido.', carriles: { pulsos: 4, bpm: 60, lineas: [{ dice: 'Derecha: tres', golpes: cada(1 / 3, 4), tono: 76, color: COLOR[1] }, { dice: 'Izquierda: dos', golpes: cada(0.5, 4), tono: 60, color: COLOR[2] }] } }),
+  n('octavas-llenas', 'Tocar en octavas', 'La misma nota, dos veces, con una mano', EXPRESION,
+    { texto: 'El pulgar y el meñique tocan la misma nota a una octava de distancia. La mano queda abierta como un arco y la muñeca, suelta. Si cansa, para.', rango: [57, 81], toca: sec('60+72 62+74 64+76 62+74 60+72:2', 0.75), manos: [{ lado: 1, en: [[0, [60, 64, 67, 69, 72]], [0.95, [62, 65, 69, 71, 74]], [1.7, [64, 67, 71, 72, 76]], [2.45, [62, 65, 69, 71, 74]], [3.2, [60, 64, 67, 69, 72]]] }] }),
+  n('voces', 'Dos voces', 'Dos melodías a la vez', ESTILOS,
+    { texto: 'Aquí ninguna mano acompaña: las dos cantan. La derecha empieza y la izquierda la imita un compás después, una octava más abajo.', rango: [57, 81], toca: [...sec('72 74 76 72 76 77 79:2', 0.5), ...sec('60 62 64 60 64 65 67:2', 0.5, 2, 2.4)] }),
+  n('sonata', 'La forma sonata', 'Un viaje de ida y vuelta', ESTILOS,
+    { texto: 'Primero presenta dos temas, A y B. Después los desarma y los pasea por otros tonos. Al final regresan los dos, y se siente como llegar a casa.', dibuja: sonata, dura: 7 }),
+  n('rubato', 'El rubato', 'Robarle tiempo al pulso, y devolverlo', EXPRESION,
+    { texto: 'La melodía se demora un poco y después se apura para alcanzar. El acompañamiento sigue parejo. Primero aprende la pieza derecha; el rubato viene al final.', carriles: { pulsos: 8, bpm: 84, lineas: [{ dice: 'Melodía', golpes: [0, 1.3, 2.55, 3.4, 4, 5.35, 6.5, 7.2], tono: 76, color: COLOR[1] }, { ...pulso(8), dice: 'Acompañamiento' }] } }),
 ];
 /** Las líneas aparecen una por una, y después los espacios. */
 function lineas(c: CanvasRenderingContext2D, w: number, alto: number, t: number) {
@@ -333,17 +405,27 @@ const ESTRENA: Record<string, string[]> = {
   menique: ['mano-izquierda'], 'cinco-dedos-izq': ['clave-fa'], 'palmas-hueco': ['silencio'], 'palmas-tres': ['compas'], 'tres-tiempos': ['puntillo'], 'acorde-do': ['acorde'], 'palmas-corcheas': ['corcheas'],
   pulgar: ['pulgar'], 'escala-do': ['escala'], 'fa-sostenido': ['sostenido'], 'si-bemol': ['bemol'], 'dictado-negras': ['semitono'], 'octavas-sueltas': ['octava'], arpegio: ['arpegio'], 'escala-fa': ['armadura'],
   'la-menor': ['mayor-menor'], 'inversiones-do': ['inversion'], ligado: ['ligado'], 'pregunta-fuerte': ['matices'], 'palmas-sincopa': ['sincopa'],
+  alberti: ['alberti'], 'blues-acordes': ['septima'], 'blues-shuffle': ['swing'], walking: ['walking'], 'palmas-habanera': ['habanera'], 'palmas-clave': ['clave'], cromatica: ['cromatica'], mordente: ['mordente'], trino: ['trino'],
+  tresillos: ['tresillo'], 'tres-contra-dos': ['tres-dos'], 'octavas-izq': ['octavas-llenas'], 'canon-propio': ['voces'], 'kuhlau-0-20-3': ['sonata'], 'chopin7-0-8-3': ['rubato'],
 };
 /** Lo que conviene tener a mano en cada unidad. */
 const REPASA: Record<string, string[]> = {
   'Tu mano derecha': ['mano', 'do-central', 'teclas'], 'Leer notas': ['pentagrama', 'clave-sol', 'figuras'], 'Tus primeras canciones': ['pentagrama', 'figuras', 'mano'], 'Tu mano izquierda': ['mano-izquierda', 'clave-fa', 'pentagrama'],
   'Las dos manos': ['clave-sol', 'clave-fa', 'figuras'], 'Sonidos y silencios': ['silencio', 'compas', 'figuras'], 'Ojos que leen': ['paso-salto', 'pentagrama'], 'Manos independientes': ['figuras', 'silencio'], Acordes: ['acorde', 'mano'],
   Ritmo: ['corcheas', 'puntillo', 'compas'], 'Canciones con acordes': ['acorde', 'mano-izquierda'], 'La mano viaja': ['pulgar', 'escala'], 'Teclas negras': ['sostenido', 'bemol', 'teclas'], 'Manos que saltan': ['octava', 'mano-izquierda'], 'Leer de a grupos': ['paso-salto', 'acorde'],
-  Acompañar: ['arpegio', 'acorde'], 'Fa mayor y Re mayor': ['armadura', 'escala', 'pulgar'], 'El modo menor': ['mayor-menor', 'escala'], 'Acordes que se dan vuelta': ['inversion', 'acorde'], 'Seis tiempos': ['compas', 'corcheas'], 'Frases que respiran': ['ligado', 'matices'],
+  Acompañar: ['alberti', 'arpegio', 'acorde'], 'Fa mayor y Re mayor': ['armadura', 'escala', 'pulgar'], 'El modo menor': ['mayor-menor', 'escala'], 'Acordes que se dan vuelta': ['inversion', 'acorde'], 'Seis tiempos': ['compas', 'corcheas'], 'Frases que respiran': ['ligado', 'matices'],
   'Rumbo a las intermedias': ['sincopa', 'corcheas'], 'El ojo rápido': ['armadura', 'acorde'], 'Escalas a dos manos': ['pulgar', 'escala', 'armadura'], 'Arpegios y cadencias': ['arpegio', 'inversion'],
+  'El cuaderno de Anna Magdalena': ['armadura', 'voces'], Blues: ['septima', 'swing', 'walking'], 'Ritmos de nuestra América': ['habanera', 'clave', 'sincopa'], 'Cromatismos y adornos': ['cromatica', 'trino', 'mordente'], 'Un salón clásico': ['alberti', 'matices'], 'Leer con matices': ['matices', 'inversion'],
+  'Estudios con nombre': ['matices', 'arpegio'], 'El pedal': ['pedal', 'arpegio'], 'Tres contra dos': ['tresillo', 'tres-dos'], 'Octavas y acordes llenos': ['octavas-llenas', 'acorde'], 'Séptimas y jazz': ['septima', 'swing', 'walking'], 'Dos voces iguales': ['voces'], 'Para Elisa, entera': ['pedal', 'arpegio'], 'Poesía sin palabras': ['rubato', 'pedal', 'tresillo'], 'Lectura de verdad': ['armadura', 'inversion'],
+  'Escalas de concierto': ['pulgar', 'armadura'], 'Estudios de velocidad': ['pulgar', 'arpegio'], 'La sonata': ['sonata', 'alberti'], 'Chopin canta': ['rubato', 'pedal'], 'Valses para no bailar': ['rubato', 'compas'], Colores: ['tres-dos', 'pedal'], Ragtime: ['sincopa', 'octavas-llenas'],
 };
 export const laminaDe = (id: string) => LAMINAS.find(l => l.id === id)!;
 const vistas = new Set(leer<string[]>('laminas', []));
+const estrenaDe = (id: string) => LECCIONES.find(l => ESTRENA[l.id]?.includes(id) || (id === 'pedal' && conPedal(l)))!;
+/** Ya la vio, o ya pasó por la lección que la trae. */
+const conocida = (l: Lamina) => vistas.has(l.id) || pasada(estrenaDe(l.id));
+/** En el orden del camino. */
+const enOrden = () => [...LAMINAS].sort((a, b) => LECCIONES.indexOf(estrenaDe(a.id)) - LECCIONES.indexOf(estrenaDe(b.id)));
 /** Lo nuevo que trae una lección y todavía no ha visto. */
 export const porVer = (leccion: string, pedal = false) => [...(ESTRENA[leccion] ?? []), ...(pedal ? ['pedal'] : [])].filter(id => !vistas.has(id));
 export const aMano = (leccion: string, unidad: string) => [...new Set([...(ESTRENA[leccion] ?? []), ...(REPASA[unidad] ?? [])])].slice(0, 4).map(laminaDe);
@@ -356,7 +438,7 @@ export interface Marco {
   /** Avisa cada tecla del piano de verdad. */
   alTocar(f: (tono: number) => void): void;
 }
-const finDe = (p: Paso) => p.dura ?? (p.ritmo ? 0.4 + (leerRitmo(p.ritmo.figuras).reduce((a, f) => Math.max(a, f.t), 0) + 2) * 60 / p.ritmo.bpm : p.toca ? Math.max(...p.toca.map(x => x.t + x.d)) + 0.9 : 4);
+const finDe = (p: Paso) => p.dura ?? (p.carriles ? 1 + (p.carriles.pulsos * 60) / p.carriles.bpm : p.ritmo ? 0.4 + (leerRitmo(p.ritmo.figuras).reduce((a, f) => Math.max(a, f.t), 0) + 2) * 60 / p.ritmo.bpm : p.toca ? Math.max(...p.toca.map(x => x.t + x.d)) + 0.9 : 4);
 
 let detener = () => {};
 /** Muestra varias láminas seguidas, un paso por toque. Al terminar, o al saltarlas, sigue con `luego`. */
@@ -369,7 +451,7 @@ export function verLaminas(m: Marco, ids: string[], luego: () => unknown, ultimo
     const { l, p } = pasos[k], fin = k === pasos.length - 1;
     const lienzo = h('canvas', { class: 'lamina', role: 'img', 'aria-label': `Dibujo: ${l.nombre}` });
     if (!vistas.has(l.id)) { vistas.add(l.id); guardar('laminas', [...vistas]); }
-    const suena = !!(p.toca || p.ritmo);
+    const suena = !!(p.toca || p.ritmo || p.carriles);
     m.mostrar('laminas', h('p', { class: 'migaja' }, l.grupo), h('h2', {}, l.nombre), lienzo, h('p', { class: 'texto', 'aria-live': 'polite' }, conCifra(p.texto)),
       h('div', { class: 'puntos', 'aria-hidden': 'true' }, ...pasos.map((_, i) => h('i', { class: i === k ? 'va' : '' }))),
       h('div', { class: 'acciones' }, !fin && h('button', { onclick: terminar }, 'Saltar'), suena && h('button', { onclick: () => partir() }, 'Otra vez'), h('button', { class: 'principal', onclick: () => (fin ? terminar() : ver(k + 1)) }, fin ? ultimo : 'Sigue')));
@@ -377,7 +459,9 @@ export function verLaminas(m: Marco, ids: string[], luego: () => unknown, ultimo
     let inicio = 0, antes = -1, vuelta = 0, viva = true, dedo: number | undefined;
     const mias = new Set<number>(), dura = finDe(p);
     const partir = () => { activarAudio(); inicio = performance.now(); antes = -1; vuelta = 0; };
-    const golpes: [number, () => void][] = p.ritmo
+    const golpes: [number, () => void][] = p.carriles
+      ? p.carriles.lineas.flatMap(l => l.golpes.map(g => [0.4 + (g * 60) / p.carriles!.bpm, () => (l.color === GRIS ? clic(g % 4 === 0) : sonar(l.tono, 0.35, 0.6))] as [number, () => void]))
+      : p.ritmo
       ? leerRitmo(p.ritmo.figuras).flatMap(f => { const t = 0.4 + (f.t * 60) / p.ritmo!.bpm; return f.signo === 's' ? [] : [[t, () => sonar(72, 0.3, 0.6)] as [number, () => void]]; })
         .concat(Array.from({ length: Math.round(leerRitmo(p.ritmo.figuras).at(-1)!.t) + 1 }, (_, i) => [0.4 + (i * 60) / p.ritmo!.bpm, () => clic(i % p.ritmo!.compas === 0)]))
       : (p.toca ?? []).map(x => { const suelta = p.pie?.find(([a, b]) => x.t < b && x.t + x.d > a); return [x.t, () => x.tonos.forEach(y => sonar(y, suelta ? suelta[1] - x.t : x.d, x.fuerza))]; });
@@ -415,16 +499,32 @@ export function verLaminas(m: Marco, ids: string[], luego: () => unknown, ultimo
   ver(0);
 }
 
-/** Todos los conceptos, para volver a verlos cuando se quiera. */
-export function glosario(m: Marco) {
+const sinTilde = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Todos los conceptos: primero los que ya vio, y después los que vienen, que también se pueden abrir. */
+export function glosario(m: Marco, buscado = '') {
   detener();
-  const grupos = [...new Set(LAMINAS.map(l => l.grupo))];
-  m.mostrar('glosario', h('h2', {}, 'Glosario'), h('p', { class: 'texto' }, 'Cada palabra, con su dibujo y su sonido. Tócala para verla.'),
-    ...grupos.flatMap(g => [h('h3', {}, g), h('div', { class: 'fichas-glosario' }, ...LAMINAS.filter(l => l.grupo === g).map(l => {
-      const muestra = h('canvas', { 'aria-hidden': 'true' });
-      const p = l.pasos.at(-1)!, quieto = p.toca ? p.toca[0].t + 0.1 : p.ritmo ? 0 : 99;
-      conSignos(() => { if (muestra.clientWidth) cuadro(ajustarLienzo(muestra), muestra.clientWidth, muestra.clientHeight, p, quieto); });
-      return h('button', { onclick: () => verLaminas(m, [l.id], () => glosario(m), 'Volver al glosario') }, muestra, h('b', {}, l.nombre), h('small', {}, conCifra(l.breve)));
-    }))]),
+  const orden = enOrden(), sabidas = orden.filter(conocida), vienen = orden.filter(l => !conocida(l));
+  // Lo que se sumó desde la última vez que lo abrió.
+  const antes = leer<string[] | null>('glosario', null), nuevas = new Set(antes ? sabidas.filter(l => !antes.includes(l.id)).map(l => l.id) : []);
+  const ficha = (l: Lamina, viene: boolean) => {
+    const muestra = h('canvas', { 'aria-hidden': 'true' });
+    const p = l.pasos.at(-1)!, quieto = p.toca ? p.toca[0].t + 0.1 : p.ritmo || p.carriles ? 0 : 99;
+    conSignos(() => { if (muestra.clientWidth) cuadro(ajustarLienzo(muestra), muestra.clientWidth, muestra.clientHeight, p, quieto); });
+    return h('button', { class: viene ? 'viene' : undefined, onclick: () => verLaminas(m, [l.id], () => glosario(m, campo.value), 'Volver al glosario') }, muestra,
+      h('b', {}, l.nombre, nuevas.has(l.id) && h('i', { class: 'nueva' }, 'Nuevo')), h('small', {}, conCifra(l.breve)), viene && h('small', { class: 'cuando' }, `Etapa ${unidadDe(estrenaDe(l.id)).etapa}`));
+  };
+  const lista = h('div', {}), campo = h('input', { type: 'search', class: 'buscar', placeholder: `Buscar en ${LAMINAS.length} palabras`, 'aria-label': 'Buscar en el glosario', value: buscado, oninput: () => pintar() });
+  const pintar = () => {
+    const q = sinTilde(campo.value.trim()), da = (l: Lamina) => !q || sinTilde([l.nombre, l.breve, l.grupo, ...l.pasos.map(p => p.texto)].join(' ')).includes(q);
+    // Primero las que se llaman así, y después las que lo mencionan.
+    const van = (x: Lamina[]) => x.filter(da).sort((a, b) => Number(!sinTilde(a.nombre).includes(q)) - Number(!sinTilde(b.nombre).includes(q)) || Number(nuevas.has(b.id)) - Number(nuevas.has(a.id)));
+    const [ya, faltan] = [van(sabidas), van(vienen)];
+    const parte = (titulo: string, x: Lamina[], viene: boolean) => (x.length ? [h('h3', {}, titulo), h('div', { class: 'fichas-glosario' }, ...x.map(l => ficha(l, viene)))] : []);
+    lista.replaceChildren(...parte(`Lo que ya viste · ${sabidas.length} de ${LAMINAS.length}`, ya, false), ...parte('Lo que viene, por si quieres mirar', faltan, true),
+      ...(ya.length + faltan.length ? [] : [h('p', { class: 'texto' }, 'No está esa palabra. Prueba con otra, como «escala» o «dedo».')]));
+  };
+  m.mostrar('glosario', h('div', { class: 'cabecera-glosario' }, h('h2', { tabindex: '-1', autofocus: true }, 'Glosario'), campo), lista,
     h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => m.hoja.close() }, 'Cerrar')));
+  pintar();
+  guardar('glosario', sabidas.map(l => l.id));
 }

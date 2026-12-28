@@ -33,11 +33,11 @@ const notasDe = id => { const n = motor.Motor.desde_texto(readFileSync(`${SRC}le
 const tocar = (p, lista) => p.evaluate(v => { const t0 = performance.now(); return Promise.all(v.map(([t, tono]) => new Promise(r => setTimeout(() => { midi(0x90, tono, 90); setTimeout(() => midi(0x80, tono, 0), 60); r(); }, t * 1000 - (performance.now() - t0))))); }, lista);
 const fin = p => p.waitForSelector('.final[open]', { timeout: 20000 });
 
-/** Cada concepto, repartidos en dos ventanas a la vez. */
-const recorre = (que, w, alto) => Promise.all([0, 1].map(async parte => {
+/** Cada concepto, repartidos en tres ventanas a la vez. */
+const recorre = (que, w, alto) => Promise.all([0, 1, 2].map(async parte => {
   const p = await abrir(que, ana('algo'), w, alto); await p.click('#abrir-glosario'); await pausa(400); await foto(p, `${que}-glosario`);
   const n = await p.locator('.fichas-glosario button').count(); let malos = 0;
-  for (let i = parte; i < n; i += 2) {
+  for (let i = parte; i < n; i += 3) {
     await p.locator('.fichas-glosario button').nth(i).click();
     for (let k = 0; ; k++) {
       await pausa(i % 3 ? 1100 : 1500); if (await pintado(p) < 4) malos++;
@@ -48,7 +48,7 @@ const recorre = (que, w, alto) => Promise.all([0, 1].map(async parte => {
     }
     await boton(p, 'Volver al glosario'); await pausa(60);
   }
-  ok(n >= 25 && !malos, `${que}: ${n} conceptos, todos con dibujo`);
+  ok(n === 45 && !malos, `${que}: ${n} conceptos, todos con dibujo`);
 }));
 const casos = {
   tablet: () => recorre('tablet', 1180, 820),
@@ -62,6 +62,17 @@ const casos = {
     await p.click('.a-mano button >> nth=0'); await boton(p, 'Saltar'); ok(await p.isVisible('.a-mano'), 'se vuelve a ver desde la lección');
     await p.keyboard.press('Escape'); await p.click('.continuar .principal'); await pausa(300); ok(!(await p.locator('.lamina').count()), 'la segunda vez va directo');
     const q = await abrir('lee', ana('lee')); await q.click('.paso >> nth=0'); await pausa(300); if (await q.isVisible('.escena[open]')) await boton(q, 'Saltar'); ok(!(await q.locator('.lamina').count()), 'a quien ya lee no se le interrumpe');
+  },
+  async crece() {
+    const p = await abrir('crece', ana('cero', { laminas: ['teclas'], ...hasta('lineas') })), abre = async () => { await p.click('#abrir-glosario'); await p.waitForSelector('.fichas-glosario'); await pausa(300); };
+    await abre(); await foto(p, 'crece'); const ya = await p.locator('.fichas-glosario button:not(.viene)').count(), viene = await p.locator('.viene').count();
+    ok(ya === 5 && ya + viene === 45, `separa lo visto (${ya}) de lo que viene (${viene})`); ok(!(await p.locator('.nueva').count()), 'la primera vez nada sale como nuevo');
+    ok(/Etapa 1/.test(await p.locator('.viene').first().textContent()) && /Etapa 6/.test(await p.locator('.viene').last().textContent()), 'lo que viene sigue el camino');
+    await p.keyboard.press('Escape'); await p.click('.continuar .principal'); await pausa(300); if (await p.isVisible('.escena[open]')) await boton(p, 'Saltar'); await boton(p, 'Saltar'); await p.waitForSelector('.a-mano'); await p.keyboard.press('Escape');
+    await abre(); await foto(p, 'nuevo'); ok((await p.$$eval('.fichas-glosario button:has(.nueva) b', x => x.map(b => b.firstChild.textContent))).sort().join() === 'El pentagrama,La clave de Sol', 'al avanzar se suman, marcadas como nuevas');
+    await p.fill('.glosario .buscar', 'sincopa'); ok(/La síncopa/.test(await p.locator('.fichas-glosario b').first().textContent()), 'busca sin tildes'); await foto(p, 'busca');
+    await p.locator('.fichas-glosario button').first().click(); await boton(p, 'Volver al glosario'); ok(await p.inputValue('.glosario .buscar') === 'sincopa', 'al volver mantiene la búsqueda');
+    await p.fill('.glosario .buscar', 'xyz'); ok(/No está esa palabra/.test(await p.textContent('.glosario')), 'dice si no la encuentra');
   },
   async acostado() {
     for (const [w, alto] of [[844, 390], [667, 375]]) {

@@ -1,8 +1,8 @@
 // Lo que cambió, para contarlo una vez a quien ya usaba la app. Al publicar algo que valga la pena, se cambian `ID` y la lista.
-const ID = '2026-12-28b';
+const ID = '2026-12-28c';
 export const NOVEDADES = [
   '¿Ya sabes tocar? «Evaluar mi nivel» te adelanta en las lecciones y te da teclas blancas y negras. Está en Mi piano.',
-  'Glosario con dibujos que se mueven y suenan: dónde va cada dedo, qué es un pentagrama, una escala y más.',
+  'Glosario con 45 dibujos que se mueven y suenan, desde dónde va cada dedo hasta la forma sonata. Crece a medida que avanzas y tiene buscador.',
   'Al terminar te digo qué salió bien y qué practicar, también el ritmo.',
   'Mostrar mi piano: toca la primera tecla y la última, y la app se acomoda a él.',
   'Si dejas una lección a medias, sigues desde el mismo compás.',

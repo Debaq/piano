@@ -473,3 +473,6 @@ video.atril-hoja { background: #150c22; image-rendering: auto; } .espejo { trans
 /* Ahí los repasos no caben en fila: un solo botón junto a los otros. */
 .a-mano-junto { display: none; }
 @media (max-height: 500px) and (orientation: landscape) { .a-mano { display: none; } .a-mano-junto { display: block; margin-right: auto; } dialog:has(.a-mano) .acciones { flex-wrap: nowrap; } dialog:has(.a-mano) .acciones > * { flex: 0 1 auto; min-width: 0; padding: 0 14px; } }
+.cabecera-glosario { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; } .cabecera-glosario h2 { outline: none; }
+.fichas-glosario .viene canvas { opacity: .45; } .fichas-glosario .viene { border-style: dashed; } .fichas-glosario .cuando { font-weight: 650; }
+.nueva { margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: var(--oro); color: var(--tinta); font-style: normal; font-size: .75rem; }
