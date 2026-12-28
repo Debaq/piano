@@ -212,6 +212,10 @@ function callarTecla() {
   if (dicha) reaccion?.('nada', 0);
   dicha = false;
 }
+/** La nota que espera paso a paso, si es una sola. */
+export const unaPedida = () => { const e = s && andando && s.modo === ESPERA ? s.motor.esperadas() : []; return e.length === 1 ? e[0] : undefined; };
+/** Parte de nuevo, por si cambió el piano. */
+export const desdeElPrincipio = () => { if (s) practicar(s); };
 export const masLento = () => { if (s) cambiarVelocidad(-0.1); };
 export const siReacciona = (f: typeof reaccion) => { reaccion = f; };
 let enredo = 0;

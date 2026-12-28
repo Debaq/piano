@@ -4,19 +4,22 @@ import { ajustes } from './guardado';
 const NOMBRES = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 const BEMOLES = ['Do', 'Re♭', 'Re', 'Mi♭', 'Mi', 'Fa', 'Sol♭', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 const LETRAS: Record<string, string> = { Do: 'C', Re: 'D', Mi: 'E', Fa: 'F', Sol: 'G', La: 'A', Si: 'B' };
-/** Pasa las notas de un texto a cifrado americano, si está elegido. «La» y «Si» solo cuando son notas. */
 const LUGAR: Record<number, string> = {
   0: 'justo a la izquierda de las dos negras', 2: 'entre las dos negras', 4: 'justo a la derecha de las dos negras',
   5: 'justo a la izquierda de las tres negras', 7: 'entre la primera y la segunda de las tres negras', 9: 'entre la segunda y la tercera de las tres negras', 11: 'justo a la derecha de las tres negras',
 };
-/** Cómo encontrar en el piano lo que toca ahora. */
-export function dondeEsta(tonos: number[]) {
+const ORDEN = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto', 'séptimo', 'octavo'];
+/** «tercer Do»: cuál es, contando desde la izquierda del piano de quien toca. Solo blancas. */
+export const cualEs = (t: number) => `${ORDEN[Math.floor((t - ajustes.grave) / 12)] ?? ''} ${nombre(t)}`.trim();
+/** Cómo encontrar en el piano lo que toca ahora. `enPiano`: tiene un piano de verdad, donde hay varias con el mismo nombre. */
+export function dondeEsta(tonos: number[], enPiano = false) {
   const una = (t: number) => LUGAR[t % 12] ? NOMBRES[t % 12] : `la negra entre ${NOMBRES[(t + 11) % 12]} y ${NOMBRES[(t + 1) % 12]}`;
   const [t] = tonos;
-  if (tonos.length === 1) return conCifra(LUGAR[t % 12] ? `Es el ${una(t)}: ${LUGAR[t % 12]}` : `Es ${una(t)}`);
+  if (tonos.length === 1) return conCifra(LUGAR[t % 12] ? `Es el ${enPiano ? `${cualEs(t)} desde la izquierda` : una(t)}: ${LUGAR[t % 12]}` : `Es ${una(t)}`);
   const n = [...tonos].sort((a, b) => a - b).map(una);
   return conCifra(`Van juntas: ${n.slice(0, -1).join(', ')} y ${n.at(-1)}`);
 }
+/** Pasa las notas de un texto a cifrado americano, si está elegido. «La» y «Si» solo cuando son notas. */
 export const conCifra = (texto: string) => !ajustes.cifrado ? texto : texto
   .replace(/(clave de )?\b(Do|Re|Mi(?! (?:parte|pieza|unidad|rizo)\b)|Fa|Sol)\b/g, (todo, clave, n) => clave ? todo : LETRAS[n])
   .replace(/(\b(?:al|el|y)|,) La\b/g, '$1 A')
@@ -25,7 +28,6 @@ export const nombre = (t: number, bemoles = false) => {
   const n = (bemoles ? BEMOLES : NOMBRES)[t % 12];
   return ajustes.cifrado ? n.replace(/^[A-Za-z]+/, x => LETRAS[x]) : n;
 };
-export const conOctava = (t: number) => `${nombre(t)}${Math.floor(t / 12) - 1}`;
 export const esNegra = (t: number) => [1, 3, 6, 8, 10].includes(t % 12);
 export const LETRA = `'Bricolage Grotesque Variable', system-ui, sans-serif`;
 export const COLOR = ['', '#e8502f', '#5a55d6'];

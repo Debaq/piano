@@ -1,6 +1,7 @@
 import { Oido } from './wasm/motor.js';
 import { alVolver, contexto, sesionDeAudio, siSeRehace, sonando, sonoHace } from './audio';
 import { ajustes, guardarAjustes } from './guardado';
+import { buscaTonos } from './altura';
 import { USO_MAXIMO, preparar, type Avanzado } from './oido-avanzado';
 
 /** Lo que tarda el Oído en reconocer una nota, en segundos. */
@@ -80,6 +81,10 @@ let crudo: ((audio: Float32Array) => void) | undefined;
 export const oirCrudo = (f?: typeof crudo) => { crudo = f; };
 let prueba: { tono: number; lista(): void; otra(): void } | undefined;
 
+/** Cada nota suelta en su octava de verdad, junto a la que se pedía al tocarla. El Oído no nota si está corrida. */
+let suelta: { pedida(): number | undefined; suena(pedida: number | undefined, tono: number): void } | undefined;
+export const siSuenaSuelta = (f: typeof suelta) => { suelta = f; };
+
 /** Encendido y de verdad entregando sonido: el permiso o el aparato se pueden perder a mitad de camino. */
 export const activo = () => !!pista?.getTracks().some(t => t.readyState === 'live');
 let alCortarse: (() => void) | undefined;
@@ -135,12 +140,15 @@ export async function encender(o: Oyente, clasico = false) {
     oido = new Oido(c.sampleRate);
     if (ajustes.perfil.length) oido.cargar_perfil(new Float32Array(ajustes.perfil));
     const fuente = c.createMediaStreamSource(s);
+    // Con la app sonando no se sabe de quién es la nota.
+    const mide = buscaTonos<number | undefined>(c.sampleRate, (t, pedida) => { if (sonoHace() > 1) suelta?.suena(pedida, t); }, () => suelta?.pedida());
     const captura = new AudioWorkletNode(c, 'captura', { numberOfOutputs: 0 });
     captura.port.onmessage = ({ data }) => {
       if (crudo) return crudo(data as Float32Array);
       if (!oido) return;
       const llego = performance.now(), largo = (data as Float32Array).length;
       espia?.audio((data as Float32Array).slice()); // copia: el avanzado se lleva el original
+      if (suelta && !prueba) mide(data as Float32Array);
       revisar(data as Float32Array);
       anotarBloque(largo, c.sampleRate, llego);
     };

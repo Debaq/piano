@@ -1,9 +1,10 @@
 // Evaluación del piano: pide unas teclas, mide cómo llegan y arma un archivo para revisar qué falla en un aparato.
+import { buscaTonos } from './altura';
 import { contexto } from './audio';
 import { h } from './dom';
 import { ajustes } from './guardado';
 import * as microfono from './microfono';
-import { COLOR, ajustarLienzo, conOctava, dibujarTeclado, medirTeclas, type Marca } from './teclado';
+import { COLOR, ajustarLienzo, conCifra, cualEs, dibujarTeclado, dondeEsta, medirTeclas, nombre, type Marca } from './teclado';
 import { despierta } from './vigilia';
 
 /** Milisegundos de silencio al partir, y lo que se espera cada tecla. */
@@ -15,6 +16,8 @@ export interface Medida {
   tonos: number[]; oidas: number[]; otras: number[]; volumen: number;
   /** Desde que llegó el sonido hasta que se reconoció la última nota. Sin sonido o sin reconocer, nada. */
   tardo?: number;
+  /** Notas sueltas que sonaron, en su octava de verdad. */
+  sono?: number[];
 }
 export interface Informe {
   formato: 1; fecha: string; version: string; entrada: 'microfono' | 'cable'; piano?: string;
@@ -29,10 +32,17 @@ export function teclasDe(grave: number, agudo: number): number[][] {
   return [...caben.map(t => [t]), ...([60, 64, 67].every(t => caben.includes(t)) ? [[60, 64, 67]] : [])];
 }
 
+/** Octavas en que está corrido el piano: suena la misma nota, pero más arriba o más abajo. */
+export function octavaCorrida(medidas: Medida[]) {
+  const saltos = medidas.filter(m => m.tonos.length === 1).flatMap(m => { const t = m.sono?.find(x => (x - m.tonos[0]) % 12 === 0); return t === undefined ? [] : [(t - m.tonos[0]) / 12]; });
+  return [...new Set(saltos)].find(k => k && saltos.filter(x => x === k).length > Math.max(1, saltos.length / 2)) ?? 0;
+}
+
 /** Lo que se puede decir con esos números, de lo más probable a lo menos. */
 export function dictamen(i: Omit<Informe, 'dictamen'>): string[] {
   const pedidas = i.medidas.flatMap(m => m.tonos).length, oidas = i.medidas.flatMap(m => m.oidas).length;
-  const dice: string[] = [];
+  const dice: string[] = [], corrida = octavaCorrida(i.medidas);
+  if (corrida) return [`Te oigo bien, pero tu piano suena ${Math.abs(corrida) > 1 ? 'varias octavas' : 'una octava'} más ${corrida > 0 ? 'arriba' : 'abajo'} de lo que espero. Tengo mal puesto tu teclado: muéstramelo y se arregla.`];
   if (i.entrada === 'cable') {
     if (!oidas) dice.push('No llegó ninguna tecla por el cable. Revisa que el piano esté encendido y el adaptador bien puesto.');
     if (i.medidas.some(m => new Set(m.oidas).size < m.oidas.length)) dice.push('Algunas teclas llegaron dos veces.');
@@ -89,6 +99,7 @@ export interface Marco {
   version: string; /** Nombre del piano por cable; sin él, se evalúa el micrófono. */ cable?: string;
   /** Avisa cada tecla que llega por cable, mientras se evalúa. */
   alTocar(f?: (tono: number) => void): void;
+  mostrarPiano(): void;
 }
 
 export async function evaluar(m: Marco) {
@@ -114,7 +125,8 @@ export async function evaluar(m: Marco) {
     if (pidiendo && !faltan.size) alLlegar?.();
   };
   let audio: Informe['audio'];
-  if (m.cable) m.alTocar(t => llega([pedidas.includes(t) ? t : t + 128]));
+  const sueltas: { muestra: number; ms: number; tono: number }[] = [];
+  if (m.cable) m.alTocar(t => { sueltas.push({ muestra, ms: performance.now(), tono: t }); llega([pedidas.includes(t) ? t : t + 128]); });
   else {
     microfono.apagar();
     microfono.espiar({
@@ -146,8 +158,8 @@ export async function evaluar(m: Marco) {
   const lista = teclasDe(ajustes.grave, ajustes.agudo);
   for (const [k, tonos] of lista.entries()) {
     if (!sigue) return;
-    pide.textContent = `Toca ${tonos.map(conOctava).join(' + ')}`;
-    ayuda.textContent = `${k + 1} de ${lista.length}. ${tonos.length > 1 ? 'Las tres juntas' : 'Una vez'}, con fuerza normal. Si no la oigo, sigo sola con la próxima.`;
+    pide.textContent = tonos.length > 1 ? 'Toca las tres pintadas' : `Toca el ${cualEs(tonos[0])}`;
+    ayuda.textContent = `${k + 1} de ${lista.length}. ${tonos.length > 1 ? conCifra('Do, Mi y Sol, juntas') : dondeEsta(tonos, true)}. Si no la oigo, paso a la próxima.`;
     pintar(tonos);
     [pedidas, faltan] = [tonos, new Set(tonos)];
     pasos.push({ tonos, muestra, ms: performance.now() });
@@ -163,11 +175,18 @@ export async function evaluar(m: Marco) {
   }
   if (!sigue) return;
   const fin = performance.now();
+  if (audio) {
+    // Se mide al final, con calma: durante la prueba no le quita tiempo al Oído.
+    let va = 0;
+    const mide = buscaTonos(audio.frecuencia as number, t => sueltas.push({ muestra: va, ms: volumenes[Math.min(volumenes.length - 1, Math.round(va / 512))].ms, tono: t }));
+    for (const b of bloques) { mide(b); va += b.length; }
+  }
   const medidas = pasos.map((p, k): Medida => {
     const acaba = pasos[k + 1]?.ms ?? fin, suyos = sucesos.filter(s => s.ms >= p.ms && s.ms < acaba), sonido = volumenes.filter(v => v.ms >= p.ms && v.ms < acaba);
     const oidas = suyos.flatMap(s => s.notas).filter(t => p.tonos.includes(t));
     const ataque = sonido.find(v => v.v > Math.max(ruido * 4, 0.0012)), ultima = suyos.findLast(s => s.notas.some(t => p.tonos.includes(t)));
     return {
+      sono: sueltas.filter(s => s.ms >= p.ms && s.ms < acaba).map(s => s.tono),
       tonos: p.tonos, oidas, otras: suyos.flatMap(s => s.notas).filter(t => !p.tonos.includes(t)).map(t => t % 128), volumen: sonido.reduce((a, v) => Math.max(a, v.v), 0),
       tardo: ataque && ultima && ultima.ms >= ataque.ms ? Math.round(ultima.ms - ataque.ms) : undefined,
     };
@@ -197,11 +216,13 @@ function mostrarResultado(m: Marco, i: Informe, bloques: Float32Array[]) {
   };
   const enviar = async () => { try { await navigator.share({ files: [archivo] }); } catch (e) { if ((e as Error).name !== 'AbortError') bajar(); } };
   const bien = i.medidas.filter(x => x.tonos.every(t => x.oidas.includes(t))).length;
-  m.mostrar('final', h('h2', {}, `Reconocí ${bien} de ${i.medidas.length}`),
+  const corrida = octavaCorrida(i.medidas) !== 0;
+  m.mostrar('final', h('h2', {}, corrida ? 'Encontré el problema' : `Reconocí ${bien} de ${i.medidas.length}`),
     ...i.dictamen.map(t => h('p', { class: 'texto' }, t)),
-    h('ul', { class: 'medidas' }, ...i.medidas.map(x => h('li', {}, h('b', {}, x.tonos.map(conOctava).join(' + ')),
-      h('span', {}, !x.oidas.length ? 'no la oí' : x.tonos.every(t => x.oidas.includes(t)) ? `bien${x.tardo === undefined ? '' : `, en ${(x.tardo / 1000).toLocaleString('es', { maximumFractionDigits: 2 })} s`}` : `solo ${[...new Set(x.oidas)].map(conOctava).join(' y ')}`)))),
+    corrida && h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => { m.hoja.close(); m.mostrarPiano(); } }, 'Mostrar mi piano')),
+    !corrida && h('ul', { class: 'medidas' }, ...i.medidas.map(x => h('li', {}, h('b', {}, x.tonos.length > 1 ? 'Las tres juntas' : cualEs(x.tonos[0]).replace(/^./, c => c.toUpperCase())),
+      h('span', {}, !x.oidas.length ? 'no la oí' : x.tonos.every(t => x.oidas.includes(t)) ? `bien${x.tardo === undefined ? '' : `, en ${(x.tardo / 1000).toLocaleString('es', { maximumFractionDigits: 2 })} s`}` : `solo ${[...new Set(x.oidas)].map(t => nombre(t)).join(' y ')}`)))),
     estado,
     h('div', { class: 'acciones' }, h('button', { onclick: () => m.hoja.close() }, 'Cerrar'), h('button', { onclick: bajar }, 'Guardar archivo'),
-      !!navigator.canShare?.({ files: [archivo] }) && h('button', { class: 'principal', onclick: () => void enviar() }, 'Enviar archivo')));
+      !!navigator.canShare?.({ files: [archivo] }) && h('button', { class: corrida ? undefined : 'principal', onclick: () => void enviar() }, 'Enviar archivo')));
 }

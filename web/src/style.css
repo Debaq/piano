@@ -445,3 +445,5 @@ video.atril-hoja { background: #150c22; image-rendering: auto; } .espejo { trans
 @media (max-width: 380px) { .pasar .altavoz, .pasar .habla, .pasar .explica .mascota { display: none; } .atril { max-width: 42dvh; } .pasar .globo .texto { padding-right: 0; } }
 .comenta { max-width: calc(100% - 84px); z-index: 2; } .comenta button { flex: none; min-height: 44px; pointer-events: auto; }
 .medidas { list-style: none; padding: 0; margin: 14px auto; max-width: 360px; } .medidas li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid var(--linea); }
+.pianos { display: grid; gap: 8px; margin: 14px 0; } .pianos button { display: grid; grid-template-columns: 1fr 112px; align-items: center; gap: 14px; text-align: left; padding: 8px 12px; } .pianos .mini { height: 40px; } .pianos small { display: block; color: var(--suave); } .pianos [aria-pressed=true] { border-color: var(--accion); }
+.pide.chica { font-size: 1.7rem; }

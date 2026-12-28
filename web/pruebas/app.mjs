@@ -32,7 +32,7 @@ const abrirUnidades = async p => { while (await p.locator('.etapa:not(.abierta)'
 const casos = {
   async leccion() {
     const [p] = await pagina('leccion'); await conectar(p);
-    await foto(p, 'n0'); await p.fill('.nombre', 'Ana'); await p.click('#pregunta button:has-text("Listo")'); await p.waitForSelector('#pregunta .tarjetas'); await foto(p, 'n1'); await p.click('#pregunta button:has-text("Desde cero")'); await p.waitForSelector('#pregunta .segmentos'); await p.click('#pregunta button:has-text("61")');
+    await foto(p, 'n0'); await p.fill('.nombre', 'Ana'); await p.click('#pregunta button:has-text("Listo")'); await p.waitForSelector('#pregunta .tarjetas'); await foto(p, 'n1'); await p.click('#pregunta button:has-text("Desde cero")'); await p.click('#pregunta button:has-text("Elegir por dibujo")'); await p.click('.pianos button:has-text("36 blancas")');
     await p.waitForSelector('#pregunta :text("Touch")'); await foto(p, 'n2'); await p.click('#pregunta button:has-text("Entendido")'); await p.waitForSelector('#pregunta', { state: 'detached' }); ok(true, 'preguntas iniciales');
     await pausa(300); await foto(p, 'aprender');
     await p.click('.continuar .principal'); await p.waitForSelector('dialog[open]'); await pausa(300); await foto(p, 'leccion');
@@ -57,7 +57,7 @@ const casos = {
   },
   async piano() {
     const [p, ctx] = await pagina('piano'); await conectar(p); await p.click('#menu [data-s=ajustes]');
-    await p.click('text=Detectar teclas'); await nota(p, 48); await nota(p, 84); await pausa(300);
+    await p.click('text=Mostrar mi piano'); await pausa(900); await nota(p, 48); await pausa(900); await nota(p, 84); await p.waitForSelector('dialog:has-text("¿Así es tu piano?")'); await foto(p, 'asi-es'); await p.click('dialog button:has-text("Sí, es ese")'); await pausa(300);
     ok((await p.textContent('#rango')).startsWith('37 teclas'), 'detecta: ' + await p.textContent('#rango')); await foto(p, 'piano');
     await p.click('#menu [data-s=canciones]'); await p.fill('.buscar', 'Elisa'); await p.click('.abrir:has-text("Para Elisa")'); await p.waitForSelector('dialog[open]');
     ok(/no caben en tu piano/.test(await p.textContent('dialog')), 'avisa notas fuera'); await p.click('dialog button:has-text("Cancelar"):visible');
@@ -179,7 +179,7 @@ casos.usuarios = async () => {
 casos.iphone = async () => {
   const ctx = await nav.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1' });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => ok(false, 'iphone: ' + e));
-  await p.addInitScript(() => { navigator.audioSession = { type: 'auto' }; }); await p.goto(SITIO); await p.fill('.nombre', 'Ana'); await p.click('#pregunta button'); await p.click('#pregunta button:has-text("Algo sé")'); await p.click('#pregunta button:has-text("61")');
+  await p.addInitScript(() => { navigator.audioSession = { type: 'auto' }; }); await p.goto(SITIO); await p.fill('.nombre', 'Ana'); await p.click('#pregunta button'); await p.click('#pregunta button:has-text("Algo sé")'); await p.click('#pregunta button:has-text("Elegir por dibujo")'); await p.click('.pianos button:has-text("36 blancas")');
   await p.waitForSelector('text=¿Escuchas el piano?'); await p.click('text=Probar sonido'); await pausa(1100); await foto(p, 'silencio'); ok(await p.evaluate(() => navigator.audioSession.type) === 'playback', 'iPhone: aviso de silencio y sesión que suena igual');
   await p.click('text=Sí, se oye'); await p.waitForSelector('#pregunta', { state: 'detached' }); await p.reload(); await p.waitForSelector('.unidad'); ok(!(await p.isVisible('#pregunta')), 'iPhone: no vuelve a preguntar');
   await p.click('#menu [data-s=ajustes]'); ok(await p.isVisible('text=interruptor del costado'), 'iPhone: queda en Mi piano');
@@ -187,7 +187,7 @@ casos.iphone = async () => {
 casos.cifrado = async () => {
   const ctx = await nav.newContext({ viewport: { width: 1180, height: 820 } }); const p = await ctx.newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => ok(false, 'cifrado: ' + e));
   await p.goto(SITIO); await p.waitForSelector('#menu'); await p.click('#menu [data-s=ajustes]');
-  await p.click('text=C D E'); await pausa(500); ok(/de [A-G]\d a [A-G]\d/.test(await p.textContent('#rango')), 'cifrado: rango en letras: ' + await p.textContent('#rango')); await foto(p, 'cifrado-ajustes');
+  await p.click('text=C D E'); await pausa(500); ok(/^61 teclas: 36 blancas y 25 negras$/.test(await p.textContent('#rango')), 'el teclado se dice contando, sin nombres'); await foto(p, 'cifrado-ajustes');
   await p.click('#menu [data-s=aprender]'); await pausa(700); const t = await p.textContent('body'); ok(t.includes('C, D, E') || t.includes('El C central'), 'cifrado: lecciones en letras'); ok(!t.includes('El Do central'), 'cifrado: sin nombres latinos');
   await foto(p, 'cifrado-aprender'); await p.reload(); await pausa(900); ok((await p.textContent('body')).includes('El C central'), 'cifrado: se recuerda');
 };

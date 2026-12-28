@@ -70,6 +70,7 @@ Para probar en una tablet Android por USB, con depuración activa: `adb reverse 
 - `motor/src/cancion.rs`: lee la notación propia y archivos MIDI.
 - `motor/src/signos.rs`: matices, ligaduras, staccato, acentos y pedal de la notación propia, y cómo suenan.
 - `web/src/evaluacion.ts`: «Evaluar cómo te oigo», en Mi piano. Entrega un WAV con el sonido y las mediciones; se lee con `node pruebas/leer-evaluacion.mjs archivo.wav`, que además lo pasa por el Oído clásico.
+- `web/src/mi-teclado.ts` y `altura.ts`: «Mostrar mi piano». Toca la primera tecla y la última, y sale el tamaño y la octava. A quien toca nunca se le piden nombres con octava ni contar.
 - `web/src/fuentes.ts`: carga las tipografías y repinta lo que lleva signos cuando llegan. `vigilia.ts`: pantalla encendida mientras se toca, y desde cuándo ya no cuenta como práctica.
 - `web/src/recordatorio.ts` y `web/public/aviso.js`: recordatorio diario, sin servidor. `web/src/novedades.ts`: lo que se cuenta una vez al actualizar.
 - `motor/src/versiones.rs`: arma la versión Fácil y el Desafío de cualquier canción, también de los MIDI propios. `web/src/versiones.ts` decide cuáles se ofrecen.

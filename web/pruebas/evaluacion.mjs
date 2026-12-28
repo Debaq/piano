@@ -5,10 +5,10 @@ import { execFileSync } from 'node:child_process';
 const nav = await chromium.launch({ executablePath: CHROMIUM, args: ['--autoplay-policy=no-user-gesture-required'] });
 const ok = (c, m) => { console.log(c ? 'ok   ' : 'FALLA', m); if (!c) process.exitCode = 1; };
 const pausa = ms => new Promise(r => setTimeout(r, ms));
-async function abrir(n, entrada, fuerza = 1) {
+async function abrir(n, entrada, fuerza = 1, sube = 0) {
   const p = await (await nav.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true })).newPage(); p.setDefaultTimeout(9000);
   p.on('pageerror', e => ok(false, `${n}: ${e}`));
-  await p.addInitScript(({ entrada, fuerza }) => {
+  await p.addInitScript(({ entrada, fuerza, sube }) => {
     const i = { name: 'Piano USB', state: 'connected', onmidimessage: null };
     navigator.requestMIDIAccess = async () => ({ inputs: new Map(entrada === 'midi' ? [['1', i]] : []), onstatechange: null });
     let c, sale; const sonidos = {};
@@ -19,22 +19,25 @@ async function abrir(n, entrada, fuerza = 1) {
       return sale.stream;
     };
     window.toca = tonos => tonos.forEach(t => {
+      t += sube;
       if (entrada === 'midi') { i.onmidimessage({ data: new Uint8Array([0x90, t, 90]) }); return i.onmidimessage({ data: new Uint8Array([0x80, t, 0]) }); }
       const de = Object.keys(sonidos).map(Number).reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a)), s = c.createBufferSource(), g = c.createGain();
       s.buffer = sonidos[de]; s.playbackRate.value = 2 ** ((t - de) / 12); g.gain.value = fuerza; g.gain.setTargetAtTime(0, c.currentTime + 0.7, 0.08); s.connect(g).connect(sale); s.start(); s.stop(c.currentTime + 1.2);
     });
     localStorage.usuarios = JSON.stringify([{ id: '', nombre: 'Ana', color: '#d8431f' }]); localStorage.ajustes = JSON.stringify({ nivel: 'cero', pianoElegido: true, avisoFuerza: false, avisoSilencio: false, entrada });
-  }, { entrada, fuerza });
+  }, { entrada, fuerza, sube });
   await p.goto(DEV); await p.waitForSelector('.unidad'); if (entrada === 'midi') { await p.click('#estado-midi'); await pausa(200); }
   await p.click('#menu [data-s=ajustes]'); await p.click('button:has-text("Evaluar cómo te oigo")'); return p;
 }
-const NOTAS = { Do: 0, Mi: 4, Sol: 7 };
+const NOTAS = { Do: 0, Mi: 4, Sol: 7 }, ORDEN = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto'];
+/** Como lo haría una persona: cuenta desde la izquierda de un piano que parte en Do2. */
+const cuales = t => { if (/las tres/.test(t)) return [60, 64, 67]; const [, o, n] = t.match(/Toca el (\S+) (Do|Mi|Sol)/); return [36 + 12 * ORDEN.indexOf(o) + NOTAS[n]]; };
 async function tocarTodo(p, foto) {
   let antes = '';
   for (let k = 0; k < 900; k++) {
-    if (await p.locator('.medidas').count()) return;
+    if (/Reconocí|Encontré/.test(await p.locator('dialog h2').textContent().catch(() => ''))) return;
     const t = await p.locator('dialog .pide').textContent().catch(() => '');
-    if (t !== antes && t.startsWith('Toca')) { if (foto && t.includes('+')) await p.screenshot({ path: SALIDA + foto }); await pausa(250); await p.evaluate(x => toca(x), [...t.matchAll(/(Do|Mi|Sol)(\d)/g)].map(m => NOTAS[m[1]] + 12 * (Number(m[2]) + 1))); }
+    if (t !== antes && t.startsWith('Toca')) { if (foto && t.includes('tres')) await p.screenshot({ path: SALIDA + foto }); await pausa(250); await p.evaluate(x => toca(x), cuales(t)); }
     antes = t; await pausa(80);
   }
   throw new Error('no terminó');
@@ -51,6 +54,18 @@ const casos = {
     await p.click('dialog button:has-text("Cerrar")'); await p.click('button:has-text("Evaluar cómo te oigo")'); await pausa(1500); await p.click('dialog button:has-text("Cancelar")'); await pausa(4000); ok(!await p.isVisible('#hoja'), 'se puede cancelar');
   },
   async lejos() { const p = await abrir('lejos', 'microfono', 0.004); await tocarTodo(p); ok(/Casi no llega sonido/.test(await p.textContent('dialog')), 'lejos: dice que casi no llega sonido'); },
+  /** Lo que pasó en una tablet de verdad: el teclado mal puesto, y todo una octava más arriba. */
+  async octava() {
+    const p = await abrir('octava', 'microfono', 1, 12); await tocarTodo(p); const t = await p.textContent('dialog'); ok(/Encontré el problema/.test(t) && /una octava más arriba/.test(t), 'octava corrida: la evaluación lo dice'); await p.screenshot({ path: SALIDA + 'evaluacion-octava.png' });
+    await p.click('dialog button:has-text("Mostrar mi piano")'); await p.waitForSelector('.pide:has-text("Toca la primera tecla")'); await p.screenshot({ path: SALIDA + 'muestra.png' }); await pausa(1300); await p.evaluate(() => toca([36])); await p.waitForSelector('.pide:has-text("Ahora la última")'); await pausa(1300); await p.evaluate(() => toca([72])); await p.waitForSelector('dialog:has-text("¿Así es tu piano?")'); await p.screenshot({ path: SALIDA + 'asi-es.png' });
+    await p.click('dialog button:has-text("Sí, es ese")'); await pausa(300); ok((await p.textContent('#rango')) === '37 teclas: 22 blancas y 15 negras', 'y se arregla mostrando dos teclas: ' + await p.textContent('#rango'));
+  },
+  /** El mismo error, tocando la primera lección: a la tercera pregunta. */
+  async leccion() {
+    const p = await abrir('leccion', 'midi', 1, 12); await p.click('dialog button:has-text("Cancelar")'); await p.click('#menu [data-s=aprender]'); await p.click('.paso.actual'); for (let i = 0; i < 6 && await p.locator('dialog.escena[open]').count(); i++) await p.click('dialog .principal'); await p.click('dialog .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(2600);
+    for (let i = 0; i < 3; i++) { await p.evaluate(() => toca([60])); await pausa(300); } ok(/no conozco bien tu piano/.test(await p.textContent('dialog')), 'lección: a la tercera en otra octava, pregunta'); await p.screenshot({ path: SALIDA + 'no-conozco.png' });
+    await p.click('dialog button:has-text("Mostrar mi piano")'); await p.waitForSelector('.pide'); await pausa(900); await p.evaluate(() => toca([36])); await pausa(900); await p.evaluate(() => toca([72])); await p.click('dialog button:has-text("Sí, es ese")'); await pausa(500); ok(await p.isVisible('#practica') && await p.evaluate(() => JSON.parse(localStorage.equipo ?? localStorage.ajustes).grave) === 48, 'lección: ajusta y sigue ahí mismo');
+  },
   async cable() { const p = await abrir('cable', 'midi'); await tocarTodo(p); ok(/Reconocí 7 de 7/.test(await p.textContent('dialog')) && /Todo bien/.test(await p.textContent('dialog')), 'cable: las siete'); ok(/\.txt$/.test(await archivo(p, 'evaluacion.txt')), 'cable: entrega un texto'); },
 };
 await Promise.all((process.argv[2]?.split(',') ?? Object.keys(casos)).map(n => casos[n]().catch(e => ok(false, `${n}: ${String(e).split('\n').slice(0, 3).join(' ')}`))));

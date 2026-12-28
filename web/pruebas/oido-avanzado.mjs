@@ -18,11 +18,10 @@ const foto = (p, n) => p.screenshot({ path: `${SALIDA}av-${n}.png` }); const equ
 const elegir = async p => { await p.click('#menu [data-s=ajustes]'); await p.click('button:has-text("Oído avanzado")'); }; const titulo = (p, t) => p.waitForSelector(`dialog h2:has-text("${t}")`);
 const casos = {
   async detecta() {
-    const [p] = await abrir('detecta'); await p.click('#menu [data-s=ajustes]'); await p.click('button:has-text("Detectar teclas")'); ok(/clásico confunde/.test(await p.textContent('.panel:has(#rango) .nota')), 'detectar con el clásico: explica qué hacer');
-    await elegir(p); await titulo(p, 'Oído avanzado listo'); await p.click('dialog button:has-text("Después")');
-    for (const [n, ts] of [[49, [36, 84]], [25, [48, 72]], [76, [28]], [61, [36, 96]], [32, [53]], [37, [48, 84]]]) {
-      await p.click('button:has-text("Detectar teclas")'); for (const [i, t] of ts.entries()) { await p.waitForSelector(`button:has-text("${i ? 'Ahora la más aguda' : 'Toca la tecla más grave'}")`); const antes = await p.textContent('.panel:has(#rango) > button'); let k = 0; do { await pausa(300); await toca(p, t); await pausa(900); k++; } while (k < 6 && await p.textContent('.panel:has(#rango) > button') === antes); console.log('     tono', t, 'a la', k); }
-      await p.waitForSelector('button:has-text("Detectar teclas")'); const r = await p.textContent('#rango'); ok(r.startsWith(n + ' teclas'), `detecta ${n}: ${r}`); await pausa(300); }
+    const [p] = await abrir('detecta'); await p.click('#menu [data-s=ajustes]');
+    for (const [n, a, b] of [[49, 36, 84], [25, 48, 72], [37, 48, 84], [61, 36, 96], [32, 53, 84]]) {
+      await p.click('button:has-text("Mostrar mi piano")'); await p.waitForSelector('.pide:has-text("Toca la primera tecla")'); await pausa(1300); await toca(p, a); await p.waitForSelector('.pide:has-text("Ahora la última")'); await pausa(1300); await toca(p, b);
+      await p.click('dialog button:has-text("Sí, es ese")'); await pausa(300); const r = await p.textContent('#rango'); ok(r.startsWith(n + ' teclas'), `con el Oído clásico, muestra uno de ${n}: ${r}`); }
   },
   async todo() {
     const [p, ctx] = await abrir('todo'); await p.click('#menu [data-s=ajustes]'); await pausa(400); await foto(p, 'panel'); await p.click('button:has-text("Oído avanzado")'); await titulo(p, 'Oído avanzado listo'); await foto(p, 'listo');

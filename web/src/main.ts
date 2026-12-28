@@ -9,13 +9,14 @@ import { Ayuda, ETAPAS, LECCIONES, UNIDADES, guiaDe, unidadDe, type Leccion, typ
 import { CATALOGO, NIVELES, abrirIncluida, incluida, type Abrir, type Pieza } from './catalogo';
 import { $, h, opciones } from './dom';
 import { evaluar } from './evaluacion';
+import { elegirPorDibujo, enPalabras, fijarPiano, mostrarMiPiano, vigilaOctava, type Marco as MarcoTeclado } from './mi-teclado';
 import { conSignos, fuentesListas, letras } from './fuentes';
 import { FORMAS, dibujoPremio } from './coleccion';
 import { alcanza, aspectoDeUsuario, companero, comprarCancion, precioCancion, saldo, pintarTeclas, poner, puedeAcompanar, revisarTeclas, signosConfeti, tituloPuesto } from './tienda';
 import { monedas, COLORES_CONFETI, cara, elegirAvatar, elegirTitulo, fichaSaldo, filasGanadas, panelColecciones, panelGramola, panelTienda, type Marco } from './tienda-vista';
 import { ELENCO, QUIENES, callarVoz, frase, hablar, puedeHablar, type Animo, type Linea, type Quien } from './elenco';
 import {
-  PIANOS, ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
+  ajustes, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
   guardar, leer, mejor, mejorLeccion, minutosHoy, diasSinTocar, hoy, pasoRuta, quitar, rachaDias, COMODIN_CADA, COMODINES_MAX, apuntar,
   borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Importada, type Usuario,
   type Apunte,
@@ -31,13 +32,13 @@ import { atrapa, concierto, cuerda, eco, memorice, type OpcionesConcierto, type 
 import { POR_JUEGO, leyoHoy, pagarLectura, LISTA, abrirSorpresa, anotarJuego, da, dejarRegalo, marca, pendiente, quizasSorpresa, type Juego } from './juegos-datos';
 import { anotarReto, limpiarRepasos, quitarRepaso, repasoDeHoy, retoHecho, retosDe } from './retos';
 import { anotarErrores, olvidar, type Repaso } from './repaso';
-import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, masLento, moverPartitura, notaSoltada, notaTocada, pedalMovido, pausarSiToca, porOir, yaAcertadas, practicar, siReacciona, soltarTodo, teclaEn, type Resultado, type Sesion } from './practica';
+import { ESCUCHA, ESPERA, RITMO, ajustarRetraso, cerrarPractica, corregirEn, corrigiendo, cuadro, desdeElPrincipio, masLento, moverPartitura, notaSoltada, notaTocada, pedalMovido, pausarSiToca, porOir, yaAcertadas, practicar, siReacciona, soltarTodo, teclaEn, unaPedida, type Resultado, type Sesion } from './practica';
 import { crearRespaldo, esMasNueva, leerRespaldo, parejas, restaurar } from './respaldo';
 import { puedeCuadros } from './cuadros';
 import { enviar, recibir } from './traspaso';
 import { comparar, enTexto, resumenDe, titular } from './resumen';
 import { NOMBRE_VERSION, claveDe, enVersion, nivelesDe, partes, type Version } from './versiones';
-import { COLOR, ajustarLienzo, conCifra, conOctava, dibujarTeclado, dondeEsta, medirTeclas, type Marca } from './teclado';
+import { COLOR, ajustarLienzo, conCifra, cualEs, dibujarTeclado, dondeEsta, medirTeclas, nombre, type Marca } from './teclado';
 import { NOVEDADES, hayNovedades, novedadesVistas } from './novedades';
 import { anotarPractica, apagarAviso, calendario, encenderAviso, horaRecordatorio, puedeAvisar } from './recordatorio';
 import { dibujarDisco, dibujarPortada, type Aspecto } from './vista';
@@ -187,7 +188,7 @@ siReacciona((que, n, tonos = []) => {
   ultimaReaccion = performance.now();
   quitar();
   const suena = () => tonos.forEach(t => sonar(t, 0.9, 0.5));
-  const texto = que === 'racha' ? `¡${n} seguidas!` : que === 'perdido' ? 'Espera el próximo 1 y vuelve a entrar' : que === 'tecla' ? dondeEsta(tonos) : '¿Vamos más lento?';
+  const texto = que === 'racha' ? `¡${n} seguidas!` : que === 'perdido' ? 'Espera el próximo 1 y vuelve a entrar' : que === 'tecla' ? dondeEsta(tonos, !conPantalla) : '¿Vamos más lento?';
   const e = h('div', { class: 'comenta', role: 'status', style: `--q:${ELENCO[acompana()].color}` }, mascota(acompana(), que === 'racha' ? 'feliz' : 'sigue'), h('span', {}, texto),
     que === 'tecla' && h('button', { onclick: suena }, 'Oírla'), que === 'enredo' && h('button', { onclick: () => { masLento(); e.remove(); } }, 'Más lento'));
   $('escena').append(e);
@@ -443,7 +444,9 @@ function preguntaInicial() {
     return panel('¿Has tocado piano antes?', 'Así te muestro solo lo que necesitas.',
       h('div', { style: 'margin-top:14px' }, opciones('Tu nivel', NIVEL, undefined, v => { fijarNivel(v); void ir('aprender'); }, 'tarjetas')));
   }
-  if (!ajustes.pianoElegido) return panel('¿Cuántas teclas tiene tu piano?', 'Así las canciones se acomodan a él.', elegirTeclas(() => ir('aprender')));
+  if (!ajustes.pianoElegido) return panel('Muéstrame tu piano', 'Toca la primera tecla y la última, y acomodo las canciones a él. No tienes que contar nada.', h('div', { class: 'fila', style: 'margin-top:14px' },
+    h('button', { class: 'principal', onclick: () => mostrarPiano(() => ir('aprender')) }, 'Mostrar mi piano'), h('button', { onclick: () => dibujosDePianos(() => ir('aprender')) }, 'Elegir por dibujo'),
+    h('button', { onclick: () => { conPantalla = true; ajustes.avisoFuerza = false; fijarPiano(ajustes.grave, ajustes.agudo); void ir('aprender'); } }, 'Todavía no tengo')));
   if (iPhone && ajustes.avisoSilencio) {
     return panel('¿Escuchas el piano?', SILENCIO, h('div', { class: 'fila', style: 'margin-top:14px' },
       h('button', { onclick: probarSonido }, 'Probar sonido'),
@@ -1416,83 +1419,34 @@ async function tocarCancion(pieza: Pieza, abrir: Abrir, plan: Plan) {
 
 // ---------- Mi piano ----------
 
-function elegirTeclas(luego: () => void) {
-  const actual = PIANOS.find(([, g, a]) => ajustes.pianoElegido && g === ajustes.grave && a === ajustes.agudo)?.[0];
-  return opciones('Número de teclas', PIANOS.map(([n]) => ({ valor: n, texto: String(n) })), actual, n => {
-    const [, grave, agudo] = PIANOS.find(p => p[0] === n)!;
-    fijarPiano(grave, agudo);
-    luego();
-  });
-}
-function fijarPiano(grave: number, agudo: number) {
-  Object.assign(ajustes, { grave, agudo, pianoElegido: true });
-  guardarAjustes();
-}
+const marcoTeclado: MarcoTeclado = {
+  hoja, mostrar: mostrarHoja, escuchar, porCable: () => midi.conectado, alTocar: f => { alTocarTecla = f; },
+  soltar: () => { if ($('practica').hidden) microfono.apagar(); },
+};
+const mostrarPiano = (luego: () => unknown) => void mostrarMiPiano(marcoTeclado).then(si => { if (si) luego(); });
+const dibujosDePianos = (luego: () => unknown) => void elegirPorDibujo(marcoTeclado).then(si => { if (si) luego(); });
 
-/** Por micrófono se busca entre los tamaños que existen: la tecla más grave casi siempre basta para saber cuál es. */
-async function detectarPorMicrofono(boton: HTMLElement, aviso: HTMLElement) {
-  if (ajustes.oido !== 'avanzado') {
-    aviso.textContent = 'El Oído clásico confunde las teclas de los extremos. Elige arriba cuántas teclas tiene tu piano, activa el Oído avanzado o conéctalo por USB.';
-    return;
-  }
-  boton.textContent = 'Un momento…';
-  let quedan = PIANOS, lado: 1 | 2 = 1;
-  const pedir = () => {
-    boton.textContent = lado === 1 ? 'Toca la tecla más grave' : 'Ahora la más aguda';
-    aviso.textContent = 'Una sola tecla, con fuerza normal. Si no la oigo, elige arriba cuántas teclas tiene: en los pianos de 88 los extremos cuestan.';
-  };
-  microfono.apagar();
-  try {
-    await microfono.encender({
-      esperadas: () => new Uint8Array(quedan.map(p => p[lado])),
-      nota: t => {
-        const calzan = quedan.filter(p => p[lado] === t);
-        if (!calzan.length || !boton.isConnected) return;
-        quedan = calzan;
-        if (quedan.length > 1) { lado = 2; return pedir(); }
-        fijarPiano(quedan[0][1], quedan[0][2]);
-        void ir('ajustes');
-      },
-    });
-  } catch (e) {
-    console.warn(e);
-    boton.textContent = 'Detectar teclas';
-    aviso.textContent = 'No pude usar el micrófono. Toca el candado junto a la dirección y permítelo.';
-    return;
-  }
-  if (!boton.isConnected) return;
-  if (!microfono.usaAvanzado()) { microfono.apagar(); boton.textContent = 'Detectar teclas'; return; }
-  pedir();
-}
+/** Toca bien, pero en otra octava que la pedida: el piano está mal puesto, o se corrió de lugar. */
+let yaPregunto = false;
+const octava = vigilaOctava(async () => {
+  if (yaPregunto || !pausarSiToca()) return;
+  yaPregunto = true;
+  const antes = `${ajustes.grave}-${ajustes.agudo}`;
+  const si = await preguntar([h('h2', {}, 'Creo que no conozco bien tu piano'), h('p', { class: 'texto' }, 'Tocas la nota correcta, pero suena en otro lugar del teclado que el que espero. Muéstramelo: son dos teclas.')], [
+    { valor: true, texto: 'Mostrar mi piano' }, { valor: false, texto: 'Seguir así' }]);
+  if (!si || !(await mostrarMiPiano(marcoTeclado))) return;
+  if (antes === `${ajustes.grave}-${ajustes.agudo}`) avisar('Tu piano ya estaba bien puesto. Fíjate en cuál de las teclas te pido, contando desde la izquierda.');
+  desdeElPrincipio();
+});
+microfono.siSuenaSuelta({ pedida: unaPedida, suena: octava });
 
 function miPiano() {
-  const octavas = (ajustes.agudo - ajustes.grave) / 12;
   const mini = h('canvas', { class: 'mini', role: 'img', 'aria-label': 'Tu teclado' });
   repintarMini = () => {
     if (!mini.isConnected) return;
     const marcas = new Map<number, Marca>([...apretadas].map(t => [t, { color: COLOR[1] }]));
     dibujarTeclado(ajustarLienzo(mini), medirTeclas(ajustes.grave, ajustes.agudo, mini.clientWidth).teclas, 0, mini.clientHeight, marcas, apretadas, false);
   };
-  const aviso = h('p', { class: 'nota', role: 'status' }, 'Si tu piano es distinto, detéctalo tocando sus dos extremos.');
-  const detectar = h('button', {
-    onclick: () => {
-      if (ajustes.entrada === 'microfono') return void detectarPorMicrofono(detectar, aviso);
-      if (!midi.conectado) {
-        aviso.textContent = 'No veo ningún piano por USB. Conéctalo y vuelve a tocar el botón, o elige arriba cuántas teclas tiene.';
-        return void conectar();
-      }
-      let primera: number | undefined;
-      detectar.textContent = 'Toca la tecla más grave';
-      alTocarTecla = t => {
-        if (primera === undefined) { primera = t; detectar.textContent = 'Ahora la más aguda'; return; }
-        const [a, b] = [Math.min(primera, t), Math.max(primera, t)];
-        if (b - a < 23) { primera = undefined; detectar.textContent = 'Toca la tecla más grave'; aviso.textContent = 'Hay menos de dos octavas entre esas teclas. Prueba otra vez.'; return; }
-        alTocarTecla = undefined;
-        fijarPiano(a, b);
-        void ir('ajustes');
-      };
-    },
-  }, 'Detectar teclas');
   type Bandera = 'hablan' | 'parejo' | 'pianoCompleto' | 'eco' | 'nombres' | 'dedos' | 'metronomo';
   const interruptor = (clave: Bandera, texto: string, ayuda: string) => {
     const i = h('input', { type: 'checkbox', checked: ajustes[clave] });
@@ -1530,8 +1484,9 @@ function miPiano() {
           : 'En Chrome, abre el menú ⋮ y toca «Agregar a pantalla principal» o «Instalar app».'),
       instalador && h('button', { class: 'principal', onclick: () => instalador?.prompt() }, 'Instalar'))]),
     h('section', { class: 'panel' }, h('h2', {}, 'Teclado'),
-      h('p', { id: 'rango' }, `${ajustes.agudo - ajustes.grave + 1} teclas, de ${conOctava(ajustes.grave)} a ${conOctava(ajustes.agudo)} (${octavas.toLocaleString('es', { maximumFractionDigits: 1 })} octavas)`),
-      elegirTeclas(() => ir('ajustes')), mini, detectar, aviso,
+      h('p', { id: 'rango' }, enPalabras(ajustes.grave, ajustes.agudo)), mini,
+      h('p', { class: 'nota' }, '¿No es así? Toca la primera tecla y la última, y lo ajusto.'),
+      h('div', { class: 'fila', style: 'margin-top:10px' }, h('button', { class: 'principal', onclick: () => mostrarPiano(() => ir('ajustes')) }, 'Mostrar mi piano'), h('button', { onclick: () => dibujosDePianos(() => ir('ajustes')) }, 'Elegir por dibujo')),
       h('h3', { class: 'sub' }, 'Pedal'),
       opciones('Pedal', [{ valor: 'si' as const, texto: 'Tiene pedal' }, { valor: 'no' as const, texto: 'No tiene' }], ajustes.pedal || undefined, v => { ajustes.pedal = v; guardarAjustes(); }),
       h('p', { class: 'nota' }, 'Ninguna lección lo exige. Sin pedal, te enseño a ligar con los dedos.')),
@@ -1657,7 +1612,7 @@ async function evaluarPiano() {
     if (!midi.conectado) return avisar('No encuentro el piano por cable. Conéctalo, o elige «Micrófono» arriba.');
   }
   await evaluar({
-    hoja, mostrar: mostrarHoja, version: `${VERSION.commit} ${VERSION.fecha}`, cable: ajustes.entrada === 'microfono' ? undefined : midi.texto, alTocar: f => { alTocarTecla = f; },
+    hoja, mostrar: mostrarHoja, version: `${VERSION.commit} ${VERSION.fecha}`, cable: ajustes.entrada === 'microfono' ? undefined : midi.texto, alTocar: f => { alTocarTecla = f; }, mostrarPiano: () => mostrarPiano(() => ir('ajustes')),
   });
 }
 
@@ -1678,7 +1633,7 @@ async function probarOido() {
     // El clásico solo reconoce la nota que le piden.
     await microfono.encender({
       esperadas: () => (microfono.usaAvanzado() ? new Uint8Array() : new Uint8Array([60])),
-      nota: t => { if (sigue) { pide.textContent = `Oí ${conOctava(t)}`; pintar(t); } },
+      nota: t => { if (sigue) { pide.textContent = `Oí ${nombre(t)}`; pintar(t); } },
     });
   } catch (e) {
     console.warn(e);
@@ -1687,7 +1642,8 @@ async function probarOido() {
     return;
   }
   if (!sigue) return microfono.apagar();
-  pide.textContent = microfono.usaAvanzado() ? 'Toca cualquier tecla' : `Toca ${conOctava(60)}`;
+  pide.textContent = microfono.usaAvanzado() ? 'Toca cualquier tecla' : `Toca el ${cualEs(60)}`;
+  if (!microfono.usaAvanzado()) { pintar(60); ayuda.textContent = `Es la tecla pintada. ${dondeEsta([60], true)}.`; }
   const medidor = () => { if (!sigue) return; nivel.style.transform = `scaleX(${microfono.nivel()})`; requestAnimationFrame(medidor); };
   medidor();
 }
@@ -1708,8 +1664,8 @@ async function entrenar() {
   medidor();
   microfono.empezarEntrenamiento();
   for (const [i, t] of teclas.entries()) {
-    pide.textContent = `Toca ${conOctava(t)}`;
-    ayuda.textContent = `Tecla ${i + 1} de ${teclas.length}. Una sola, con fuerza normal.`;
+    pide.textContent = `Toca el ${cualEs(t)}`;
+    ayuda.textContent = `${i + 1} de ${teclas.length}. ${dondeEsta([t], true)}. Una sola vez, con fuerza normal.`;
     const marcas = new Map<number, Marca>([[t, { color: COLOR[1] }]]);
     dibujarTeclado(ajustarLienzo(lienzo), medirTeclas(ajustes.grave, ajustes.agudo, lienzo.clientWidth).teclas, 0, lienzo.clientHeight, marcas, new Set(), false);
     await microfono.pedirTecla(t, () => { ayuda.textContent = 'Esa sonó distinta. Busca la tecla marcada.'; });
@@ -1740,7 +1696,7 @@ function soltar(tono: number) {
 }
 
 const conectar = () => conectarMidi({
-  presionar: (t, f) => presionar(t, ajustes.parejo ? 0.7 : f, ajustes.eco),
+  presionar: (t, f) => { octava(unaPedida(), t); presionar(t, ajustes.parejo ? 0.7 : f, ajustes.eco); },
   soltar,
   pedal: bajo => {
     // Lo está pisando: ya no hace falta preguntarle.
