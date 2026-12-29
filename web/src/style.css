@@ -490,4 +490,9 @@ video.atril-hoja { background: #150c22; image-rendering: auto; } .espejo { trans
 .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-height: 500px), (max-width: 700px) { #grabar header { gap: 6px; padding-top: 6px; padding-bottom: 6px; } #grabar header button { min-height: 40px; min-width: 40px; border-radius: 12px; font-size: .9rem; padding: 0 12px; } #grabar header .redondo { padding: 0; } #gra-tocar { min-width: 90px; } #gra-nivel { height: 5px; } }
 /* Sin alto para dos pianos, uno al lado del otro: grave a la izquierda, como en el de verdad. */
-@media (max-height: 500px) { .gra-pianos { flex-direction: row-reverse; align-items: flex-end; padding-bottom: 0; } .gra-pianos canvas { height: 30dvh; } .gra-pianos button { min-height: 32px; } }
+/* Acostado: un piano al lado del otro y las flechas en la orilla de cada uno, para no gastar alto. */
+@media (max-height: 500px) {
+  #grabar header { padding-top: 3px; padding-bottom: 3px; } #grabar .gra-titulos { display: flex; align-items: baseline; gap: 10px; }
+  .gra-pianos { flex-direction: row-reverse; gap: 6px; padding-bottom: 0; } .gra-pianos section { display: flex; } #gra-agudo { flex-direction: row-reverse; } .gra-pianos canvas { flex: 1; width: 0; min-width: 0; height: 27dvh; }
+  .gra-pianos section > div:not([hidden]) { flex: none; flex-direction: column; justify-content: stretch; gap: 4px; padding: 2px 4px; } .gra-pianos button { flex: 1; min-width: 38px; min-height: 0; }
+}

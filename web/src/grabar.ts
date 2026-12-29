@@ -12,8 +12,8 @@ import { despierta } from './vigilia';
 
 /** Segundos: más largo llenaría la memoria de una tablet modesta. */
 const TOPE = 600;
-/** Ancho mínimo de una tecla blanca, para acertarle con el dedo. */
-const BLANCA = 27;
+/** Ancho mínimo de una tecla blanca, para acertarle con el dedo; con el celular acostado, menos, para que quepan dos octavas por piano. */
+const [BLANCA, BLANCA_ACOSTADO] = [27, 20];
 /** Desde el Do central, clave de Sol y piano agudo; antes, clave de Fa y piano grave. */
 const CENTRAL = 60;
 /** Segundos entre dos notas que se escriben como un acorde. */
@@ -51,19 +51,28 @@ export function grabar(m: Marco) {
     return { lo, hi, desde, lienzo: e.querySelector('canvas')!, menos, mas, teclas: new Map() };
   };
   const pianos = [piano('gra-agudo', Math.max(CENTRAL, ajustes.grave), ajustes.agudo, CENTRAL), piano('gra-grave', ajustes.grave, Math.min(CENTRAL - 1, ajustes.agudo), CENTRAL)].filter(p => p.hi > p.lo);
-  let c = hoja.getContext('2d')!, corrida = 0, /** Dónde la dejó quien la arrastró. */ mirada: number | undefined, tope = 0;
+  let c = hoja.getContext('2d')!, corrida = 0, /** Espacio entre líneas; cambia de a poco. */ aire = 0, /** Dónde la dejó quien la arrastró. */ mirada: number | undefined, tope = 0;
   const dedos = new Map<number, number>();
   const partio = performance.now(), reloj = () => (estado === 'hecha' ? audio!.currentTime : (performance.now() - partio) / 1000);
   const largo = () => muestra / (frecuencia || 1);
+  /** Cuándo habría empezado el audio según cada bloque de los últimos 2 s. El menor es el del bloque que menos esperó. */
+  let partidas: { ms: number; cero: number }[] = [];
+  /** Lugar en el audio de lo que pasa ahora. El sonido llega a saltos, y más en un equipo lento: contar solo lo recibido junta notas distintas. */
+  const aqui = () => (partidas.length ? Math.max(0, Math.round((performance.now() - Math.min(...partidas.map(p => p.cero))) * frecuencia / 1000)) : muestra);
 
   // ---------- Pantalla ----------
 
   /** Todo el piano si cabe con teclas cómodas; si no, unas octavas y las flechas. */
   function medirPiano(p: Piano) {
-    const w = p.lienzo.clientWidth, caben = Math.max(1, Math.floor(w / BLANCA / 7)) * 12 - 1, todas = p.hi - p.lo <= caben + 1;
+    // Acostado, las flechas van al lado y le quitan ancho: primero se mira si cabe todo sin ellas.
+    const flechas = p.menos.parentElement!, cuantas = () => Math.max(1, Math.floor(p.lienzo.clientWidth / (innerHeight <= 500 ? BLANCA_ACOSTADO : BLANCA) / 7)) * 12 - 1;
+    flechas.hidden = true;
+    const todas = p.hi - p.lo <= cuantas() + 1;
+    flechas.hidden = todas;
+    const w = p.lienzo.clientWidth, caben = cuantas();
     p.desde = todas ? p.lo : Math.max(p.lo, Math.min(p.hi - caben, p.desde));
     while (esNegra(p.desde)) p.desde--;
-    p.menos.hidden = p.mas.hidden = p.menos.parentElement!.hidden = todas;
+    p.menos.hidden = p.mas.hidden = todas;
     p.menos.disabled = p.desde <= p.lo;
     p.mas.disabled = p.desde + caben >= p.hi;
     p.teclas = medirTeclas(p.desde, todas ? p.hi : Math.min(p.hi, p.desde + caben), w).teclas;
@@ -93,8 +102,12 @@ export function grabar(m: Marco) {
     return g;
   }
   function partitura(t: number, suenan: Barra[]) {
-    // De arriba abajo: nombres, líneas de más, Sol, aire, Fa, líneas de más y nombres.
-    const w = hoja.clientWidth, alto = hoja.clientHeight, e = Math.min(alto / 24, 17), medio = alto / 2, lineas = [medio - 2.6 * e, medio + 6.6 * e], [GRIS, x0] = ['#8d7da3', Math.max(10, e)];
+    // De arriba abajo: nombres, líneas de más, Sol, aire, Fa, líneas de más y nombres. Lo que no usan las notas tocadas agranda el pentagrama.
+    const w = hoja.clientWidth, alto = hoja.clientHeight, tonos = barras.map(b => b.tono), agudas = tonos.filter(x => x >= CENTRAL), graves = tonos.filter(x => x < CENTRAL);
+    const sobra = agudas.length ? Math.max(0.8, (Math.max(...agudas.map(x => pasoDe(Math.min(x, 84)))) - BASE[0]) / 2 - 3.3) : 0.8, falta = graves.length ? Math.max(0.8, (BASE[1] - Math.min(...graves.map(x => pasoDe(Math.max(x, 36))))) / 2 + 0.7) : 0.8;
+    const franja = tonos.some(x => x > 84 || x < 36) ? 38 : 22, cabe = Math.min((alto - 2 * franja) / (13.2 + sobra + falta), 17);
+    aire = aire && Math.abs(cabe - aire) > 0.05 ? aire + (cabe - aire) * 0.2 : cabe;
+    const e = aire, libre = Math.max(0, (alto - 2 * franja - (13.2 + sobra + falta) * e) / 2), sol = libre + franja + (sobra + 4) * e, lineas = [sol, sol + 9.2 * e], medio = sol + 2.6 * e, [GRIS, x0] = ['#8d7da3', Math.max(10, e)];
     const signo = (s: string, x: number, y: number) => { c.font = `${4 * e}px ${SIGNOS}`; c.fillText(s, x, y); };
     c.fillStyle = '#fff'; c.fillRect(0, 0, w, alto);
     c.textBaseline = 'alphabetic'; c.fillStyle = GRIS;
@@ -131,7 +144,7 @@ export function grabar(m: Marco) {
           if (esNegra(n.tono)) signo(SIGNO.sostenido, cx - 1.4 * e, ys[k]);
         });
         c.fillRect(cx + (sube ? 0.5 : -0.58) * e, sube ? Math.min(...ys) - 3.3 * e : Math.min(...ys), 1.8, Math.max(...ys) - Math.min(...ys) + 3.3 * e);
-        const letra = Math.max(12, Math.min(17, e * 1.15)), yn = clave ? alto - 0.5 * e - 4 : letra + 3;
+        const letra = Math.max(12, Math.min(17, e * 1.15)), yn = clave ? alto - libre - 6 : libre + letra + 2;
         if (lejos) { c.font = `italic 700 ${letra}px ${LETRA}`; c.fillText(Math.abs(corre) > 12 ? '15' : '8', cx, clave ? yn - letra * 1.15 : yn + letra * 1.15); }
         if (ajustes.nombres) { c.font = `750 ${letra}px ${LETRA}`; c.fillText(suyas.map(n => nombre(n.tono)).join(' '), cx, yn, paso - 4); }
       }
@@ -163,7 +176,7 @@ export function grabar(m: Marco) {
 
   function baja(tono: number, de: Toque['de'], fuerza?: number) {
     if (estado === 'hecha') return;
-    if (estado === 'grabando') toques.push({ tono, de, muestra, fuerza });
+    if (estado === 'grabando') toques.push({ tono, de, muestra: aqui(), fuerza });
     // Lo que se cree oír no se dibuja si el dedo o el cable ya lo dijeron.
     const ini = reloj();
     if (de !== 'oido' || !barras.some(b => b.tono === tono && b.de !== 'oido' && ini - (b.fin ?? ini) < 1)) barras.push({ tono, de, ini });
@@ -172,7 +185,7 @@ export function grabar(m: Marco) {
   function sube(tono: number, de: Toque['de']) {
     if (estado === 'hecha') return;
     const abierto = toques.findLast(x => x.tono === tono && x.de === de && x.hasta === undefined), b = barras.findLast(x => x.tono === tono && x.de === de && x.fin === undefined);
-    if (abierto) abierto.hasta = muestra;
+    if (abierto) abierto.hasta = Math.max(abierto.muestra, aqui());
     if (b) b.fin = reloj();
   }
   for (const p of pianos) {
@@ -218,6 +231,8 @@ export function grabar(m: Marco) {
     microfono.oirCrudo(b => {
       bloques.push(b);
       muestra += b.length;
+      const ms = performance.now();
+      partidas = [...partidas.filter(p => ms - p.ms < 2000), { ms, cero: ms - muestra * 1000 / frecuencia }];
       nivel.style.transform = `scaleX(${Math.min(1, Math.sqrt(b.reduce((a, x) => a + x * x, 0) / b.length) * 8)})`;
       mide(b);
     });
@@ -239,7 +254,7 @@ export function grabar(m: Marco) {
   function olvidar() {
     audio?.pause();
     if (audio) URL.revokeObjectURL(audio.src);
-    [bloques, toques, pedal, barras, muestra, guardada, archivo, audio, estado] = [[], [], [], [], 0, false, undefined, undefined, 'lista'];
+    [bloques, partidas, toques, pedal, barras, muestra, guardada, archivo, audio, estado] = [[], [], [], [], [], 0, false, undefined, undefined, 'lista'];
     [corrida, mirada] = [0, undefined];
     nivel.style.transform = 'scaleX(0)';
   }
@@ -249,7 +264,8 @@ export function grabar(m: Marco) {
     soltar();
     principal.disabled = true;
     clearInterval(late);
-    for (const t of toques) t.hasta ??= muestra;
+    for (const t of toques) { t.muestra = Math.min(t.muestra, muestra); t.hasta = Math.min(t.hasta ?? muestra, muestra); }
+    for (const p of pedal) p.muestra = Math.min(p.muestra, muestra);
     const fecha = new Date().toISOString(), { grave, agudo, entrada, eco } = ajustes;
     const datos = { formato: 1, tipo: 'grabacion', fecha, version: m.version, aparato: await aparato(), ajustes: { grave, agudo, entrada, eco }, audio: ficha, toques, pedal };
     principal.disabled = false;
@@ -300,7 +316,7 @@ export function grabar(m: Marco) {
   addEventListener('resize', medir);
   m.porCable({
     tecla: (t, f) => (f ? baja(t, 'cable', f) : sube(t, 'cable')),
-    pedal: bajo => { if (estado === 'grabando') pedal.push({ muestra, bajo }); },
+    pedal: bajo => { if (estado === 'grabando') pedal.push({ muestra: aqui(), bajo }); },
   });
   $('app').hidden = true;
   $('grabar').hidden = false;
