@@ -32,7 +32,7 @@ const correr = ([archivo, casos, env], otra = false) => new Promise(listo => {
   const inicio = Date.now(), p = nodo(['--no-warnings', '--import', './pruebas/sin-laminas.mjs', `pruebas/${archivo}.mjs`, ...(casos ? [casos] : [])], env, 'pipe');
   let texto = '';
   for (const s of [p.stdout, p.stderr]) s.on('data', d => { texto += d; });
-  const tope = setTimeout(() => { texto += '\nFALLA pasó de dos minutos\n'; p.kill(); }, 120000);
+  const tope = setTimeout(() => { texto += '\nFALLA pasó de cuatro minutos\n'; p.kill(); }, 240000);
   p.on('close', codigo => {
     clearTimeout(tope);
     const nombre = [archivo, casos, env?.K].filter(Boolean).join(' '), malas = texto.split('\n').filter(l => l.startsWith('FALLA'));

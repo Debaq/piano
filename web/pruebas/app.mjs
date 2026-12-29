@@ -155,7 +155,7 @@ casos.premios = async () => {
   await secuencia(p, [48,67,69,67,65, 48,64,65,67, G,62,64,65, 48,64,65,67, 48,67,69,67,65, 48,64,65,67, G,62,67, 48,64,60]);
   await p.waitForSelector('.final[open]', { timeout: 9000 }); await pausa(1450); await foto(p, 'ganado0'); await pausa(1600); await foto(p, 'ganado');
   ok(/\+1 ★/.test(await p.textContent('dialog')) && /Canción nueva/.test(await p.textContent('dialog')) && /Primera canción/.test(await p.textContent('dialog')), (await p.textContent('.premio')) + ' gana estrella, medalla y canción: ' + await p.textContent('.ganado'));
-  await p.click('dialog button:has-text("Otras canciones")'); await p.waitForSelector('.niveles'); ok(await cerradas() === n - 1, 'se abrió una más');
+  await p.click('dialog button:has-text("Otras canciones")'); for (let i = 0; i < 40 && await cerradas() !== n - 1; i++) await pausa(100); ok(await cerradas() === n - 1, 'se abrió una más');
   await p.click('#menu [data-s=premios]'); await p.waitForSelector('.medallas'); await pausa(200); await foto(p, 'premios'); ok(await p.locator('.medallas .ganada').count() === 3, 'medallas ganadas: ' + await p.locator('.medallas .ganada').count());
   await p.reload(); await p.waitForSelector('.unidad'); await p.click('#menu [data-s=canciones]'); await p.waitForSelector('.cancion'); ok(await cerradas() === n - 1, 'se conserva al recargar');
   await p.click('#menu [data-s=ajustes]'); ok(!(await p.isVisible('text=Abrir todas')), 'sin atajo para abrir todas');

@@ -43,6 +43,18 @@
   <p id="act-aviso" role="status"></p>
   <div id="act-cuerpo"></div>
 </main>
+<main id="grabar" hidden>
+  <header>
+    <button id="gra-volver" class="redondo" aria-label="Volver">‹</button>
+    <div class="gra-titulos"><b>Grabar</b><small id="gra-subtitulo"></small></div>
+    <button id="gra-guardar">Guardar</button>
+    <button id="gra-otra" class="redondo" aria-label="Grabar otra">↺</button>
+    <button id="gra-tocar" class="principal">Grabar</button>
+  </header>
+  <div id="gra-nivel" aria-hidden="true"><i></i></div>
+  <div class="escena-grabar"><canvas id="gra-lienzo" role="img" aria-label="Teclado"></canvas><span id="gra-nota" class="solo-lector" role="status"></span>
+    <button id="gra-graves" class="redondo" aria-label="Teclas más graves">‹</button><button id="gra-agudas" class="redondo" aria-label="Teclas más agudas">›</button></div>
+</main>
 <dialog id="hoja"></dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>

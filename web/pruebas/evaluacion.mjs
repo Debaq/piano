@@ -19,6 +19,7 @@ async function abrir(n, entrada, fuerza = 1, sube = 0, boton = 'button:has-text(
       for (const [t, a] of [[45, 'A2'], [57, 'A3'], [63, 'Ds4'], [69, 'A4'], [75, 'Ds5'], [81, 'A5'], [87, 'Ds6']]) sonidos[t] ??= await c.decodeAudioData(await (await fetch(`/src/sonidos/${a}.mp3`)).arrayBuffer());
       return sale.stream;
     };
+    window.midi = (que, t) => i.onmidimessage({ data: new Uint8Array([que, t, que === 0x90 ? 90 : 0]) });
     window.toca = tonos => tonos.forEach(t => {
       t += sube;
       if (entrada === 'midi') { i.onmidimessage({ data: new Uint8Array([0x90, t, 90]) }); return i.onmidimessage({ data: new Uint8Array([0x80, t, 0]) }); }
@@ -69,19 +70,23 @@ const casos = {
   },
   /** Teclas en la pantalla y por cable, con el sonido: todo va en el archivo y en su lugar. */
   async graba() {
-    const p = await abrir('graba', 'midi', 1, 0, '#abrir-grabar'); await p.waitForSelector('.teclas-grabar'); await p.click('dialog button:has-text("Grabar")'); await p.waitForSelector('.grabando'); await pausa(700);
-    const b = await p.locator('.teclas-grabar').boundingBox(); await p.mouse.move(b.x + 6, b.y + b.height - 12); await p.mouse.down(); await pausa(150); const cual = await p.textContent('.nota-grabada'); await p.screenshot({ path: SALIDA + 'grabar.png' }); await p.mouse.up(); ok(cual === 'Do', 'muestra la nota tocada en la pantalla: ' + cual);
-    await pausa(300); await p.evaluate(() => toca([64])); await pausa(200); ok((await p.textContent('.nota-grabada')) === 'Mi', 'y la que llega por cable');
-    await p.setViewportSize({ width: 844, height: 390 }); await pausa(300); await p.screenshot({ path: SALIDA + 'grabar-acostado.png' }); ok(await p.evaluate(() => { const r = [...document.querySelectorAll('dialog button')].at(-1).getBoundingClientRect(); return r.bottom <= innerHeight; }), 'acostado cabe'); await p.setViewportSize({ width: 412, height: 860 });
-    await p.click('dialog button:has-text("Cerrar")'); await p.waitForSelector('h2:has-text("Grabación lista")'); await p.screenshot({ path: SALIDA + 'grabar-lista.png' }); ok(true, 'cerrar a mitad no pierde la grabación');
+    const p = await abrir('graba', 'midi', 1, 0, '#abrir-grabar'), nota = t => p.waitForFunction(t => document.querySelector('#gra-nota').textContent === t, t), foto = n => p.screenshot({ path: SALIDA + n });
+    await p.waitForSelector('#grabar:not([hidden])'); ok(!await p.isVisible('#app') && !await p.isVisible('#hoja'), 'es una pantalla, no una hoja'); await p.click('#gra-tocar'); await p.waitForSelector('#grabar.grabando'); await pausa(700);
+    const b = await p.locator('#gra-lienzo').boundingBox(); await p.mouse.move(b.x + 6, b.y + b.height - 12); await p.mouse.down(); await nota('Do'); await pausa(700); await foto('grabar.png'); await p.mouse.up(); await nota(''); ok(true, 'muestra la nota tocada en la pantalla');
+    await p.evaluate(() => toca([64])); await pausa(300);
+    for (const [n, width, height] of [['tablet', 1180, 820], ['acostado', 844, 390]]) { await p.setViewportSize({ width, height }); await pausa(300); await p.evaluate(() => [60, 64, 67].forEach(t => midi(0x90, t))); await nota('Do Mi Sol'); await pausa(500); await foto(`grabar-${n}.png`); await p.evaluate(() => [60, 64, 67].forEach(t => midi(0x80, t))); await nota(''); }
+    await p.setViewportSize({ width: 412, height: 860 }); await p.click('#gra-tocar'); await p.waitForSelector('#gra-tocar:has-text("Escuchar")'); const dice = await p.textContent('#gra-subtitulo'); ok(/^0:0\d · 8 notas$/.test(dice), 'al parar: ' + dice); ok(await p.evaluate(() => document.querySelector('#grabar header').scrollWidth <= innerWidth), 'los botones caben en el celular');
+    await p.click('#gra-tocar'); await nota('Do'); await foto('grabar-escucha.png'); ok(true, 'al escuchar, las notas vuelven a subir');
+    await p.click('#gra-volver'); await p.waitForSelector('dialog:has-text("¿Guardas la grabación?")'); await foto('grabar-sale.png');
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('dialog button:has-text("Guardar")')]); await d.saveAs(SALIDA + 'grabacion.wav'); const w = readFileSync(SALIDA + 'grabacion.wav'), n = w.readUInt32LE(40), i = JSON.parse(w.toString('utf8', 44 + n + 8));
-    const [x, y] = i.toques; ok(i.tipo === 'grabacion' && i.toques.length === 2 && x.de === 'pantalla' && x.tono % 12 === 0 && x.hasta > x.muestra && y.tono === 64 && y.de === 'cable' && y.fuerza > 0 && y.muestra > x.hasta && y.muestra < n / 2, 'el archivo trae sonido y teclas: ' + JSON.stringify(i.toques));
-    await p.click('dialog button:has-text("Grabar otra")'); await p.waitForSelector('.teclas-grabar'); await p.click('dialog button:has-text("Cerrar")'); await pausa(200); ok(!await p.isVisible('#hoja'), 'se cierra');
+    const [x, y] = i.toques; ok(i.tipo === 'grabacion' && i.toques.length === 8 && x.de === 'pantalla' && x.tono % 12 === 0 && x.hasta > x.muestra && y.tono === 64 && y.de === 'cable' && y.fuerza > 0 && y.muestra > x.hasta && i.toques.every(t => t.hasta <= n / 2), 'el archivo trae sonido y teclas: ' + JSON.stringify(i.toques.slice(0, 2)));
+    await p.waitForSelector('#app:not([hidden]) #abrir-grabar'); ok(!await p.isVisible('#grabar'), 'y vuelve a Mi piano');
   },
   /** Solo con el micrófono: la nota del piano también se ve. */
   async grabaMic() {
-    const p = await abrir('grabaMic', 'microfono', 1, 0, '#abrir-grabar'); await p.click('dialog button:has-text("Grabar")'); await p.waitForSelector('.grabando'); await pausa(1000); await p.evaluate(() => toca([69]));
-    await p.waitForFunction(() => document.querySelector('.nota-grabada').textContent === 'La'); ok(true, 'muestra la nota que oye'); await pausa(900); await p.click('dialog button:has-text("Parar")'); await p.waitForSelector('h2:has-text("Grabación lista")'); ok(/1 nota$/.test(await p.textContent('dialog .texto')), await p.textContent('dialog .texto'));
+    const p = await abrir('grabaMic', 'microfono', 1, 0, '#abrir-grabar'); await p.click('#gra-tocar'); await p.waitForSelector('#grabar.grabando'); await pausa(1000); await p.evaluate(() => toca([69]));
+    await p.waitForFunction(() => document.querySelector('#gra-nota').textContent === 'La'); ok(true, 'muestra la nota que oye'); await pausa(900); await p.click('#gra-tocar'); await p.waitForSelector('#gra-tocar:has-text("Escuchar")'); ok(/1 nota$/.test(await p.textContent('#gra-subtitulo')), await p.textContent('#gra-subtitulo'));
+    await p.click('#gra-otra'); await p.click('dialog button:has-text("Borrarla")'); await p.waitForSelector('#gra-tocar:has-text("Grabar")'); ok(!await p.isVisible('#gra-guardar'), 'grabar otra parte de cero'); await p.click('#gra-volver'); await p.waitForSelector('#abrir-grabar'); ok(true, 'sin nada grabado sale sin preguntar');
   },
   async cable() { const p = await abrir('cable', 'midi'); await tocarTodo(p); ok(/Reconocí 7 de 7/.test(await p.textContent('dialog')) && /Todo bien/.test(await p.textContent('dialog')), 'cable: las siete'); ok(/\.txt$/.test(await archivo(p, 'evaluacion.txt')), 'cable: entrega un texto'); },
 };

@@ -103,8 +103,9 @@ const casos = {
   async tarde() {
     const p = await abrir('tarde', ana('cero', { ...hasta('corderito'), 'leccion:corderito': 50 })); await p.click('.paso:has-text("Corderito") >> nth=0'); await p.click('dialog .principal:has-text("Empezar")'); await p.waitForSelector('#practica:not([hidden])');
     const n = notasDe('corderito'); await pausa(2300); await tocar(p, n.map(([t, x]) => [(t - n[0][0]) * 0.5, x])); await fin(p); await boton(p, 'A tiempo'); await p.waitForFunction(() => /A tiempo/.test(document.querySelector('#subtitulo').textContent));
-    // Cuenta previa de 2 s; va al 80 % y cada nota llega 0,13 s tarde.
-    const va = tocar(p, n.map(([t, x]) => [2 + t / 0.8 + 0.11, x])); await pausa(6500); await foto(p, 'tarde'); await va; await fin(p); await pausa(900); await foto(p, 'informe-tarde');
+    // Parte cuando la app termina su cuenta previa; va al 80 % y cada nota llega tarde.
+    await p.waitForFunction(() => { const x = /scaleX\(([\d.e-]+)\)/.exec(document.querySelector('#avance i').style.transform); return x && Number(x[1]) > 0; }, null, { polling: 'raf' });
+    const va = tocar(p, n.map(([t, x]) => [t / 0.8 + 0.11, x])); await pausa(4500); await foto(p, 'tarde'); await va; await fin(p); await pausa(900); await foto(p, 'informe-tarde');
     const d = await p.textContent('.informe'); ok(/llegar tarde/.test(d), 'a tiempo dice que llega tarde: ' + d); ok(/%/.test(await p.textContent('.puntaje')), 'sin bajar el puntaje: ' + await p.textContent('.puntaje'));
   },
 };

@@ -26,7 +26,7 @@ import {
 } from './guardado';
 import * as microfono from './microfono';
 import * as avanzado from './oido-avanzado';
-import { grabar, type Marco as MarcoGrabar } from './grabar';
+import { enGrabar, grabar, type Marco as MarcoGrabar } from './grabar';
 import { cable, conectarMidi, hayMidi } from './midi';
 import { resumenPedal } from './pedal';
 import { CUANTOS_RANGOS, MEDALLAS, PASOS_COMPLETA, abierta, amistad, costoDe, desafioHecho, estrellasCancion, ganada, proxima, rango, revisar, dejarParaDespues, hecha, siguienteLeccion, totalEstrellas, type Medalla } from './premios';
@@ -240,7 +240,11 @@ async function ir(s: Seccion) {
   for (const b of $('menu').querySelectorAll<HTMLButtonElement>('[data-s]')) {
     if (b.dataset.s === s) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  const nodos = s === 'aprender' ? aprender() : s === 'canciones' ? await canciones() : s === 'premios' ? premios() : miPiano();
+  // Mientras se arma la lista de canciones sigue a la vista lo anterior.
+  $('seccion').setAttribute('aria-busy', 'true');
+  let nodos: Node[];
+  try { nodos = s === 'aprender' ? aprender() : s === 'canciones' ? await canciones() : s === 'premios' ? premios() : miPiano(); }
+  finally { if (seccion === s) $('seccion').removeAttribute('aria-busy'); }
   if (seccion === s) {
     $('seccion').classList.toggle('entra', cambia);
     ponerSeccion(nodos);
@@ -1656,7 +1660,7 @@ function miPiano() {
       interruptor('eco', 'La app suena cuando toco', 'Para teclados MIDI sin sonido propio'),
       interruptor('parejo', 'Volumen parejo', 'Todas las teclas suenan igual en la app, sin importar la fuerza'),
       interruptor('metronomo', 'Metrónomo', 'Marca el pulso mientras practicas')),
-    h('section', { class: 'panel' }, h('h2', {}, 'Grabar'), h('button', { id: 'abrir-grabar', onclick: () => void abrirGrabar() }, 'Abrir')),
+    h('section', { class: 'panel' }, h('h2', {}, 'Grabar'), h('p', {}, 'Toca y vuelve a escucharte.'), h('button', { id: 'abrir-grabar', class: 'principal', onclick: () => void abrirGrabar() }, 'Grabar')),
     h('section', { class: 'panel' }, h('h2', {}, 'Meta diaria'),
       opciones('Meta diaria', [5, 10, 15, 20, 30].map(v => ({ valor: v, texto: `${v} min` })), ajustes.meta, v => { ajustes.meta = v; guardarAjustes(); })),
     panelRecordatorio(),
@@ -1770,7 +1774,10 @@ async function evaluarPiano() {
 
 async function abrirGrabar() {
   if (ajustes.entrada === 'midi' && !midi.conectado) await conectar();
-  grabar({ hoja, mostrar: mostrarHoja, version: `${VERSION.commit} ${VERSION.fecha}`, porCable: f => { grabadora = f; } });
+  grabar({
+    version: `${VERSION.commit} ${VERSION.fecha}`, porCable: f => { grabadora = f; }, avisar, alSalir: () => ir('ajustes'),
+    preguntar: (titulo, texto, botones) => preguntar([h('h2', {}, titulo), h('p', { class: 'texto' }, texto)], botones),
+  });
 }
 
 /** Muestra el volumen que llega y la nota que oye. */
@@ -1951,4 +1958,4 @@ void navigator.storage?.persist?.();
 requestAnimationFrame(cuadro);
 // Lo deja cargado antes de la primera canción, desde el primer toque: antes, el audio nacería bloqueado.
 if (ajustes.entrada === 'microfono' && ajustes.oido === 'avanzado') addEventListener('click', () => setTimeout(() => microfono.cargarAvanzado().catch(() => {}), 500), { once: true });
-void vigilarVersion(() => !$('practica').hidden || enActividad() || hoja.open, () => seccion);
+void vigilarVersion(() => !$('practica').hidden || enActividad() || enGrabar() || hoja.open, () => seccion);

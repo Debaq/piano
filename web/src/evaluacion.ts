@@ -204,12 +204,12 @@ export async function evaluar(m: Marco) {
 }
 
 /** Cómo sacar un archivo de la app: guardarlo o, si el aparato puede, enviarlo. */
-export function entregar(archivo: File, estado: HTMLElement) {
+export function entregar(archivo: File, avisa: (texto: string) => void) {
   const bajar = () => {
     const url = URL.createObjectURL(archivo);
     h('a', { href: url, download: archivo.name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    estado.textContent = `Guardado como ${archivo.name}. Búscalo en Descargas.`;
+    avisa(`Guardado como ${archivo.name}. Búscalo en Descargas.`);
   };
   const enviar = async () => { try { await navigator.share({ files: [archivo] }); } catch (e) { if ((e as Error).name !== 'AbortError') bajar(); } };
   return { bajar, enviar: navigator.canShare?.({ files: [archivo] }) ? () => void enviar() : undefined };
@@ -220,7 +220,7 @@ function mostrarResultado(m: Marco, i: Informe, bloques: Float32Array[]) {
   const archivo = i.entrada === 'microfono' ? new File([armarWav(bloques, i.audio!.frecuencia as number, i)], `piano-evaluacion-${dia}.wav`, { type: 'audio/wav' })
     : new File([JSON.stringify(i, null, 1)], `piano-evaluacion-${dia}.txt`, { type: 'text/plain' });
   const estado = h('p', { class: 'nota', role: 'status' }, 'El archivo trae lo que sonó y lo que medí. Sirve para encontrar qué falla.');
-  const { bajar, enviar } = entregar(archivo, estado);
+  const { bajar, enviar } = entregar(archivo, t => { estado.textContent = t; });
   const bien = i.medidas.filter(x => x.tonos.every(t => x.oidas.includes(t))).length;
   const corrida = octavaCorrida(i.medidas) !== 0;
   m.mostrar('final', h('h2', {}, corrida ? 'Encontré el problema' : `Reconocí ${bien} de ${i.medidas.length}`),
