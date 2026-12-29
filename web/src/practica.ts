@@ -5,6 +5,7 @@ import { ajustes, guardarAjustes, sumarPractica } from './guardado';
 import * as microfono from './microfono';
 import { informar, type Informe } from './mejorar';
 import { AVISO, JuezPedal, cambiosDeArmonia, type Cambio, type Cuenta } from './pedal';
+import { botarToma, empezarToma, pausarToma, seguirToma, terminarToma, type Sonido } from './toma';
 import { DORMIDO, QUIETO, despierta } from './vigilia';
 import { Vista, type Aspecto } from './vista';
 
@@ -36,6 +37,8 @@ export interface Sesion {
   alMedir?(errores: number[], desde: number, hasta: number): void;
   /** Compás donde va, si sale paso a paso antes del final. */
   alDejar?(compas: number): void;
+  /** Graba el audio y lo entrega al terminar, o al salir antes. */
+  alGrabar?(sonido: Promise<Sonido | undefined>, entera: boolean): void;
   alTerminar(r: Resultado): void;
   alSalir(): void;
 }
@@ -112,7 +115,18 @@ export function practicar(nueva: Sesion) {
   falladas.clear();
   vista.cargar(m);
   mostrarVelocidad();
+  botarToma();
   empezar();
+  partirToma();
+}
+
+function partirToma() {
+  const si = !!s!.alGrabar && s!.modo !== ESCUCHA;
+  if (si) empezarToma();
+  $('grabando').textContent = si ? 'Grabando' : '';
+}
+function entregarToma(entera: boolean) {
+  if (s?.alGrabar && s.modo !== ESCUCHA) s.alGrabar(terminarToma(entera), entera);
 }
 
 function mostrarVelocidad() {
@@ -123,6 +137,7 @@ function mostrarVelocidad() {
 
 export function pausar() {
   andando = false;
+  pausarToma();
   callarTecla();
   $('practica').classList.remove('tocando');
   $('tocar').textContent = 'Seguir';
@@ -161,6 +176,7 @@ export function corregirEn(x: number, y: number) {
 function empezar() {
   corregir(false);
   activarAudio();
+  seguirToma();
   andando = true;
   $('practica').classList.add('tocando');
   $('tocar').textContent = 'Pausa';
@@ -193,6 +209,7 @@ function dejar() {
 /** Muestra de nuevo las secciones y libera la canción. */
 export function cerrarPractica() {
   pausar();
+  botarToma();
   s?.motor.free();
   s = undefined;
   resonar(false);
@@ -204,8 +221,8 @@ const cambiarVelocidad = (d: number) => { s!.velocidad = Math.min(1.5, Math.max(
 $('lento').onclick = () => cambiarVelocidad(-0.1);
 $('rapido').onclick = () => cambiarVelocidad(0.1);
 $('metronomo').onclick = () => { ajustes.metronomo = !ajustes.metronomo; guardarAjustes(); mostrarVelocidad(); };
-$('volver').onclick = () => { medir(); dejar(); const salir = s!.alSalir; cerrarPractica(); salir(); };
-$('reiniciar').onclick = () => { callarTecla(); medir(); medida = false; s!.motor.reiniciar(); falladas.clear(); estrenarJuez(); racha = 0; posAntes = s!.motor.posicion(); empezar(); };
+$('volver').onclick = () => { medir(); dejar(); entregarToma(false); const salir = s!.alSalir; cerrarPractica(); salir(); };
+$('reiniciar').onclick = () => { callarTecla(); medir(); medida = false; s!.motor.reiniciar(); falladas.clear(); estrenarJuez(); racha = 0; posAntes = s!.motor.posicion(); empezar(); partirToma(); };
 $('pausa-flotante').onclick = pausar;
 $('tocar').onclick = () => (andando ? pausar() : empezar());
 document.addEventListener('visibilitychange', () => { if (document.hidden && s) { dejar(); pausar(); } });
@@ -380,6 +397,7 @@ export function cuadro(ahora: number) {
     $('racha').textContent = racha >= 5 ? `${racha} seguidas` : '';
     $('cuenta').textContent = s.modo === ESCUCHA ? '' : s.sinParar ? (([b, t]) => (t ? `${b} de ${t} compases` : ''))(seguidos(m, m.posicion())) : `${m.aciertos()} bien, ${m.errores() + m.perdidas()} mal`;
     if (m.terminado()) {
+      entregarToma(true);
       pausar();
       medir();
       const errores = [...m.errores_por_compas()], puntaje = Math.round(m.puntaje());

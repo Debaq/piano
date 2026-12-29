@@ -78,18 +78,22 @@ export function grabar(m: Marco) {
     p.teclas = medirTeclas(p.desde, todas ? p.hi : Math.min(p.hi, p.desde + caben), w).teclas;
     p.pintado = undefined;
   }
+  const medidas = () => [hoja, ...pianos.map(p => p.lienzo)].map(l => `${l.clientWidth}x${l.clientHeight}`).join();
+  let medido = '';
   function medir() {
     if (!hoja.clientWidth) return;
     pianos.forEach(medirPiano);
     // Las flechas cambian el alto: se ajusta después de saber si van.
     for (const p of pianos) ajustarLienzo(p.lienzo);
     c = ajustarLienzo(hoja);
+    aire = 0;
+    medido = medidas();
   }
   /** Si llega una nota fuera de lo que se ve, el piano se corre hasta ella. */
   const mostrar = (tono: number) => { const p = pianos.find(p => tono >= p.lo && tono <= p.hi); if (p && !p.teclas.has(tono)) { p.desde = tono - (tono % 12); medirPiano(p); } };
 
   function poner() {
-    $('gra-subtitulo').textContent = estado === 'lista' ? 'Toca lo que quieras' : `${tiempo(estado === 'hecha' && !audio!.paused ? audio!.currentTime : largo())}${estado === 'hecha' ? ` · ${barras.length} ${barras.length === 1 ? 'nota' : 'notas'}` : ''}`;
+    $('gra-subtitulo').textContent = `${tiempo(estado === 'hecha' && !audio!.paused ? audio!.currentTime : largo())}${estado === 'hecha' ? ` · ${barras.length} ${barras.length === 1 ? 'nota' : 'notas'}` : ''}`;
     principal.textContent = estado === 'lista' ? 'Grabar' : estado === 'grabando' ? 'Parar' : audio!.paused ? 'Escuchar' : 'Pausa';
     otra.hidden = guarda.hidden = estado !== 'hecha';
     $('grabar').classList.toggle('grabando', estado === 'grabando');
@@ -107,7 +111,7 @@ export function grabar(m: Marco) {
     const sobra = agudas.length ? Math.max(0.8, (Math.max(...agudas.map(x => pasoDe(Math.min(x, 84)))) - BASE[0]) / 2 - 3.3) : 0.8, falta = graves.length ? Math.max(0.8, (BASE[1] - Math.min(...graves.map(x => pasoDe(Math.max(x, 36))))) / 2 + 0.7) : 0.8;
     const franja = tonos.some(x => x > 84 || x < 36) ? 38 : 22, cabe = Math.min((alto - 2 * franja) / (13.2 + sobra + falta), 17);
     aire = aire && Math.abs(cabe - aire) > 0.05 ? aire + (cabe - aire) * 0.2 : cabe;
-    const e = aire, libre = Math.max(0, (alto - 2 * franja - (13.2 + sobra + falta) * e) / 2), sol = libre + franja + (sobra + 4) * e, lineas = [sol, sol + 9.2 * e], medio = sol + 2.6 * e, [GRIS, x0] = ['#8d7da3', Math.max(10, e)];
+    const e = aire, libre = Math.max(0, (alto - 2 * franja - (13.2 + sobra + falta) * e) / 2), sol = libre + franja + (sobra + 4) * e, lineas = [sol, sol + 9.2 * e], [GRIS, x0] = ['#8d7da3', Math.max(10, e)];
     const signo = (s: string, x: number, y: number) => { c.font = `${4 * e}px ${SIGNOS}`; c.fillText(s, x, y); };
     c.fillStyle = '#fff'; c.fillRect(0, 0, w, alto);
     c.textBaseline = 'alphabetic'; c.fillStyle = GRIS;
@@ -150,13 +154,14 @@ export function grabar(m: Marco) {
       }
     });
     c.restore();
-    if (!g.length) { c.fillStyle = GRIS; c.textAlign = 'center'; c.font = `650 ${Math.max(15, e * 1.3)}px ${LETRA}`; c.fillText('Lo que toques se escribe aquí', (x1 + w) / 2, medio + 1.2 * e); }
   }
 
   function dibujar() {
     if (!viva) return;
     requestAnimationFrame(dibujar);
-    if (!pianos[0].teclas.size) return medir();
+    // Al girar, el iPhone avisa antes de acomodar la pantalla: se mira en cada cuadro si algún dibujo cambió de tamaño.
+    if (medidas() !== medido) medir();
+    if (!medido) return;
     const t = reloj(), suenan = barras.filter(b => b.ini <= t && (b.fin === undefined || b.fin > t)), marcas = new Map<number, Marca>(suenan.map(b => [b.tono, { color: colorDe(b.tono) }]));
     partitura(t, suenan);
     const cuales = [...marcas.keys()].sort((a, b) => a - b);

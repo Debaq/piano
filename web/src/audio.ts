@@ -7,6 +7,15 @@ const muestras = new Map<number, AudioBuffer>();
 const activas = new Map<number, (t: number) => void>();
 let ctx: AudioContext | undefined;
 let salida: GainNode;
+/** La música, y aparte lo que solo guía, como el metrónomo: eso no va en la grabación. */
+let mezcla: GainNode, guia: GainNode;
+/** Donde se graba lo que toca la app, si se está grabando. */
+let toma: AudioNode | undefined;
+export function enToma(n?: AudioNode) {
+  if (toma && toma.context === ctx) mezcla.disconnect(toma);
+  toma = n;
+  if (n) mezcla.connect(n);
+}
 /** Cuánto tarda en apagarse una nota al soltarla. Largo, hace de pedal para quien no tiene. */
 let cola = 0.09;
 export const resonar = (si: boolean) => { cola = si ? 0.55 : 0.09; };
@@ -28,7 +37,7 @@ function vigilar() {
 }
 function rehacer() {
   const viejo = ctx;
-  ctx = undefined;
+  ctx = toma = undefined;
   activas.clear();
   flotan.clear();
   // El reloj parte de cero: lo anotado con el anterior no vale.
@@ -67,6 +76,10 @@ export function activarAudio() {
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: 'interactive' });
     salida = ctx.createGain();
+    mezcla = ctx.createGain();
+    guia = ctx.createGain();
+    mezcla.connect(salida);
+    guia.connect(salida);
     ponerVolumen();
     salida.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
     void cargar(ctx);
@@ -117,13 +130,13 @@ const TIMBRES: Record<string, Timbre> = {
 let timbre: Timbre | undefined;
 export const ponerTimbre = (id?: string) => { timbre = TIMBRES[id ?? '']; };
 
-function crearTimbre({ onda, parciales, golpe }: Timbre, tono: number, fuerza: number) {
+function crearTimbre({ onda, parciales, golpe }: Timbre, tono: number, fuerza: number, donde: AudioNode) {
   const c = ctx!, t = c.currentTime, f = 440 * 2 ** ((tono - 69) / 12);
   const vol = c.createGain();
   vol.gain.setValueAtTime(0, t);
   // Parejo con el piano grabado, que suena más bajo que un oscilador.
   vol.gain.linearRampToValueAtTime(0.42 * fuerza, t + 0.006);
-  vol.connect(salida);
+  vol.connect(donde);
   const osc = parciales.filter(([r]) => f * r < 12_000).map(([r, v, tau]) => {
     const o = c.createOscillator(), g = c.createGain();
     o.type = onda;
@@ -148,12 +161,12 @@ function crearTimbre({ onda, parciales, golpe }: Timbre, tono: number, fuerza: n
   };
 }
 
-function crear(tono: number, fuerza: number) {
-  if (timbre) return crearTimbre(timbre, tono, fuerza);
+function crear(tono: number, fuerza: number, donde: AudioNode = mezcla) {
+  if (timbre) return crearTimbre(timbre, tono, fuerza, donde);
   const c = ctx!;
   const t = c.currentTime;
   const vol = c.createGain();
-  vol.connect(salida);
+  vol.connect(donde);
   let cercana = -1;
   for (const m of muestras.keys()) if (cercana < 0 || Math.abs(m - tono) < Math.abs(cercana - tono)) cercana = m;
   let fuente: AudioScheduledSourceNode;
@@ -187,13 +200,15 @@ export function sonar(tono: number, duracion: number, fuerza = 0.6) {
   crear(tono, fuerza)(ctx.currentTime + duracion);
 }
 
-export function presionar(tono: number, fuerza: number) {
+/** `callada`: el piano ya suena solo, así que va nada más que a la grabación. */
+export function presionar(tono: number, fuerza: number, callada = false) {
+  if (callada && !toma) return;
   activarAudio();
   soltar(tono);
   flotan.get(tono)?.(ctx!.currentTime);
   flotan.delete(tono);
-  activas.set(tono, crear(tono, fuerza));
-  anotarSonido(tono, ctx!.currentTime + 0.3);
+  activas.set(tono, crear(tono, fuerza, callada ? toma : mezcla));
+  if (!callada) anotarSonido(tono, ctx!.currentTime + 0.3);
 }
 
 /** Con el pedal pisado, lo que se suelta sigue sonando. */
@@ -226,7 +241,7 @@ function golpe(c: AudioContext, t: number, f: number, v: number, dura: number, h
   if (hasta !== f) o.frequency.exponentialRampToValueAtTime(hasta, t + dura * 0.6);
   g.gain.setValueAtTime(v, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dura);
-  o.connect(g).connect(salida);
+  o.connect(g).connect(guia);
   o.start(t);
   o.stop(t + dura + 0.01);
 }
@@ -252,7 +267,7 @@ export function clic(fuerte: boolean, cual?: string) {
   o.frequency.value = fuerte ? 1760 : 1175;
   g.gain.setValueAtTime(fuerte ? 0.35 : 0.2, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-  o.connect(g).connect(salida);
+  o.connect(g).connect(guia);
   o.start(t);
   o.stop(t + 0.07);
 }
@@ -270,7 +285,7 @@ export function palma() {
   Object.assign(filtro, { type: 'bandpass' });
   filtro.frequency.value = 1500;
   filtro.Q.value = 0.8;
-  f.connect(filtro).connect(salida);
+  f.connect(filtro).connect(mezcla);
   f.start(t);
   anotarSonido(-1, t + 0.12);
 }

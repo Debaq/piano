@@ -496,3 +496,15 @@ video.atril-hoja { background: #150c22; image-rendering: auto; } .espejo { trans
   .gra-pianos { flex-direction: row-reverse; gap: 6px; padding-bottom: 0; } .gra-pianos section { display: flex; } #gra-agudo { flex-direction: row-reverse; } .gra-pianos canvas { flex: 1; width: 0; min-width: 0; height: 27dvh; }
   .gra-pianos section > div:not([hidden]) { flex: none; flex-direction: column; justify-content: stretch; gap: 4px; padding: 2px 4px; } .gra-pianos button { flex: 1; min-width: 38px; min-height: 0; }
 }
+
+/* Grabarse tocando una canción */
+.grabarme::before, #grabando:not(:empty)::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; background: #b7a9c9; vertical-align: -1px; }
+.grabarme[aria-pressed=true] { border-color: #c4123c; color: #a30f32; background: #fdeef1; } .grabarme[aria-pressed=true]::before, #grabando:not(:empty)::before { background: #d4163f; }
+#grabando:not(:empty) { display: block; font-size: .85rem; font-weight: 650; color: #a30f32; } #practica:not(.tocando) #grabando { opacity: .5; }
+.mi-toma:empty { display: none; } .mi-toma { margin-top: 14px; }
+.toma { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin-top: 10px; padding: 10px 12px; border-radius: 18px; background: #f3eff9; text-align: left; }
+.toma .redondo { flex: none; width: 48px; min-width: 48px; min-height: 48px; padding: 0; display: grid; place-items: center; } .toma .redondo svg { width: 24px; height: 24px; fill: currentColor; }
+.toma-dice { flex: 1 1 150px; min-width: 0; display: grid; line-height: 1.3; } .toma-dice small { color: var(--suave); font-variant-numeric: tabular-nums; }
+.toma-avance { height: 5px; margin-top: 5px; border-radius: 5px; background: #ddd3ea; overflow: hidden; } .toma-avance i { display: block; height: 100%; background: var(--oro); transform-origin: left; transform: scaleX(0); }
+.toma-botones { display: flex; gap: 8px; } .toma-botones button { min-height: 44px; padding: 0 14px; font-size: .95rem; }
+.ver-grabaciones { margin-top: 12px; }

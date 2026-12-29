@@ -75,6 +75,7 @@ Para probar en una tablet Android por USB, con depuración activa: `adb reverse 
 - `motor/src/cancion.rs`: lee la notación propia y archivos MIDI.
 - `motor/src/signos.rs`: matices, ligaduras, staccato, acentos y pedal de la notación propia, y cómo suenan.
 - `web/src/grabar.ts`: «Grabar», en Mi piano. Entrega un WAV con el sonido y las teclas tocadas en pantalla o por cable, para medir los Oídos con pianos de verdad.
+- `web/src/toma.ts`: «Grabarme», en cada canción. Graba con `MediaRecorder` el micrófono o, por cable y en pantalla, el sonido directo de la app sin metrónomo. Quedan las últimas 30 en IndexedDB (`piano-tomas`); no van en el respaldo.
 - `web/src/evaluacion.ts`: «Evaluar cómo te oigo», en Mi piano. Entrega un WAV con el sonido y las mediciones; se lee con `node pruebas/leer-evaluacion.mjs archivo.wav`, que además lo pasa por el Oído clásico.
 - `web/src/nivelacion.ts`: los trozos de «Evaluar mi nivel», qué hace falta para pasar cada etapa y cuánto paga. También guarda dónde quedó cada lección a medias.
 - `web/src/mi-teclado.ts` y `altura.ts`: «Mostrar mi piano». Toca la primera tecla y la última, y sale el tamaño y la octava. A quien toca nunca se le piden nombres con octava ni contar.

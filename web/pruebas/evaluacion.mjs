@@ -10,6 +10,7 @@ async function abrir(n, entrada, fuerza = 1, sube = 0, boton = 'button:has-text(
   const p = await (await nav.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true })).newPage(); p.setDefaultTimeout(9000);
   p.on('pageerror', e => ok(false, `${n}: ${e}`));
   await p.addInitScript(({ entrada, fuerza, sube }) => {
+    addEventListener('resize', e => { if (window.sinAviso && e.isTrusted) { window.callados = (window.callados ?? 0) + 1; e.stopImmediatePropagation(); } }, true);
     const i = { name: 'Piano USB', state: 'connected', onmidimessage: null };
     navigator.requestMIDIAccess = async () => ({ inputs: new Map(entrada === 'midi' ? [['1', i]] : []), onstatechange: null });
     let c, sale; const sonidos = {};
@@ -67,6 +68,17 @@ const casos = {
     const p = await abrir('leccion', 'midi', 1, 12); await p.click('dialog button:has-text("Cancelar")'); await p.click('#menu [data-s=aprender]'); await p.click('.paso.actual'); for (let i = 0; i < 6 && await p.locator('dialog.escena[open]').count(); i++) await p.click('dialog .principal'); await p.click('dialog .principal'); await p.waitForSelector('#practica:not([hidden])'); await pausa(2600);
     for (let i = 0; i < 3; i++) { await p.evaluate(() => toca([60])); await pausa(300); } ok(/no conozco bien tu piano/.test(await p.textContent('dialog')), 'lección: a la tercera en otra octava, pregunta'); await p.screenshot({ path: SALIDA + 'no-conozco.png' });
     await p.click('dialog button:has-text("Mostrar mi piano")'); await p.waitForSelector('.pide'); await pausa(900); await p.evaluate(() => toca([36])); await pausa(900); await p.evaluate(() => toca([72])); await p.click('dialog button:has-text("Sí, es ese")'); await pausa(500); ok(await p.isVisible('#practica') && await p.evaluate(() => JSON.parse(localStorage.equipo ?? localStorage.ajustes).grave) === 48, 'lección: ajusta y sigue ahí mismo');
+  },
+  /** Girar el celular con la pantalla abierta. Como en el iPhone, el aviso del navegador no sirve: aquí ni llega. */
+  async gira() {
+    const p = await abrir('gira', 'midi', 1, 0, '#abrir-grabar'); await p.waitForSelector('#grabar:not([hidden])');
+    await p.evaluate(() => { window.sinAviso = true; });
+    for (const [n, width, height] of [['de pie', 393, 852], ['acostado', 852, 393], ['de pie otra vez', 393, 852]]) {
+      await p.setViewportSize({ width, height }); await pausa(500); await p.screenshot({ path: `${SALIDA}gira-${n.replace(/ /g, '-')}.png` });
+      const m = await p.evaluate(() => [...document.querySelectorAll('#grabar canvas')].filter(l => l.clientWidth).map(l => { const d = Math.min(devicePixelRatio, 2); return Math.abs(l.width - l.clientWidth * d) + Math.abs(l.height - l.clientHeight * d); }));
+      ok(m.length === 3 && m.every(x => x < 2), `${n}: el dibujo tiene la medida de la pantalla: ${m}`);
+    }
+    ok(await p.evaluate(() => window.callados >= 3), 'sin contar con el aviso del navegador');
   },
   /** Teclas en la pantalla y por cable, con el sonido: todo va en el archivo y en su lugar. */
   async graba() {

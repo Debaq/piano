@@ -76,6 +76,14 @@ export function fichaPista() {
 }
 let pista: MediaStream | undefined;
 let nodos: AudioNode[] = [];
+/** Quien graba lo que entra. Si el micrófono se corta y vuelve, se conecta solo. */
+let enchufe: AudioNode | undefined;
+const conecta = () => { if (nodos[0] && enchufe && enchufe.context === nodos[0].context) nodos[0].connect(enchufe); };
+export function enchufar(n?: AudioNode) {
+  if (nodos[0] && enchufe && enchufe.context === nodos[0].context) nodos[0].disconnect(enchufe);
+  enchufe = n;
+  conecta();
+}
 /** Mientras hay una actividad, el audio va a ella y no al oído del piano. */
 let crudo: ((audio: Float32Array) => void) | undefined;
 export const oirCrudo = (f?: typeof crudo) => { crudo = f; };
@@ -166,6 +174,7 @@ export async function encender(o: Oyente, clasico = false) {
     };
     fuente.connect(captura);
     nodos = [fuente, captura];
+    conecta();
     pista = s;
     alVolver();
     // `apagar` no dispara esto: solo una llamada, otra app o el permiso retirado.

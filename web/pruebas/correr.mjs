@@ -17,15 +17,16 @@ const TANDAS = [
   ['traspaso', 'pasa'], ['traspaso', 'junta,sinCamara'], ['traspaso', 'canciones'], ['traspaso', 'cierra'],
   ['laminas', 'tablet'], ['laminas', 'celular'], ['laminas', 'estrena,ritmo'], ['laminas', 'acostado,crece'], ['laminas', 'parejo,tarde'],
   ['nivel', 'primero,tope'], ['nivel', 'sube'], ['nivel', 'falla'], ['nivel', 'destiempo'], ['nivel', 'medias,canciones,respaldo'],
+  ['toma', 'cable,sale'], ['toma', 'microfono'],
   ['bordes', 'isla,muesca,android'], ['bordes', 'islaAcostado,muescaAcostado,androidAcostado'],
-  ['evaluacion', 'cerca,cable'], ['evaluacion', 'graba,grabaMic'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,vuelve,arranque'],
+  ['evaluacion', 'cerca,cable'], ['evaluacion', 'graba,grabaMic,gira'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,vuelve,arranque'],
 ];
 const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'corte,malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
 /** Qué archivo de pruebas mira cada parte de la app. */
 const MIRA = [
-  [/style|index\.html/, 'bordes', 'apariencia'], [/laminas|mejorar/, 'laminas'], [/nivelacion/, 'nivel'], [/juegos/, 'juegos'], [/actividades/, 'actividades', 'juegos'], [/lectura|repaso/, 'lectura'], [/oido|microfono|captura/, 'oido-avanzado', 'evaluacion', 'oir'],
+  [/style|index\.html/, 'bordes', 'apariencia'], [/laminas|mejorar/, 'laminas'], [/nivelacion/, 'nivel'], [/juegos/, 'juegos'], [/actividades/, 'actividades', 'juegos'], [/lectura|repaso/, 'lectura'], [/oido|microfono|captura/, 'oido-avanzado', 'evaluacion', 'oir', 'toma'],
   [/evaluacion|grabar|altura|mi-teclado/, 'evaluacion'], [/tienda|apariencia|coleccion/, 'tienda', 'apariencia'], [/traspaso|respaldo|cuadros/, 'traspaso'], [/recordatorio|resumen/, 'rachas'], [/pedal/, 'pedal'], [/versiones|catalogo/, 'versiones', 'lecciones'],
-  [/partitura|vista\.ts|canciones\/|motor\//, 'partituras', 'estilo', 'pedal'], [/practica|midi/, 'nivel', 'pedal', 'imprevistos'], [/audio|vigilia/, 'sonido', 'imprevistos'], [/camino|lecciones\//, 'lecciones', 'melodias'], [/retos|premios/, 'rachas', 'actividades'],
+  [/partitura|vista\.ts|canciones\/|motor\//, 'partituras', 'estilo', 'pedal'], [/toma/, 'toma'], [/practica|midi/, 'nivel', 'pedal', 'imprevistos', 'toma'], [/audio|vigilia/, 'sonido', 'imprevistos', 'toma'], [/camino|lecciones\//, 'lecciones', 'melodias'], [/retos|premios/, 'rachas', 'actividades'],
 ];
 /** Siempre: que la app abra, se recorra y quepa en un celular. */
 const BASICAS = ['camino', 'telefono', 'oir'];
