@@ -52,8 +52,12 @@
     <button id="gra-tocar" class="principal">Grabar</button>
   </header>
   <div id="gra-nivel" aria-hidden="true"><i></i></div>
-  <div class="escena-grabar"><canvas id="gra-lienzo" role="img" aria-label="Teclado"></canvas><span id="gra-nota" class="solo-lector" role="status"></span>
-    <button id="gra-graves" class="redondo" aria-label="Teclas más graves">‹</button><button id="gra-agudas" class="redondo" aria-label="Teclas más agudas">›</button></div>
+  <canvas id="gra-partitura" role="img" aria-label="Partitura de lo que tocas"></canvas>
+  <span id="gra-nota" class="solo-lector" role="status"></span>
+  <div class="gra-pianos">
+    <section id="gra-agudo"><div><button aria-label="Más graves">‹</button><button aria-label="Más agudas">›</button></div><canvas role="img" aria-label="Piano agudo"></canvas></section>
+    <section id="gra-grave"><div><button aria-label="Más graves">‹</button><button aria-label="Más agudas">›</button></div><canvas role="img" aria-label="Piano grave"></canvas></section>
+  </div>
 </main>
 <dialog id="hoja"></dialog>
 <script type="module" src="/src/main.ts"></script>

@@ -1,6 +1,6 @@
-// npm run pruebas [app juegos …]: robots que usan la app. Requiere la app compilada, Chromium y ffmpeg.
+// npm run pruebas [app juegos …]: robots que usan la app. `npm run pruebas cambios`: solo lo que toca lo que cambió. Requiere la app compilada, Chromium y ffmpeg.
 // Van de a dos para no llenar la memoria (JUNTAS=1, de a una); el Oído avanzado, solo, porque mide tiempos.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { openSync, existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CHROMIUM, DEV, SALIDA, SITIO } from './base.mjs';
@@ -17,10 +17,34 @@ const TANDAS = [
   ['traspaso', 'pasa'], ['traspaso', 'junta,sinCamara'], ['traspaso', 'canciones'], ['traspaso', 'cierra'],
   ['laminas', 'tablet'], ['laminas', 'celular'], ['laminas', 'estrena,ritmo'], ['laminas', 'acostado,crece'], ['laminas', 'parejo,tarde'],
   ['nivel', 'primero,tope'], ['nivel', 'sube'], ['nivel', 'falla'], ['nivel', 'destiempo'], ['nivel', 'medias,canciones,respaldo'],
+  ['bordes', 'isla,muesca,android'], ['bordes', 'islaAcostado,muescaAcostado,androidAcostado'],
   ['evaluacion', 'cerca,cable'], ['evaluacion', 'graba,grabaMic'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,vuelve,arranque'],
 ];
 const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'corte,malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
-const pide = process.argv.slice(2), van = t => !pide.length || pide.includes(t[0]);
+/** Qué archivo de pruebas mira cada parte de la app. */
+const MIRA = [
+  [/style|index\.html/, 'bordes', 'apariencia'], [/laminas|mejorar/, 'laminas'], [/nivelacion/, 'nivel'], [/juegos/, 'juegos'], [/actividades/, 'actividades', 'juegos'], [/lectura|repaso/, 'lectura'], [/oido|microfono|captura/, 'oido-avanzado', 'evaluacion', 'oir'],
+  [/evaluacion|grabar|altura|mi-teclado/, 'evaluacion'], [/tienda|apariencia|coleccion/, 'tienda', 'apariencia'], [/traspaso|respaldo|cuadros/, 'traspaso'], [/recordatorio|resumen/, 'rachas'], [/pedal/, 'pedal'], [/versiones|catalogo/, 'versiones', 'lecciones'],
+  [/partitura|vista\.ts|canciones\/|motor\//, 'partituras', 'estilo', 'pedal'], [/practica|midi/, 'nivel', 'pedal', 'imprevistos'], [/audio|vigilia/, 'sonido', 'imprevistos'], [/camino|lecciones\//, 'lecciones', 'melodias'], [/retos|premios/, 'rachas', 'actividades'],
+];
+/** Siempre: que la app abra, se recorra y quepa en un celular. */
+const BASICAS = ['camino', 'telefono', 'oir'];
+/** `cambios [desde]`: solo lo que mira los archivos que cambiaron desde esa versión, o desde lo publicado. */
+function segunCambios(desde = 'origin/main') {
+  const git = (...a) => execFileSync('git', a, { cwd: web, encoding: 'utf8' }).split('\n').filter(Boolean);
+  let archivos;
+  try { archivos = [...git('diff', '--name-only', desde, '--', ':/'), ...git('ls-files', '--others', '--exclude-standard', ':/')]; } catch { console.log(`No encuentro la versión «${desde}»: van todas`); return []; }
+  const toca = new Set(BASICAS);
+  for (const a of archivos) {
+    const propia = /pruebas\/([a-z-]+)\.mjs$/.exec(a)?.[1];
+    // Lo que usan todas las pruebas se comprueba con todas.
+    if (['base', 'sin-laminas', 'audios'].includes(propia)) return [];
+    if (propia) toca.add(propia); else for (const [r, ...t] of MIRA) if (r.test(a)) t.forEach(x => toca.add(x));
+  }
+  console.log(`Cambiaron ${archivos.length} archivos: van ${[...toca].join(', ')}`);
+  return [...toca];
+}
+const pide = process.argv[2] === 'cambios' ? segunCambios(process.argv[3]) : process.argv.slice(2), van = t => !pide.length || pide.includes(t[0]);
 if (!existsSync(web + 'dist/index.html')) throw new Error('Falta compilar: npm run build');
 if (!existsSync(CHROMIUM)) throw new Error(`No está ${CHROMIUM}: indica otro con la variable CHROMIUM`);
 

@@ -4,6 +4,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Todas, una vez por semana. En cada cambio van solo las que lo miran.
+  schedule:
+    - cron: '0 9 * * 0'
 permissions:
   contents: read
 concurrency:
@@ -15,6 +18,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
       - uses: taiki-e/install-action@v2
         with:
@@ -27,9 +32,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm ci && npm run build
         working-directory: web
-      - run: npm run -s pruebas
+      - run: npm run -s pruebas ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'cambios "$DESDE"' || '' }}
         working-directory: web
         env:
+          DESDE: ${{ github.event.before || github.event.pull_request.base.sha }}
           CHROMIUM: /usr/bin/google-chrome
       - if: failure()
         uses: actions/upload-artifact@v4

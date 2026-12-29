@@ -103,9 +103,17 @@ const casos = {
   async tarde() {
     const p = await abrir('tarde', ana('cero', { ...hasta('corderito'), 'leccion:corderito': 50 })); await p.click('.paso:has-text("Corderito") >> nth=0'); await p.click('dialog .principal:has-text("Empezar")'); await p.waitForSelector('#practica:not([hidden])');
     const n = notasDe('corderito'); await pausa(2300); await tocar(p, n.map(([t, x]) => [(t - n[0][0]) * 0.5, x])); await fin(p); await boton(p, 'A tiempo'); await p.waitForFunction(() => /A tiempo/.test(document.querySelector('#subtitulo').textContent));
-    // Parte cuando la app termina su cuenta previa; va al 80 % y cada nota llega tarde.
-    await p.waitForFunction(() => { const x = /scaleX\(([\d.e-]+)\)/.exec(document.querySelector('#avance i').style.transform); return x && Number(x[1]) > 0; }, null, { polling: 'raf' });
-    const va = tocar(p, n.map(([t, x]) => [t / 0.8 + 0.11, x])); await pausa(4500); await foto(p, 'tarde'); await va; await fin(p); await pausa(900); await foto(p, 'informe-tarde');
+    // Sigue el reloj de la app, que en un equipo lento va más despacio que el de verdad, y toca cada nota un poco después.
+    const compases = motor.Motor.desde_texto(readFileSync(`${SRC}lecciones/corderito.txt`, 'utf8')).compases(), total = compases[compases.length - 1];
+    const va = p.evaluate(([notas, total]) => new Promise(listo => {
+      let k = 0;
+      const mira = () => {
+        const x = /scaleX\(([\d.e-]+)\)/.exec(document.querySelector('#avance i').style.transform), va = x ? Number(x[1]) * total : 0;
+        for (; k < notas.length && va >= notas[k][0] + 0.08; k++) { const t = notas[k][1]; midi(0x90, t, 90); setTimeout(() => midi(0x80, t, 0), 60); }
+        if (k < notas.length) requestAnimationFrame(mira); else listo();
+      };
+      requestAnimationFrame(mira);
+    }), [n, total]); await pausa(4500); await foto(p, 'tarde'); await va; await fin(p); await pausa(900); await foto(p, 'informe-tarde');
     const d = await p.textContent('.informe'); ok(/llegar tarde/.test(d), 'a tiempo dice que llega tarde: ' + d); ok(/%/.test(await p.textContent('.puntaje')), 'sin bajar el puntaje: ' + await p.textContent('.puntaje'));
   },
 };

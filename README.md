@@ -59,12 +59,13 @@ Robots que usan la app como una persona: tocan por MIDI y micrófono simulados, 
 
     npm run build
     npm run pruebas                  # todas, unos 12 minutos
+    npm run pruebas cambios          # solo las que miran lo que cambió, desde lo publicado
     npm run pruebas juegos lectura   # solo esos archivos
     node pruebas/app.mjs ruta        # un caso, con los servidores ya andando (puertos 4179 y 4183)
 
 Van de a dos para no llenar la memoria. Capturas y registros quedan en `web/pruebas/salida/`. Si Chromium no está en `/usr/bin/chromium`, se indica con la variable `CHROMIUM`. Los tiempos dependen del equipo: una falla con otra carga encima se repite a solas.
 
-Cada push a `main` corre los tests y publica en GitHub Pages. Aparte, `pruebas.yml` corre las pruebas de pantalla; no frena la publicación, y si algo falla deja las capturas y registros en la página de esa corrida. La versión que se ve en la app es el commit.
+Cada push a `main` corre los tests y publica en GitHub Pages. Aparte, `pruebas.yml` corre las pruebas de pantalla que miran lo que cambió, y todas una vez por semana; no frena la publicación, y si algo falla deja las capturas y registros en la página de esa corrida. La versión que se ve en la app es el commit.
 
 Para probar en una tablet Android por USB, con depuración activa: `adb reverse tcp:4173 tcp:4173` y abrir `http://localhost:4173` en Chrome.
 

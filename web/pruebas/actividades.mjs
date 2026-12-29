@@ -31,6 +31,8 @@ const dictar = async (p, rondas, antes) => {
     await p.waitForFunction(() => /^(Eso es|Era)/.test(document.querySelector('#act-aviso').textContent), null, { timeout: 6000 }); await p.evaluate(() => { window.desde = sonadas.length; });
   }
 };
+/** Los retos cambian con la fecha: la prueba vive siempre en el mismo día. */
+const siempreIgual = () => { const D = Date, corre = D.UTC(2026, 11, 28, 15) - D.now(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + corre); } static now() { return D.now() + corre; } }; };
 async function abrir(n, w, h, unidad, leccion, extra) {
   const ctx = await nav.newContext({ viewport: { width: w, height: h }, hasTouch: true });
   const p = await ctx.newPage(); p.setDefaultTimeout(9000);
@@ -114,7 +116,7 @@ const casos = {
     await final(p, 'dedos con un error', 95, 99);
   },
   async reto() {
-    const p = await abrir('reto', 390, 760, '', 'Despierta los dedos'); await p.click('#act-volver'); await p.evaluate(() => { localStorage.juegos = JSON.stringify({ veces: { eco: 1 } }); }); await p.reload(); await p.waitForSelector('.reto'); await foto(p, 'reto');
+    const p = await abrir('reto', 390, 760, '', 'Despierta los dedos', siempreIgual); await p.click('#act-volver'); await p.evaluate(() => { localStorage.juegos = JSON.stringify({ veces: { eco: 1 } }); }); await p.reload(); await p.waitForSelector('.reto'); await foto(p, 'reto');
     const nombres = await p.locator('.reto-pasos button').allTextContents(); console.log('     hoy:', nombres.join(' / '));
     for (let i = 0; i < 3; i++) {
       if (!i) await p.locator('.reto-pasos button').first().click();

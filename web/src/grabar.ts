@@ -1,24 +1,28 @@
-// Grabar: lo que oye el micrófono y las teclas que se tocan, en la pantalla o por cable. Las notas suben desde el teclado y al final se vuelven a ver y oír.
+// Grabar: lo que oye el micrófono y las teclas que se tocan, en la pantalla o por cable. Se va escribiendo en el pentagrama, y al final se vuelve a ver y oír.
 import { buscaTonos } from './altura';
-import { calma } from './animar';
-import { fondoDe, pielDe, pintarFondo } from './apariencia';
+import { pielDe } from './apariencia';
 import { contexto } from './audio';
 import { $ } from './dom';
 import { aparato, armarWav, entregar } from './evaluacion';
 import { ajustes } from './guardado';
 import * as microfono from './microfono';
+import { BASE, CLAVE, SIGNO, SIGNOS, pasoDe } from './partitura';
 import { COLOR, LETRA, TINTA, ajustarLienzo, dibujarTeclado, esNegra, medirTeclas, nombre, type Marca, type Tecla } from './teclado';
 import { despierta } from './vigilia';
 
 /** Segundos: más largo llenaría la memoria de una tablet modesta. */
 const TOPE = 600;
 /** Ancho mínimo de una tecla blanca, para acertarle con el dedo. */
-const BLANCA = 30;
-/** Segundos que tarda una nota en subir hasta arriba. */
-const SUBE = 4;
+const BLANCA = 27;
+/** Desde el Do central, clave de Sol y piano agudo; antes, clave de Fa y piano grave. */
+const CENTRAL = 60;
+/** Segundos entre dos notas que se escriben como un acorde. */
+const JUNTAS = 0.09;
 
 /** `de`: quién dijo que sonó. `muestra` es el lugar en el audio; `hasta`, dónde se soltó. */
 interface Toque { tono: number; de: 'pantalla' | 'cable' | 'oido'; muestra: number; hasta?: number; fuerza?: number }
+/** Uno de los dos pianos de la pantalla. */
+interface Piano { lo: number; hi: number; desde: number; lienzo: HTMLCanvasElement; menos: HTMLButtonElement; mas: HTMLButtonElement; teclas: Map<number, Tecla>; pintado?: string }
 /** Lo mismo en segundos, para dibujarlo. */
 interface Barra { tono: number; de: Toque['de']; ini: number; fin?: number }
 
@@ -32,16 +36,22 @@ export interface Marco {
 }
 
 const tiempo = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const colorDe = (tono: number) => COLOR[tono < 60 ? 2 : 1];
+const colorDe = (tono: number) => COLOR[tono < CENTRAL ? 2 : 1];
 export const enGrabar = () => !$('grabar').hidden;
 
 export function grabar(m: Marco) {
-  const lienzo = $<HTMLCanvasElement>('gra-lienzo'), principal = $<HTMLButtonElement>('gra-tocar'), otra = $<HTMLButtonElement>('gra-otra'), guarda = $<HTMLButtonElement>('gra-guardar');
-  const [graves, agudas] = [$<HTMLButtonElement>('gra-graves'), $<HTMLButtonElement>('gra-agudas')], nivel = $('gra-nivel').firstElementChild as HTMLElement;
+  const hoja = $<HTMLCanvasElement>('gra-partitura'), principal = $<HTMLButtonElement>('gra-tocar'), otra = $<HTMLButtonElement>('gra-otra'), guarda = $<HTMLButtonElement>('gra-guardar');
+  const nivel = $('gra-nivel').firstElementChild as HTMLElement;
   let estado: 'lista' | 'grabando' | 'hecha' = 'lista', viva = true, guardada = false;
   let muestra = 0, frecuencia = 0, bloques: Float32Array[] = [], toques: Toque[] = [], pedal: { muestra: number; bajo: boolean }[] = [];
   let barras: Barra[] = [], archivo: File | undefined, audio: HTMLAudioElement | undefined;
-  let desde = 48, teclas = new Map<number, Tecla>(), base = 0, c = lienzo.getContext('2d')!;
+  const piano = (id: string, lo: number, hi: number, desde: number): Piano => {
+    const e = $(id), [menos, mas] = e.querySelectorAll('button');
+    e.hidden = hi - lo < 1;
+    return { lo, hi, desde, lienzo: e.querySelector('canvas')!, menos, mas, teclas: new Map() };
+  };
+  const pianos = [piano('gra-agudo', Math.max(CENTRAL, ajustes.grave), ajustes.agudo, CENTRAL), piano('gra-grave', ajustes.grave, Math.min(CENTRAL - 1, ajustes.agudo), CENTRAL)].filter(p => p.hi > p.lo);
+  let c = hoja.getContext('2d')!, corrida = 0, /** Dónde la dejó quien la arrastró. */ mirada: number | undefined, tope = 0;
   const dedos = new Map<number, number>();
   const partio = performance.now(), reloj = () => (estado === 'hecha' ? audio!.currentTime : (performance.now() - partio) / 1000);
   const largo = () => muestra / (frecuencia || 1);
@@ -49,20 +59,25 @@ export function grabar(m: Marco) {
   // ---------- Pantalla ----------
 
   /** Todo el piano si cabe con teclas cómodas; si no, unas octavas y las flechas. */
-  function medir() {
-    if (!lienzo.clientWidth) return;
-    c = ajustarLienzo(lienzo);
-    const caben = Math.max(1, Math.floor(lienzo.clientWidth / BLANCA / 7)) * 12, todas = ajustes.agudo - ajustes.grave <= caben;
-    desde = todas ? ajustes.grave : Math.max(ajustes.grave, Math.min(ajustes.agudo - caben, desde));
-    while (esNegra(desde)) desde--;
-    graves.hidden = agudas.hidden = todas;
-    graves.disabled = desde <= ajustes.grave;
-    agudas.disabled = desde + caben >= ajustes.agudo;
-    teclas = medirTeclas(desde, todas ? ajustes.agudo : Math.min(ajustes.agudo, desde + caben), lienzo.clientWidth).teclas;
-    base = Math.round(lienzo.clientHeight * (lienzo.clientHeight < 340 ? 0.5 : 0.66));
+  function medirPiano(p: Piano) {
+    const w = p.lienzo.clientWidth, caben = Math.max(1, Math.floor(w / BLANCA / 7)) * 12 - 1, todas = p.hi - p.lo <= caben + 1;
+    p.desde = todas ? p.lo : Math.max(p.lo, Math.min(p.hi - caben, p.desde));
+    while (esNegra(p.desde)) p.desde--;
+    p.menos.hidden = p.mas.hidden = p.menos.parentElement!.hidden = todas;
+    p.menos.disabled = p.desde <= p.lo;
+    p.mas.disabled = p.desde + caben >= p.hi;
+    p.teclas = medirTeclas(p.desde, todas ? p.hi : Math.min(p.hi, p.desde + caben), w).teclas;
+    p.pintado = undefined;
   }
-  const correr = (d: number) => { desde += d; medir(); };
-  const mostrar = (tono: number) => { if (!teclas.has(tono) && tono >= ajustes.grave && tono <= ajustes.agudo) { desde = tono - (tono % 12); medir(); } };
+  function medir() {
+    if (!hoja.clientWidth) return;
+    pianos.forEach(medirPiano);
+    // Las flechas cambian el alto: se ajusta después de saber si van.
+    for (const p of pianos) ajustarLienzo(p.lienzo);
+    c = ajustarLienzo(hoja);
+  }
+  /** Si llega una nota fuera de lo que se ve, el piano se corre hasta ella. */
+  const mostrar = (tono: number) => { const p = pianos.find(p => tono >= p.lo && tono <= p.hi); if (p && !p.teclas.has(tono)) { p.desde = tono - (tono % 12); medirPiano(p); } };
 
   function poner() {
     $('gra-subtitulo').textContent = estado === 'lista' ? 'Toca lo que quieras' : `${tiempo(estado === 'hecha' && !audio!.paused ? audio!.currentTime : largo())}${estado === 'hecha' ? ` · ${barras.length} ${barras.length === 1 ? 'nota' : 'notas'}` : ''}`;
@@ -71,40 +86,76 @@ export function grabar(m: Marco) {
     $('grabar').classList.toggle('grabando', estado === 'grabando');
   }
 
+  /** Las notas en el orden en que se tocaron; las que caen casi juntas forman un acorde. */
+  function golpes() {
+    const g: { ini: number; notas: Barra[] }[] = [];
+    for (const b of barras) { const u = g.at(-1); if (u && b.ini - u.ini < JUNTAS) { if (!u.notas.some(n => n.tono === b.tono)) u.notas.push(b); } else g.push({ ini: b.ini, notas: [b] }); }
+    return g;
+  }
+  function partitura(t: number, suenan: Barra[]) {
+    // De arriba abajo: nombres, líneas de más, Sol, aire, Fa, líneas de más y nombres.
+    const w = hoja.clientWidth, alto = hoja.clientHeight, e = Math.min(alto / 24, 17), medio = alto / 2, lineas = [medio - 2.6 * e, medio + 6.6 * e], [GRIS, x0] = ['#8d7da3', Math.max(10, e)];
+    const signo = (s: string, x: number, y: number) => { c.font = `${4 * e}px ${SIGNOS}`; c.fillText(s, x, y); };
+    c.fillStyle = '#fff'; c.fillRect(0, 0, w, alto);
+    c.textBaseline = 'alphabetic'; c.fillStyle = GRIS;
+    for (const l of lineas) for (let k = 0; k < 5; k++) c.fillRect(x0, l - k * e, w - x0, 1.4);
+    c.fillStyle = TINTA; c.fillRect(x0, lineas[0] - 4 * e, 3, lineas[1] - lineas[0] + 4 * e + 1.4);
+    c.textAlign = 'left';
+    signo(CLAVE[0], x0 + 0.8 * e, lineas[0] - e); signo(CLAVE[1], x0 + 0.8 * e, lineas[1] - 3 * e);
+    const x1 = x0 + 5.5 * e, paso = Math.max(4.2 * e, 46), g = golpes(), ahora = estado === 'hecha' ? g.findLastIndex(x => x.ini <= t + 0.02) : g.length - 1;
+    // Sigue a la última nota, o a la que suena al escuchar.
+    tope = Math.max(0, (g.length + 0.5) * paso - (w - x1));
+    const destino = mirada ?? Math.min(tope, Math.max(0, (ahora + 1.5) * paso - (w - x1) * (estado === 'hecha' ? 0.6 : 1)));
+    corrida += (destino - corrida) * (mirada === undefined ? 0.18 : 1);
+    c.save(); c.beginPath(); c.rect(x1 - e, 0, w, alto); c.clip(); c.textAlign = 'center';
+    g.forEach((x, i) => {
+      const cx = x1 + (i + 0.5) * paso - corrida;
+      if (cx < -paso || cx > w + paso) return;
+      if (estado === 'hecha' && i === ahora && !audio!.paused) { c.fillStyle = '#ffe9b8'; c.beginPath(); c.roundRect(cx - paso * 0.46, 4, paso * 0.92, alto - 8, 12); c.fill(); c.fillStyle = GRIS; for (const l of lineas) for (let k = 0; k < 5; k++) c.fillRect(cx - paso * 0.46, l - k * e, paso * 0.92, 1.4); }
+      for (const clave of [0, 1]) {
+        const suyas = x.notas.filter(n => (n.tono < CENTRAL ? 1 : 0) === clave).sort((a, b) => a.tono - b.tono), linea = lineas[clave];
+        if (!suyas.length) continue;
+        // Muy lejos del pentagrama se escribe una octava más cerca, con su «8».
+        const lejos = clave ? suyas[0].tono < 36 : suyas.at(-1)!.tono > 84, corre = lejos ? (clave ? 12 : -12) * Math.ceil((clave ? 36 - suyas[0].tono : suyas.at(-1)!.tono - 84) / 12) : 0;
+        const pasos = suyas.map(n => pasoDe(n.tono + corre)), ys = pasos.map(p => linea - ((p - BASE[clave]) * e) / 2), sube = (Math.max(...ys) + Math.min(...ys)) / 2 > linea - 2 * e;
+        c.fillStyle = GRIS;
+        for (let l = linea + e; l <= Math.max(...ys) + 1; l += e) c.fillRect(cx - e, l, 2 * e, 1.4);
+        for (let l = linea - 5 * e; l >= Math.min(...ys) - 1; l -= e) c.fillRect(cx - e, l, 2 * e, 1.4);
+        const viva = suyas.some(n => suenan.includes(n)), color = viva ? colorDe(suyas[0].tono) : TINTA;
+        c.fillStyle = color;
+        let antes = -9, alLado = false;
+        suyas.forEach((n, k) => {
+          // Dos vecinas no caben en la misma columna.
+          alLado = pasos[k] - antes === 1 && !alLado; antes = pasos[k];
+          signo(SIGNO.negra, cx + (alLado ? 1.15 * e : 0), ys[k]);
+          if (esNegra(n.tono)) signo(SIGNO.sostenido, cx - 1.4 * e, ys[k]);
+        });
+        c.fillRect(cx + (sube ? 0.5 : -0.58) * e, sube ? Math.min(...ys) - 3.3 * e : Math.min(...ys), 1.8, Math.max(...ys) - Math.min(...ys) + 3.3 * e);
+        const letra = Math.max(12, Math.min(17, e * 1.15)), yn = clave ? alto - 0.5 * e - 4 : letra + 3;
+        if (lejos) { c.font = `italic 700 ${letra}px ${LETRA}`; c.fillText(Math.abs(corre) > 12 ? '15' : '8', cx, clave ? yn - letra * 1.15 : yn + letra * 1.15); }
+        if (ajustes.nombres) { c.font = `750 ${letra}px ${LETRA}`; c.fillText(suyas.map(n => nombre(n.tono)).join(' '), cx, yn, paso - 4); }
+      }
+    });
+    c.restore();
+    if (!g.length) { c.fillStyle = GRIS; c.textAlign = 'center'; c.font = `650 ${Math.max(15, e * 1.3)}px ${LETRA}`; c.fillText('Lo que toques se escribe aquí', (x1 + w) / 2, medio + 1.2 * e); }
+  }
+
   function dibujar() {
     if (!viva) return;
     requestAnimationFrame(dibujar);
-    if (!teclas.size) return medir();
-    const w = lienzo.clientWidth, alto = lienzo.clientHeight, t = reloj(), y = (s: number) => base - ((t - s) * base) / SUBE, fondo = fondoDe();
-    pintarFondo(c, w, base, fondo, calma.matches ? 0 : performance.now() / 1000);
-    c.fillStyle = fondo.franja;
-    for (const k of teclas.values()) if (k.negra) c.fillRect(k.x, 0, k.ancho, base);
-    const suenan = barras.filter(b => b.ini <= t && (b.fin === undefined || b.fin > t)), marcas = new Map<number, Marca>(suenan.map(b => [b.tono, { color: colorDe(b.tono) }]));
-    c.save();
-    c.beginPath(); c.rect(0, 0, w, base); c.clip();
-    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-    for (const b of barras) {
-      const k = teclas.get(b.tono);
-      if (!k || b.ini > t || (b.fin ?? t) < t - SUBE) continue;
-      const abajo = Math.min(base, y(b.fin ?? t)), h = Math.max(12, abajo - y(b.ini)), x = k.x + 2, ancho = k.ancho - 4;
-      c.fillStyle = colorDe(b.tono);
-      c.beginPath(); c.roundRect(x, abajo - h, ancho, h, Math.min(12, ancho / 3, h / 2)); c.fill();
-      if (fondo.deco) { c.strokeStyle = '#ffffffb8'; c.lineWidth = 1.5; c.stroke(); }
-      if (h > 22 && k.ancho > 18) { c.fillStyle = '#fff'; c.font = `750 ${Math.min(k.ancho * 0.36, 18)}px ${LETRA}`; c.fillText(nombre(b.tono), k.x + k.ancho / 2, abajo - h + 18); }
+    if (!pianos[0].teclas.size) return medir();
+    const t = reloj(), suenan = barras.filter(b => b.ini <= t && (b.fin === undefined || b.fin > t)), marcas = new Map<number, Marca>(suenan.map(b => [b.tono, { color: colorDe(b.tono) }]));
+    partitura(t, suenan);
+    const cuales = [...marcas.keys()].sort((a, b) => a - b);
+    $('gra-nota').textContent = cuales.map(x => nombre(x)).join(' ');
+    for (const p of pianos) {
+      const suyas = cuales.filter(x => p.teclas.has(x)).join();
+      if (p.pintado === suyas) continue;
+      p.pintado = suyas;
+      const l = p.lienzo.getContext('2d')!;
+      dibujarTeclado(l, p.teclas, 0, p.lienzo.clientHeight, marcas, new Set(cuales), ajustes.nombres);
+      l.fillStyle = pielDe().fieltro; l.fillRect(0, 0, p.lienzo.clientWidth, 4);
     }
-    c.restore();
-    // La nota que suena, en grande.
-    if (suenan.length) {
-      const texto = [...new Set(suenan.map(b => b.tono))].sort((a, b) => a - b).map(x => nombre(x)).join('  '), letra = Math.min(64, base * 0.3);
-      c.font = `800 ${letra}px ${LETRA}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      const ancho = Math.min(w - 16, c.measureText(texto).width + 44), cy = 14 + letra * 0.7;
-      c.fillStyle = '#ffffffe8'; c.beginPath(); c.roundRect((w - ancho) / 2, 14, ancho, letra * 1.4, letra * 0.4); c.fill();
-      c.fillStyle = TINTA; c.fillText(texto, w / 2, cy + 2, ancho - 20);
-    }
-    $('gra-nota').textContent = suenan.map(b => nombre(b.tono)).join(' ');
-    dibujarTeclado(c, teclas, base, alto - base, marcas, new Set(marcas.keys()), ajustes.nombres);
-    c.fillStyle = pielDe().fieltro;
-    c.fillRect(0, base - 2, w, 5);
     if (estado === 'hecha') { nivel.style.transform = `scaleX(${Math.min(1, t / Math.max(0.1, largo()))})`; if (!audio!.paused) poner(); }
   }
 
@@ -124,21 +175,29 @@ export function grabar(m: Marco) {
     if (abierto) abierto.hasta = muestra;
     if (b) b.fin = reloj();
   }
-  lienzo.onpointerdown = e => {
-    const r = lienzo.getBoundingClientRect(), [x, y] = [e.clientX - r.left, e.clientY - r.top - base];
-    if (y < 0) return;
-    // Las negras van encima.
-    const en = [...teclas].filter(([, k]) => x >= k.x && x < k.x + k.ancho && (!k.negra || y < (r.height - base) * 0.62)).sort((a, b) => Number(b[1].negra) - Number(a[1].negra))[0];
-    if (!en) return;
-    lienzo.setPointerCapture(e.pointerId);
-    dedos.set(e.pointerId, en[0]);
-    baja(en[0], 'pantalla');
-  };
-  lienzo.onpointerup = lienzo.onpointercancel = e => {
-    const t = dedos.get(e.pointerId);
-    dedos.delete(e.pointerId);
-    if (t !== undefined && ![...dedos.values()].includes(t)) sube(t, 'pantalla');
-  };
+  for (const p of pianos) {
+    p.lienzo.onpointerdown = e => {
+      const r = p.lienzo.getBoundingClientRect(), [x, y] = [e.clientX - r.left, e.clientY - r.top];
+      // Las negras van encima.
+      const en = [...p.teclas].filter(([, k]) => x >= k.x && x < k.x + k.ancho && (!k.negra || y < r.height * 0.62)).sort((a, b) => Number(b[1].negra) - Number(a[1].negra))[0];
+      if (!en) return;
+      p.lienzo.setPointerCapture(e.pointerId);
+      dedos.set(e.pointerId, en[0]);
+      baja(en[0], 'pantalla');
+    };
+    p.lienzo.onpointerup = p.lienzo.onpointercancel = e => {
+      const t = dedos.get(e.pointerId);
+      dedos.delete(e.pointerId);
+      if (t !== undefined && ![...dedos.values()].includes(t)) sube(t, 'pantalla');
+    };
+    p.menos.onclick = () => { p.desde -= 12; medirPiano(p); };
+    p.mas.onclick = () => { p.desde += 12; medirPiano(p); };
+  }
+  // La partitura se arrastra para revisar lo que ya pasó.
+  let agarre: number | undefined;
+  hoja.onpointerdown = e => { if (estado === 'hecha' && audio!.paused) { agarre = e.clientX + corrida; hoja.setPointerCapture(e.pointerId); } };
+  hoja.onpointermove = e => { if (agarre !== undefined) mirada = Math.max(0, Math.min(tope, agarre - e.clientX)); };
+  hoja.onpointerup = hoja.onpointercancel = () => { agarre = undefined; };
 
   // ---------- Grabar y escuchar ----------
 
@@ -181,6 +240,7 @@ export function grabar(m: Marco) {
     audio?.pause();
     if (audio) URL.revokeObjectURL(audio.src);
     [bloques, toques, pedal, barras, muestra, guardada, archivo, audio, estado] = [[], [], [], [], 0, false, undefined, undefined, 'lista'];
+    [corrida, mirada] = [0, undefined];
     nivel.style.transform = 'scaleX(0)';
   }
   async function parar() {
@@ -233,11 +293,9 @@ export function grabar(m: Marco) {
     m.alSalir();
   }
 
-  principal.onclick = () => { if (estado === 'lista') void partir(); else if (estado === 'grabando') void parar(); else if (audio!.paused) void audio!.play(); else audio!.pause(); };
+  principal.onclick = () => { if (estado === 'lista') void partir(); else if (estado === 'grabando') void parar(); else if (audio!.paused) { mirada = undefined; void audio!.play(); } else audio!.pause(); };
   otra.onclick = async () => { if (await soltarla()) { olvidar(); poner(); } };
   guarda.onclick = () => void guardar();
-  graves.onclick = () => correr(-12);
-  agudas.onclick = () => correr(12);
   $('gra-volver').onclick = () => void salir();
   addEventListener('resize', medir);
   m.porCable({

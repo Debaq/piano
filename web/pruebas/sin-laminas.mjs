@@ -29,7 +29,7 @@ const paciente = async c => {
   };
   chromium.launchPersistentContext = async (...a) => paciente(await fijo(...a));
 }
-if (!/(laminas|nivel)\.mjs$/.test(process.argv[1])) {
+if (!/(laminas|nivel|bordes)\.mjs$/.test(process.argv[1])) {
   const saltar = () => addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
     const d = document.querySelector('dialog.laminas[open]');
     if (d) ([...d.querySelectorAll('.acciones button')].find(b => b.textContent === 'Saltar') ?? d.querySelector('.acciones .principal')).click();
