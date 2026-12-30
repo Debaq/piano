@@ -109,7 +109,9 @@ export function grabar(m: Marco) {
     // De arriba abajo: nombres, líneas de más, Sol, aire, Fa, líneas de más y nombres. Lo que no usan las notas tocadas agranda el pentagrama.
     const w = hoja.clientWidth, alto = hoja.clientHeight, tonos = barras.map(b => b.tono), agudas = tonos.filter(x => x >= CENTRAL), graves = tonos.filter(x => x < CENTRAL);
     const sobra = agudas.length ? Math.max(0.8, (Math.max(...agudas.map(x => pasoDe(Math.min(x, 84)))) - BASE[0]) / 2 - 3.3) : 0.8, falta = graves.length ? Math.max(0.8, (BASE[1] - Math.min(...graves.map(x => pasoDe(Math.max(x, 36))))) / 2 + 0.7) : 0.8;
-    const franja = tonos.some(x => x > 84 || x < 36) ? 38 : 22, cabe = Math.min((alto - 2 * franja) / (13.2 + sobra + falta), 17);
+    const franja = tonos.some(x => x > 84 || x < 36) ? 38 : 22;
+    // Nunca menos de 2: sin alto daría cero o negativo, y las líneas de más no terminarían de dibujarse.
+    const cabe = Math.max(2, Math.min((alto - 2 * franja) / (13.2 + sobra + falta), 17));
     aire = aire && Math.abs(cabe - aire) > 0.05 ? aire + (cabe - aire) * 0.2 : cabe;
     const e = aire, libre = Math.max(0, (alto - 2 * franja - (13.2 + sobra + falta) * e) / 2), sol = libre + franja + (sobra + 4) * e, lineas = [sol, sol + 9.2 * e], [GRIS, x0] = ['#8d7da3', Math.max(10, e)];
     const signo = (s: string, x: number, y: number) => { c.font = `${4 * e}px ${SIGNOS}`; c.fillText(s, x, y); };
@@ -263,7 +265,16 @@ export function grabar(m: Marco) {
     [corrida, mirada] = [0, undefined];
     nivel.style.transform = 'scaleX(0)';
   }
-  async function parar() {
+  /** Pase lo que pase al cerrar el audio, los botones vuelven a servir. */
+  let parando: Promise<void> | undefined;
+  const parar = () => parando ??= terminar().catch(e => {
+    console.warn(e);
+    microfono.oirCrudo();
+    olvidar();
+    poner();
+    m.avisar('No pude armar la grabación. Prueba con una más corta.');
+  }).finally(() => { parando = undefined; principal.disabled = false; });
+  async function terminar() {
     if (estado !== 'grabando') return;
     const ficha = { ...microfono.fichaPista(), frecuencia };
     soltar();
@@ -273,7 +284,6 @@ export function grabar(m: Marco) {
     for (const p of pedal) p.muestra = Math.min(p.muestra, muestra);
     const fecha = new Date().toISOString(), { grave, agudo, entrada, eco } = ajustes;
     const datos = { formato: 1, tipo: 'grabacion', fecha, version: m.version, aparato: await aparato(), ajustes: { grave, agudo, entrada, eco }, audio: ficha, toques, pedal };
-    principal.disabled = false;
     if (!viva) return;
     archivo = new File([armarWav(bloques, frecuencia, datos)], `piano-grabacion-${fecha.slice(0, 19).replace(/[T:]/g, '-')}.wav`, { type: 'audio/wav' });
     bloques = [];
@@ -314,7 +324,7 @@ export function grabar(m: Marco) {
     m.alSalir();
   }
 
-  principal.onclick = () => { if (estado === 'lista') void partir(); else if (estado === 'grabando') void parar(); else if (audio!.paused) { mirada = undefined; void audio!.play(); } else audio!.pause(); };
+  principal.onclick = () => { if (estado === 'lista') void partir(); else if (estado === 'grabando') void parar(); else if (audio!.paused) { mirada = undefined; audio!.play().catch(e => { console.warn(e); m.avisar('No pude reproducirla. Guárdala y ábrela desde tus archivos.'); }); } else audio!.pause(); };
   otra.onclick = async () => { if (await soltarla()) { olvidar(); poner(); } };
   guarda.onclick = () => void guardar();
   $('gra-volver').onclick = () => void salir();

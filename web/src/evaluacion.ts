@@ -87,8 +87,10 @@ export function armarWav(bloques: Float32Array[], frecuencia: number, informe: o
 
 export async function aparato() {
   const n = navigator as Navigator & { userAgentData?: { getHighEntropyValues(x: string[]): Promise<object> }; deviceMemory?: number };
+  // El modelo es un dato de más: si el navegador no contesta, se sigue sin él.
+  const modelo = await Promise.race([n.userAgentData?.getHighEntropyValues(['model', 'platformVersion', 'fullVersionList']).catch(() => ({})), new Promise<object>(r => setTimeout(r, 800, {}))]);
   return {
-    navegador: n.userAgent, ...await n.userAgentData?.getHighEntropyValues(['model', 'platformVersion', 'fullVersionList']).catch(() => ({})),
+    navegador: n.userAgent, ...modelo,
     nucleos: n.hardwareConcurrency, memoria: n.deviceMemory, pantalla: `${screen.width}x${screen.height} x${devicePixelRatio}`,
     instalada: matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches,
   };

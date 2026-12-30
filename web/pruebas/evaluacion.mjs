@@ -95,6 +95,17 @@ const casos = {
     await p.waitForSelector('#app:not([hidden]) #abrir-grabar'); ok(!await p.isVisible('#grabar'), 'y vuelve a Mi piano');
   },
   /** Solo con el micrófono: la nota del piano también se ve. */
+  /** Nada deja la pantalla de Grabar sin salida: ni un pentagrama sin alto, ni un navegador que no contesta al parar. */
+  async atasco() {
+    const p = await abrir('atasco', 'midi', 1, 0, '#abrir-grabar'), vive = () => Promise.race([p.evaluate(() => true), pausa(4000).then(() => false)]);
+    await p.click('#gra-tocar'); await p.waitForSelector('#grabar.grabando'); await pausa(500); await p.evaluate(() => [36, 60, 90].forEach(t => { midi(0x90, t); midi(0x80, t); }));
+    for (const height of [160, 120, 60]) { await p.setViewportSize({ width: 844, height }); await pausa(300); const v = await vive(); ok(v, `con ${height} px de alto sigue viva`); if (!v) return; }
+    await p.setViewportSize({ width: 412, height: 860 }); await p.evaluate(() => Object.defineProperty(navigator, 'userAgentData', { value: { getHighEntropyValues: () => new Promise(() => {}) }, configurable: true }));
+    await p.click('#gra-tocar'); await p.waitForSelector('#gra-tocar:enabled:has-text("Escuchar")', { timeout: 4000 }).then(() => ok(true, 'para aunque el navegador no conteste'), () => ok(false, 'quedó pegada al parar'));
+    await p.click('#gra-otra'); await p.click('dialog button:has-text("Borrarla")'); await p.click('#gra-tocar'); await p.waitForSelector('#grabar.grabando'); await pausa(500);
+    await p.evaluate(() => { window.File = class { constructor() { throw new Error('sin memoria'); } }; }); await p.click('#gra-tocar'); await p.waitForSelector('#gra-tocar:enabled:has-text("Grabar")', { timeout: 4000 }).then(() => ok(true, 'si no puede armar el audio, deja grabar de nuevo'), () => ok(false, 'quedó pegada al fallar el audio'));
+    await p.click('#gra-volver'); await p.waitForSelector('#app:not([hidden]) #abrir-grabar', { timeout: 4000 }).then(() => ok(true, 'y se puede salir'), () => ok(false, 'no se puede salir'));
+  },
   async grabaMic() {
     const p = await abrir('grabaMic', 'microfono', 1, 0, '#abrir-grabar'); await p.click('#gra-tocar'); await p.waitForSelector('#grabar.grabando'); await pausa(1000); await p.evaluate(() => toca([69]));
     await p.waitForFunction(() => document.querySelector('#gra-nota').textContent === 'La'); ok(true, 'muestra la nota que oye'); await pausa(900); await p.click('#gra-tocar'); await p.waitForSelector('#gra-tocar:has-text("Escuchar")'); ok(/1 nota$/.test(await p.textContent('#gra-subtitulo')), await p.textContent('#gra-subtitulo'));
