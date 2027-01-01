@@ -19,7 +19,7 @@ const TANDAS = [
   ['nivel', 'primero,tope'], ['nivel', 'sube'], ['nivel', 'falla'], ['nivel', 'destiempo'], ['nivel', 'medias,canciones,respaldo'],
   ['toma', 'cable,sale'], ['toma', 'microfono'],
   ['bordes', 'isla,muesca,android'], ['bordes', 'islaAcostado,muescaAcostado,androidAcostado'],
-  ['evaluacion', 'cerca,cable'], ['evaluacion', 'graba,grabaMic,gira,atasco'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,vuelve,arranque'],
+  ['evaluacion', 'cerca,cable'], ['evaluacion', 'graba,grabaMic,gira,atasco'], ['evaluacion', 'octava,leccion,lejos'], ['imprevistos', 'fuentes,aviso,reto'], ['imprevistos', 'repaso,cable'], ['imprevistos', 'quieto'], ['imprevistos', 'quietoActividad'], ['imprevistos', 'pegado,enredo,acomoda,vuelve,arranque'],
 ];
 const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'corte,malas,danada,cancelar'], ['oido-avanzado', 'lento,perdida,detecta']];
 /** Qué archivo de pruebas mira cada parte de la app. */

@@ -86,9 +86,23 @@ const casos = {
     await p.click('#pausa-flotante'); ok(await dice() === '', 'pausa: se calla'); const c = await p.locator('#lento').boundingBox(); ok(c.x + c.width < 412, 'teléfono: el botón de más lento se ve en pausa'); await p.screenshot({ path: SALIDA + 'pausa-telefono.png' });
     const d = await p.evaluate(async () => { const { dondeEsta: f } = await import('/src/teclado.ts'); return [f([66]), f([67, 60, 64])]; }); ok(d[0] === 'Es la negra entre Fa y Sol' && d[1] === 'Van juntas: Do, Mi y Sol', 'negras y acordes: ' + d.join(' / '));
   },
+  /** A tiempo hay cinco segundos para poner las manos, al partir y al seguir tras una pausa. */
+  async acomoda() {
+    const p = await abrir('acomoda', { abiertas: ['puente'] }); await p.setViewportSize({ width: 412, height: 860 }); await p.click('#menu [data-s=canciones]'); await p.click('.cancion .abrir'); await p.click('dialog button:has-text("Libre")'); await p.click('dialog button:has-text("A tiempo"):visible'); await p.click('dialog button:has-text("Empezar")');
+    await p.evaluate(() => { const c = document.querySelector('#conteo'); window.vio = []; new MutationObserver(() => window.vio.push([c.textContent, performance.now(), document.querySelector('#avance i').style.transform])).observe(c, { childList: true }); });
+    const cuenta = async (n, hace) => {
+      await p.waitForSelector('#conteo:has-text("4")'); await p.keyboard.press('w'); await p.keyboard.press('w'); await p.screenshot({ path: `${SALIDA}acomoda-${n}.png` }); await p.waitForFunction(() => !document.querySelector('#conteo').textContent);
+      const v = (await p.evaluate(() => window.vio.splice(0))).filter(x => x[0] || hace), s = (v.at(-1)[1] - v.find(x => x[0] === '5')[1]) / 1000;
+      ok(v.map(x => x[0]).filter(Boolean).join() === '5,4,3,2,1', `${n}: cuenta ${v.map(x => x[0]).join(' ')}`); ok(Math.abs(s - 5) < 0.8, `${n}: dura ${s.toFixed(1)} s`); ok(new Set(v.map(x => x[2])).size === 1, `${n}: la música no avanza`);
+    };
+    await p.click('dialog .como-oigo button:has-text("pantalla")'); await cuenta('parte', true); ok(/^0 bien, 0 mal$/.test(await p.textContent('#cuenta')), 'pisar teclas al acomodarse no es error: ' + await p.textContent('#cuenta'));
+    await pausa(1500); await p.click('#pausa-flotante'); await p.evaluate(() => { window.vio = []; }); const antes = await p.evaluate(() => document.querySelector('#avance i').style.transform), dice = await p.textContent('#cuenta'); await p.click('#tocar'); await p.waitForSelector('#conteo:has-text("2")'); await p.screenshot({ path: SALIDA + 'acomoda-sigue.png' });
+    ok(await p.evaluate(() => document.querySelector('#avance i').style.transform) === antes, 'tras la pausa espera en el mismo lugar'); await p.waitForFunction(() => !document.querySelector('#conteo').textContent); const v = (await p.evaluate(() => window.vio.map(x => x[0]))).join(' ').trim(); ok(v === '5 4 3 2 1', 'y cuenta de nuevo: ' + v + ' · ' + dice);
+    await p.click('#pausa-flotante'); await p.click('#reiniciar'); await p.waitForSelector('#conteo:has-text("5")'); await p.click('#pausa-flotante'); ok(await p.textContent('#conteo') === '', 'desde el principio también cuenta, y la pausa la quita');
+  },
   async enredo() {
     const p = await abrir('enredo', { abiertas: ['puente'] }); await p.setViewportSize({ width: 412, height: 860 }); await p.click('#menu [data-s=canciones]'); await p.click('.cancion .abrir'); await p.click('dialog button:has-text("Libre")'); await p.click('dialog button:has-text("A tiempo"):visible'); await p.click('dialog button:has-text("Empezar")'); await p.click('dialog .como-oigo button:has-text("pantalla")');
-    await pausa(2300); for (let i = 0; i < 6 && !await p.locator('.comenta button').count(); i++) { await p.keyboard.press('w'); await pausa(120); } await p.screenshot({ path: SALIDA + 'enredo.png' }); await p.click('.comenta button:has-text("Más lento")'); ok(await p.textContent('#velocidad') === '90%', 'a tiempo: «Más lento» baja la velocidad ahí mismo');
+    await p.waitForSelector('#conteo:has-text("5")'); await p.waitForFunction(() => !document.querySelector('#conteo').textContent); await pausa(300); for (let i = 0; i < 6 && !await p.locator('.comenta button').count(); i++) { await p.keyboard.press('w'); await pausa(120); } await p.screenshot({ path: SALIDA + 'enredo.png' }); await p.click('.comenta button:has-text("Más lento")'); ok(await p.textContent('#velocidad') === '90%', 'a tiempo: «Más lento» baja la velocidad ahí mismo');
   },
   async vuelve() {
     const f = n => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };

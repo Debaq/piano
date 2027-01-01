@@ -151,7 +151,7 @@ export class Vista {
     this.base = this.alto - Math.min(this.alto * (this.aspecto.vista === 'partitura' ? 0.32 : 0.36), Math.max(blanca * 4.6, 84), 220);
   }
 
-  dibujar(m: Motor, o: { guiar: boolean; manos: number; modo: number; dt: number; /** Leyendo: el teclado no sopla la respuesta. */ sinSoplar?: boolean; tapar?: number; /** Dice qué notas llegaron antes o después. */ desfases?: boolean }) {
+  dibujar(m: Motor, o: { guiar: boolean; manos: number; modo: number; dt: number; /** Leyendo: el teclado no sopla la respuesta. */ sinSoplar?: boolean; tapar?: number; /** Dice qué notas llegaron antes o después. */ desfases?: boolean; /** Marca dónde parte cada mano, desde ese momento. */ acomoda?: number }) {
     if (!this.c || !this.ancho) return;
     const { c, ancho, alto, base } = this;
     const corrige = this.corrigiendo !== undefined;
@@ -167,6 +167,16 @@ export class Vista {
 
     // Teclas que hay que tocar o que suenan solas
     const marcas = new Map<number, Marca>();
+    if (o.acomoda !== undefined && !corrige) {
+      // Las primeras notas que le quedan a cada mano, aunque todavía no se vean venir.
+      const parte = new Map<number, number>();
+      for (let i = 0; i < estados.length; i++) {
+        const [tono, ini, , mano] = this.notas.subarray(i * 4, i * 4 + 4);
+        if (estados[i] !== 0 || ini < o.acomoda - 0.01 || !mias(mano, tono)) continue;
+        if (!parte.has(mano)) parte.set(mano, ini);
+        if (ini - parte.get(mano)! < 0.03) marcas.set(tono, { color: COLOR[mano], dedo: this.aspecto.dedos ? this.dedos[i] : 0 });
+      }
+    }
     for (let i = 0; i < estados.length; i++) {
       const [tono, ini, dur, mano] = this.notas.subarray(i * 4, i * 4 + 4);
       if (ini > pos + SEGUNDOS_VISIBLES) break;

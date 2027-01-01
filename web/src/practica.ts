@@ -10,6 +10,8 @@ import { DORMIDO, QUIETO, despierta } from './vigilia';
 import { Vista, type Aspecto } from './vista';
 
 export const ESPERA = 0, RITMO = 1, ESCUCHA = 2;
+/** Segundos para acomodar las manos antes de que la música parta, o siga tras una pausa. */
+const ACOMODAR = 5;
 
 export interface Resultado { puntaje: number; aciertos: number; precisas: number; perdidas: number; errores: number; compasDificil: number; pedal?: Cuenta; compases?: [seguidos: number, total: number]; informe?: Informe }
 export interface Sesion {
@@ -47,6 +49,10 @@ const vista = new Vista($<HTMLCanvasElement>('lienzo'));
 const barra = document.querySelector<HTMLElement>('#avance i')!;
 let s: Sesion | undefined;
 let andando = false;
+/** Segundos que la música sigue quieta mientras se acomodan las manos. */
+let quieta = 0;
+/** Se está mostrando la cuenta atrás. */
+let acomodando = false;
 let racha = 0;
 let perdidasAntes = 0;
 let posAntes = 0;
@@ -123,6 +129,8 @@ export function practicar(nueva: Sesion) {
 function partirToma() {
   const si = !!s!.alGrabar && s!.modo !== ESCUCHA;
   if (si) empezarToma();
+  // El silencio de la cuenta atrás no se graba.
+  if (quieta) pausarToma();
   $('grabando').textContent = si ? 'Grabando' : '';
 }
 function entregarToma(entera: boolean) {
@@ -136,7 +144,9 @@ function mostrarVelocidad() {
 }
 
 export function pausar() {
-  andando = false;
+  andando = acomodando = false;
+  quieta = 0;
+  $('conteo').textContent = '';
   pausarToma();
   callarTecla();
   $('practica').classList.remove('tocando');
@@ -176,12 +186,28 @@ export function corregirEn(x: number, y: number) {
 function empezar() {
   corregir(false);
   activarAudio();
-  seguirToma();
   andando = true;
+  // Leyendo sin parar ya hay un compás de cuenta, y paso a paso la música espera.
+  acomodando = s!.modo === RITMO && !s!.sinParar;
+  quieta = acomodando ? Math.max(0, ACOMODAR - porPartir()) : 0;
+  if (!quieta) seguirToma();
   $('practica').classList.add('tocando');
   $('tocar').textContent = 'Pausa';
   ultimoToque = esperaDesde = ahoraMismo();
   despierta(true);
+}
+
+/** Segundos hasta el primer compás; cero si ya pasó. */
+const porPartir = () => Math.max(0, ((s!.tramo ? compases[s!.tramo[0]] : 0) - s!.motor.posicion()) / s!.velocidad);
+/** La cuenta atrás, en grande: 5, 4, 3, 2, 1. Los últimos segundos ya corren con el pulso. Devuelve lo que avanza la música. */
+function acomodar(dt: number) {
+  const corre = Math.max(0, dt - quieta), estaba = quieta;
+  quieta = Math.max(0, quieta - dt);
+  if (estaba && !quieta) seguirToma();
+  const faltan = Math.ceil(quieta + Math.max(0, porPartir() - corre) - 0.001), texto = faltan > 0 ? String(faltan) : '';
+  if ($('conteo').textContent !== texto) $('conteo').textContent = texto;
+  acomodando = faltan > 0;
+  return corre;
 }
 
 let medida = false;
@@ -268,7 +294,8 @@ let tropiezos = 0;
 export function notaTocada(tono: number) {
   ultimoToque = ahoraMismo();
   vista.presionadas.add(tono);
-  if (!s || !andando) return;
+  // Acomodando las manos, una tecla pisada no es un error.
+  if (!s || !andando || quieta) return;
   const r = s.motor.tocar(tono);
   if (r === 3) return;
   if (r) { s.alLeer?.(tono, !tropiezos); mirarPie(tono); } else anotarFalla(tono);
@@ -373,7 +400,7 @@ export function cuadro(ahora: number) {
   if (!s) return;
   const m = s.motor;
   if (andando) {
-    m.avanzar(dt);
+    m.avanzar(acomodando ? acomodar(dt) : dt);
     const tarde = juez.revisar(ahoraMismo());
     if (tarde) avisarPie(tarde);
     if (s.modo !== ESCUCHA) {
@@ -412,7 +439,7 @@ export function cuadro(ahora: number) {
       if (!s) return;
     }
   }
-  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt, sinSoplar: !!s.sinParar || (!!s.alLeer && tropiezos < 2), desfases: s.modo === RITMO && !s.sinParar, tapar: tropiezos < 2 && s.motor.aciertos() ? s.tapar : undefined });
+  vista.dibujar(m, { guiar: s.modo === ESPERA, manos: s.manos, modo: s.modo, dt, sinSoplar: !!s.sinParar || (!!s.alLeer && tropiezos < 2), desfases: s.modo === RITMO && !s.sinParar, acomoda: acomodando ? Math.max(m.posicion(), s.tramo ? compases[s.tramo[0]] : 0) : undefined, tapar: tropiezos < 2 && s.motor.aciertos() ? s.tapar : undefined });
   const [a, b] = s.tramo ? [compases[s.tramo[0]], compases[s.tramo[1]]] : [0, compases[compases.length - 1]];
   barra.style.transform = `scaleX(${Math.min(1, Math.max(0, (m.posicion() - a) / (b - a)))})`;
 }
