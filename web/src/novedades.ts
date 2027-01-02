@@ -1,6 +1,7 @@
 // Lo que cambió, para contarlo una vez a quien ya usaba la app. Al publicar algo que valga la pena, se cambian `ID` y la lista.
-const ID = '2026-12-29';
+const ID = '2027-01-02';
 export const NOVEDADES = [
+  'Tu racha ahora es una planta. Está arriba, en Aprender: riégala tocando 1 minuto al día. Si la dejas se marchita, y se recupera cuando vuelves.',
   'Grábate tocando: en cualquier canción toca «Grabarme». Al terminar te escuchas, y puedes guardar o enviar el audio.',
   '¿Ya sabes tocar? «Evaluar mi nivel» te adelanta en las lecciones y te da teclas blancas y negras. Está en Mi piano.',
   'Glosario con 45 dibujos que se mueven y suenan, desde dónde va cada dedo hasta la forma sonata. Crece a medida que avanzas y tiene buscador.',

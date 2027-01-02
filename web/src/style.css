@@ -376,6 +376,12 @@ footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--linea)
 .muestra.lienzo canvas { width: 104px; height: 96px; border-radius: 12px; display: block; } .muestra.sonido .premio-dibujo { width: 88px; height: 88px; margin: 0; } .destello .muestra { width: auto; height: auto; }
 .probador { width: 100%; height: 230px; border-radius: 18px; display: block; touch-action: none; margin-bottom: 14px; } .compra .muestra.lienzo { transform: none; } .pista { color: var(--suave); } .en-gramola { color: color-mix(in srgb, var(--q) 75%, black) !important; }
 @media (max-height: 500px) { .probador { height: 150px; margin-bottom: 8px; } }
+.premio-dibujo .tallo.sed1 { stroke: #6a8636; } .premio-dibujo .tallo.sed2 { stroke: #857a3a; } .premio-dibujo .tallo.sed3 { stroke: #8f6c40; }
+#racha-dias .premio-dibujo { width: 32px; height: 32px; margin: -4px 0 -4px -4px; flex: none; }
+.planta-grande { display: grid; place-items: center; } .planta-grande .premio-dibujo { width: 150px; height: 150px; } .racha { text-align: center; } .racha .texto { max-width: none; } .racha .acciones { justify-content: center; }
+.planta-etapas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 14px 0; } .planta-etapas span { display: grid; justify-items: center; } .planta-etapas .premio-dibujo { width: 100%; max-width: 64px; height: auto; aspect-ratio: 1; } .planta-etapas small { font-size: .8rem; white-space: nowrap; }
+@media (max-width: 360px) { .planta-etapas { gap: 2px; } .planta-etapas small { font-size: .68rem; } }
+@media (max-height: 500px) { .planta-grande .premio-dibujo { width: 92px; height: 92px; } .planta-etapas { margin: 8px 0; } .planta-etapas .premio-dibujo { max-width: 46px; } }
 .comodines { display: flex; gap: 4px; } .comodines i { width: 11px; height: 16px; border-radius: 3px; background: var(--oro); border: 2px solid var(--tinta); }
 
 /* Juegos */

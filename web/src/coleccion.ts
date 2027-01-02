@@ -32,6 +32,9 @@ const PLANTA = [
   '<path d="M60 76V44" class="tallo" style="stroke:#8a5a2e;stroke-width:9"/><g fill="#3fa348"><circle cx="60" cy="28" r="22"/><circle cx="36" cy="42" r="18"/><circle cx="84" cy="42" r="18"/></g><g fill="#f0502f"><circle cx="36" cy="40" r="6"/><circle cx="58" cy="22" r="6"/><circle cx="84" cy="38" r="6"/><circle cx="68" cy="42" r="6"/><circle cx="48" cy="48" r="6"/></g>',
   `<path d="M60 76V40" class="tallo" style="stroke:#8a5a2e;stroke-width:10"/><g fill="#ffc533"><circle cx="60" cy="26" r="23"/><circle cx="34" cy="42" r="19"/><circle cx="86" cy="42" r="19"/></g>${corchea(34, 40, 0.75, '#a9622d')}${corchea(58, 24, 0.85, '#a9622d')}${corchea(85, 41, 0.75, '#a9622d')}`,
 ];
+const MACETA = '<path d="M36 78h48l-6 34H42z" fill="#e8713a"/><rect x="32" y="72" width="56" height="12" rx="4" fill="#c9541f"/>';
+/** Mezcla un color con café seco. */
+const secar = (color: string, cuanto: number) => `#${[1, 3, 5].map((i, k) => Math.round(parseInt(color.slice(i, i + 2), 16) * (1 - cuanto) + [150, 112, 62][k] * cuanto).toString(16).padStart(2, '0')).join('')}`;
 const CIELO = [[60, 30], [36, 48], [84, 52], [48, 76], [76, 80], [60, 56], [28, 70], [92, 32]];
 
 const HACE: Record<Forma, (g: number, de: number | string, quien: Quien) => string> = {
@@ -47,7 +50,7 @@ const HACE: Record<Forma, (g: number, de: number | string, quien: Quien) => stri
   cuadro: (g, de) => { const [m, b, l] = metal(g); return `<rect x="10" y="6" width="100" height="108" rx="5" fill="#5b3a20"/><rect x="17" y="13" width="86" height="94" fill="#2c2142"/><circle cx="60" cy="50" r="32" fill="${m}" stroke="${b}" stroke-width="2"/><g fill="none" stroke="${b}" opacity=".6"><circle cx="60" cy="50" r="26"/><circle cx="60" cy="50" r="21"/></g><path d="M60 50L36 29a32 32 0 0 1 12-9zM60 50l24 21a32 32 0 0 1-12 9z" fill="${l}" opacity=".85"/><circle cx="60" cy="50" r="12" fill="${TINTA}"/>${estrella(60, 50, 8, l)}<rect x="36" y="88" width="48" height="14" rx="2" fill="${l}"/>${ponTexto(`★ ${de}`, 60, 99, 11, TINTA)}`; },
   cielo: (g, de) => { const n = Math.min(g + 2, CIELO.length); return `<circle cx="60" cy="60" r="52" fill="#251a55" stroke="#8f7ae0" stroke-width="4"/><path d="M14 74q46-34 94-22a52 52 0 0 1-5 38Q56 66 20 92a52 52 0 0 1-6-18z" fill="#6a4bb5" opacity=".55"/><path d="M${CIELO.slice(0, n).map(p => p.join(' ')).join('L')}" fill="none" stroke="#b9a8ff" stroke-width="1.500" stroke-dasharray="3 3"/>${CIELO.slice(0, n).map(([x, y], i) => estrella(x, y, i % 2 ? 7 : 10, '#ffd24a')).join('')}<g fill="#fff"><circle cx="42" cy="26" r="1.500"/><circle cx="98" cy="66" r="1.500"/><circle cx="34" cy="88" r="1.500"/></g>${ponTexto(de, 60, 104, 14, '#fff')}`; },
   trofeo: (g, de) => { const [m, b, l] = metal(g); return `<path d="M34 24H16q-2 28 24 32M86 24h18q2 28-24 32" fill="none" stroke="${b}" stroke-width="7" stroke-linecap="round"/><path d="M30 12h60q0 58-30 60-30-2-30-60z" fill="${m}"/><path d="M38 18q0 34 12 44-14-10-14-44z" fill="${l}"/><path d="M54 70h12v16H54z" fill="${b}"/><path d="M40 86h40l5 8H35z" fill="${m}"/><rect x="28" y="93" width="64" height="20" rx="4" fill="${TINTA}"/>${estrella(60, 36, 15, l)}${ponTexto(de === 1 ? '100 %' : `100 % × ${de}`, 60, 107, 13, '#fff')}`; },
-  planta: (g, de) => `${PLANTA[Math.min(g, PLANTA.length - 1)]}<path d="M36 78h48l-6 34H42z" fill="#e8713a"/><rect x="32" y="72" width="56" height="12" rx="4" fill="#c9541f"/>${ponTexto(de, 60, 105, 17, '#fff')}`,
+  planta: (g, de) => `${PLANTA[Math.min(g, PLANTA.length - 1)]}${MACETA}${ponTexto(de, 60, 105, 17, '#fff')}`,
   calendario: (g, de) => { const c = VIVOS[(g + 2) % VIVOS.length]; return `<rect x="14" y="18" width="92" height="92" rx="12" fill="#fff" stroke="${TINTA}" stroke-width="3"/><path d="M14 44V30a12 12 0 0 1 12-12h68a12 12 0 0 1 12 12v14z" fill="${c}" stroke="${TINTA}" stroke-width="3"/><path d="M38 10v16M82 10v16" stroke="${TINTA}" stroke-width="6" stroke-linecap="round"/>${ponTexto(de, 60, 86, 36, TINTA)}<circle cx="94" cy="98" r="15" fill="#2f8f46" stroke="#fff" stroke-width="3"/><path d="M87 98l5 6 9-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`; },
   cinta: (g, de) => { const [m, b, l] = metal(g), c = VIVOS[(g * 2) % VIVOS.length]; return `<path d="M34 4h20l12 40H50zM86 4H66L54 44h16z" fill="${c}"/><path d="M41 4h6l12 40h-6zM79 4h-6L61 44h6z" fill="#fff" opacity=".5"/><circle cx="60" cy="74" r="38" fill="${m}" stroke="${b}" stroke-width="4"/><path d="M30 66a32 32 0 0 1 28-24" fill="none" stroke="${l}" stroke-width="5" stroke-linecap="round"/>${estrella(60, 73, 27, l)}${ponTexto(de, 60, 81, 20, TINTA)}`; },
   escudo: (g, _de, q) => { const [m, b] = metal(g); return `<path d="M60 6q22 12 44 10 4 66-44 98Q12 82 16 16q22 2 44-10z" fill="${m}" stroke="${b}" stroke-width="3"/><path d="M60 16q18 9 35 8 2 54-35 80-37-26-35-80 17 1 35-8z" fill="color-mix(in srgb, ${ELENCO[q].color} 28%, white)"/>${figura(q, 60, 90, 0.5, 'feliz')}${Array.from({ length: g + 1 }, (_, i) => estrella(60 + (i - g / 2) * 17, 100, 7, b)).join('')}`; },
@@ -61,6 +64,23 @@ export function dibujoPremio(m: { forma: Forma; grado: number; de: number | stri
   e.className = `premio-dibujo ${m.forma}${tiene ? '' : ' falta'}`;
   e.setAttribute('aria-hidden', 'true');
   e.innerHTML = `<svg viewBox="0 0 120 120">${HACE[m.forma](m.grado, m.de, m.quien ?? 'chispa')}</svg>`;
+  return e;
+}
+
+/** La planta que se cuida practicando. `grado`: -2 maceta vacía, -1 semilla recién brotada, y desde 0 como los premios. `sed`: de 0 a 3. */
+export function dibujoPlanta(grado: number, sed = 0) {
+  const e = document.createElement('i');
+  e.className = 'premio-dibujo planta';
+  e.setAttribute('aria-hidden', 'true');
+  const arbol = grado >= 3, cuanto = [0, 0.3, 0.6, 0.9][sed];
+  const mata = grado < -1 ? '' : grado < 0 ? '<path d="M60 74v-8" class="tallo"/><path d="M60 67q-8-1-9-9 9 0 9 9zM60 67q8-1 9-9-9 0-9 9z" fill="#86d873"/>' : PLANTA[Math.min(grado, PLANTA.length - 1)];
+  const color = sed ? mata.replace(/fill="(#[0-9a-f]{6})"/g, (_, c: string) => `fill="${secar(c, cuanto)}"`).replaceAll('class="tallo"', `class="tallo sed${sed}"`) : mata;
+  // Se dobla sobre la maceta; los árboles solo se vencen un poco.
+  const dobla = sed ? `translate(60 76) rotate(${[0, 9, 20, 34][sed] * (arbol ? 0.35 : 1)}) scale(1 ${[1, 0.94, 0.86, 0.76][sed]}) translate(-60 -76)` : '';
+  const caidas = grado < 0 ? '' : ([[24, 110, 20], [97, 111, -25], [14, 113, -10], [107, 107, 40]] as const).slice(0, [0, 0, 2, 4][sed])
+    .map(([x, y, g]) => `<path transform="translate(${x} ${y}) rotate(${g})" d="M-8 0q8-8 16 0-8 8-16 0z" fill="${secar('#5cbf55', cuanto)}"/>`).join('');
+  // Chica se mira más de cerca.
+  e.innerHTML = `<svg viewBox="${grado < 1 ? '20 40 80 76' : arbol ? '0 0 120 116' : '10 14 100 100'}"><g${dobla && ` transform="${dobla}"`}>${color}</g>${MACETA}${caidas}</svg>`;
   return e;
 }
 

@@ -25,7 +25,7 @@ const SOLAS = [['oido-avanzado', 'todo'], ['oido-avanzado', 'corte,malas,danada,
 /** Qué archivo de pruebas mira cada parte de la app. */
 const MIRA = [
   [/style|index\.html/, 'bordes', 'apariencia'], [/laminas|mejorar/, 'laminas'], [/nivelacion/, 'nivel'], [/juegos/, 'juegos'], [/actividades/, 'actividades', 'juegos'], [/lectura|repaso/, 'lectura'], [/oido|microfono|captura/, 'oido-avanzado', 'evaluacion', 'oir', 'toma'],
-  [/evaluacion|grabar|altura|mi-teclado/, 'evaluacion'], [/tienda|apariencia|coleccion/, 'tienda', 'apariencia'], [/traspaso|respaldo|cuadros/, 'traspaso'], [/recordatorio|resumen/, 'rachas'], [/pedal/, 'pedal'], [/versiones|catalogo/, 'versiones', 'lecciones'],
+  [/evaluacion|grabar|altura|mi-teclado/, 'evaluacion'], [/tienda|apariencia|coleccion/, 'tienda', 'apariencia'], [/traspaso|respaldo|cuadros/, 'traspaso'], [/recordatorio|resumen|guardado|coleccion/, 'rachas'], [/pedal/, 'pedal'], [/versiones|catalogo/, 'versiones', 'lecciones'],
   [/partitura|vista\.ts|canciones\/|motor\//, 'partituras', 'estilo', 'pedal'], [/toma/, 'toma'], [/practica|midi/, 'nivel', 'pedal', 'imprevistos', 'toma'], [/audio|vigilia/, 'sonido', 'imprevistos', 'toma'], [/camino|lecciones\//, 'lecciones', 'melodias'], [/retos|premios/, 'rachas', 'actividades'],
 ];
 /** Siempre: que la app abra, se recorra y quepa en un celular. */

@@ -14,13 +14,13 @@ import { PASO, PRUEBAS, falta, convalidar, etapaSabida, guardarMedia, mediaDe, p
 import { aMano, dibujarMano, glosario, porVer, verLaminas, type Marco as MarcoLamina } from './laminas';
 import { BOTON, type Ejercicio } from './mejorar';
 import { conSignos, fuentesListas, letras } from './fuentes';
-import { FORMAS, dibujoPremio } from './coleccion';
+import { FORMAS, dibujoPlanta, dibujoPremio } from './coleccion';
 import { alcanza, aspectoDeUsuario, companero, comprarCancion, precioCancion, saldo, pintarTeclas, poner, puedeAcompanar, revisarTeclas, signosConfeti, tituloPuesto } from './tienda';
 import { monedas, COLORES_CONFETI, cara, elegirAvatar, elegirTitulo, fichaSaldo, filasGanadas, panelColecciones, panelGramola, panelTienda, type Marco } from './tienda-vista';
 import { ELENCO, QUIENES, callarVoz, frase, hablar, puedeHablar, type Animo, type Linea, type Quien } from './elenco';
 import {
   ajustes, minutosTotales, anotar, anotarLeccion, anotarPaso, corregirMano, manosCorregidas, dibujoEstrellas, estrellas, guardarAjustes, importadas, importar,
-  guardar, leer, mejor, mejorLeccion, minutosHoy, diasSinTocar, hoy, pasoRuta, quitar, rachaDias, COMODIN_CADA, COMODINES_MAX, apuntar,
+  guardar, leer, mejor, mejorLeccion, minutosHoy, diasSinTocar, hoy, pasoRuta, quitar, rachaDias, COMODINES_MAX, apuntar,
   borrarUsuario, cambiarA, crearUsuario, nombrar, usuario, usuarios, type Importada, type Usuario,
   type Apunte,
 } from './guardado';
@@ -315,18 +315,29 @@ function estadoMidi() {
 // ---------- Aprender ----------
 
 const contar = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
-/** Racha de días con sus comodines. Si se cortó, queda a la vista la mejor. */
+const PLANTAS = MEDALLAS.filter(m => m.forma === 'planta');
+/** La racha de días es una planta: crece con los días seguidos y se marchita sin práctica, pero no muere ni se achica. */
 function fichaRacha() {
   const r = rachaDias();
-  if (!r.mejor) return false;
-  const texto = r.dias ? contar(r.dias, 'día seguido', 'días seguidos') : `Tu mejor racha: ${contar(r.mejor, 'día', 'días')}`;
-  return h('button', { class: 'dato', id: 'racha-dias', onclick: () => mostrarHoja('racha', h('h2', {}, texto),
-    r.usados > 0 && h('p', { class: 'texto' }, r.usados === 1 ? 'Un comodín cubrió el día que no tocaste.' : `${r.usados} comodines cubrieron los días que no tocaste.`),
-    h('p', { class: 'texto' }, `Tienes ${contar(r.comodines, 'comodín', 'comodines')}. Cada uno cubre solo un día sin tocar, y puedes guardar ${COMODINES_MAX}.`),
-    r.comodines < COMODINES_MAX && h('p', { class: 'texto' }, `El próximo llega ${r.faltan === 1 ? 'con 1 día más' : `con ${r.faltan} días más`} de práctica (uno cada ${COMODIN_CADA}).`),
-    r.dias > 0 && r.mejor > r.dias && h('p', { class: 'texto' }, `Tu mejor racha: ${contar(r.mejor, 'día', 'días')}.`),
+  const grado = r.mejor ? PLANTAS.filter(m => r.mejor >= m.de).length - 1 : -2;
+  const sigue = PLANTAS[Math.max(0, grado + 1)];
+  const regada = diasSinTocar() === 0 && r.mejor > 0;
+  const texto = !r.mejor ? 'Planta tu semilla' : r.dias ? contar(r.dias, 'día seguido', 'días seguidos') : ['', 'Tu planta tiene sed', 'Tu planta se marchita', 'Tu planta está seca'][r.sed];
+  const estado = !r.mejor ? 'Toca 1 minuto hoy y brota tu semilla. Después riégala tocando un poco cada día.'
+    : regada ? (r.sed ? `Hoy ya la regaste y se está recuperando. Con ${contar(r.sed, 'día más', 'días más')} de práctica queda como nueva.` : 'Hoy ya la regaste. Está feliz.')
+    : r.sed > 1 ? `Toca 1 minuto hoy y empieza a recuperarse. En ${r.sed} días de práctica queda como nueva.`
+    : r.sed ? 'Toca 1 minuto hoy y se recupera.' : 'Hoy le falta agua: toca 1 minuto para regarla.';
+  const faltan = sigue && sigue.de - r.dias;
+  return h('button', { class: 'dato', id: 'racha-dias', onclick: () => mostrarHoja('racha', h('div', { class: 'planta-grande' }, dibujoPlanta(grado, r.sed)), h('h2', {}, texto),
+    h('p', { class: 'texto', id: 'planta-estado' }, estado),
+    r.mejor > 0 && sigue && h('p', { class: 'texto' }, `${faltan === 1 ? 'Le falta 1 día seguido' : `Le faltan ${faltan} días seguidos`} para crecer.`),
+    h('div', { class: 'planta-etapas' }, ...PLANTAS.map((m, i) => h('span', {}, dibujoPremio(m, i <= grado), h('small', {}, `${m.de} días`)))),
+    r.usados > 0 && h('p', { class: 'texto' }, r.usados === 1 ? 'Un comodín la cuidó el día que no tocaste.' : `${r.usados} comodines la cuidaron los días que no tocaste.`),
+    !r.dias && r.comodines > 0 && h('p', { class: 'texto' }, 'Faltaste más días de los que cubrían tus comodines, así que no se gastaron.'),
+    h('p', { class: 'texto' }, `Tienes ${contar(r.comodines, 'comodín', 'comodines')}. Cada uno la cuida un día sin tocar, y puedes guardar ${COMODINES_MAX}.${r.comodines < COMODINES_MAX ? ` El próximo llega ${r.faltan === 1 ? 'con 1 día más' : `con ${r.faltan} días más`} de práctica.` : ''}`),
+    r.mejor > r.dias && h('p', { class: 'texto' }, `Tu mejor racha: ${contar(r.mejor, 'día', 'días')}. Lo que ya creció no se pierde.`),
     h('div', { class: 'acciones' }, h('button', { class: 'principal', onclick: () => hoja.close() }, 'Entendido'))) },
-  texto, r.comodines > 0 && h('span', { class: 'comodines', role: 'img', 'aria-label': contar(r.comodines, 'comodín', 'comodines') }, ...Array.from({ length: r.comodines }, () => h('i', {}))));
+  dibujoPlanta(grado, r.sed), texto, r.comodines > 0 && h('span', { class: 'comodines', role: 'img', 'aria-label': contar(r.comodines, 'comodín', 'comodines') }, ...Array.from({ length: r.comodines }, () => h('i', {}))));
 }
 
 function aprender() {
